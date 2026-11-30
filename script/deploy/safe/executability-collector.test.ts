@@ -1464,6 +1464,16 @@ describe('revert bodies captured from live nodes', () => {
       'tron · api.trongrid.io/jsonrpc · TRON/v4.8.2.4 · bare revert',
       { code: -32000, message: 'REVERT opcode executed', data: '{}' },
     ],
+    // java-tron appends the reason after a colon; one a contract chose to word
+    // like throttling is still the contract's revert, not the endpoint's.
+    [
+      'tron · api.trongrid.io/jsonrpc · TRON/v4.8.2.4 · reason after the message',
+      {
+        code: -32000,
+        message: 'REVERT opcode executed: rate limit exceeded',
+        data: '{}',
+      },
+    ],
   ]
 
   // The same reverting calls, refused by the endpoint instead of answered.
