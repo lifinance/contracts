@@ -733,19 +733,17 @@ const gradeOpaque = (
 }
 
 /**
- * The earlier payload that adds the function this one calls, when the diamond
- * routes it nowhere today.
+ * The earlier payload that routes the function this one calls to a facet, by
+ * an Add or a Replace.
  *
- * Such a call's `eth_call` runs before that cut exists, so it meets the
- * diamond's fallback and reverts whatever the call would do once the cut has
- * run. Narrowed to a selector read as unrouted on chain: a selector the diamond
- * already serves reverted for some other reason, which stays a revert.
+ * Such a call's `eth_call` runs before that cut, against the diamond's fallback
+ * or the facet being replaced, so its revert says nothing about the facet the
+ * call will reach at execution.
  */
-const addedByEarlierPayload = (
+const routedByEarlierPayload = (
   payload: IOpaquePayload,
-  observations: IChainObservations,
   amendedByDiamond: ReadonlyMap<string, ReadonlyMap<string, IAmendedSelector>>
-): { selector: string; byPayload: string } | undefined => {
+): { selector: string; facet: string; byPayload: string } | undefined => {
   if (payload.selector === undefined) return undefined
   const selector = normalise(payload.selector)
   const moved = amendedByDiamond.get(normalise(payload.target))?.get(selector)
@@ -755,10 +753,7 @@ const addedByEarlierPayload = (
     isZero(moved.facet)
   )
     return undefined
-  const observed = observations.selectorFacets.get(selector)
-  return observed !== undefined && isZero(observed)
-    ? { selector, byPayload: moved.byPayload }
-    : undefined
+  return { selector, facet: moved.facet, byPayload: moved.byPayload }
 }
 
 const gradeNonce = (nonce: INonceObservation): IExecutabilityFinding[] => {
@@ -957,14 +952,14 @@ export const evaluateExecutability = (
 
     if (call.outcome === 'reverted') {
       if (call.revertReason) record.simulationDetail = call.revertReason
-      const addedBy =
+      const routedBy =
         payload.kind === 'opaque'
-          ? addedByEarlierPayload(payload, input.observations, amendedByDiamond)
+          ? routedByEarlierPayload(payload, amendedByDiamond)
           : undefined
       // Left undecided only when the collector found this call placed after
       // the cut that routes it in one `scheduleBatch` and could not run that
       // batch in order. Every other revert, in order or alone, refuses.
-      if (addedBy !== undefined && call.inOrderUnavailable !== undefined) {
+      if (routedBy !== undefined && call.inOrderUnavailable !== undefined) {
         if (!here.some((finding) => finding.blocking))
           record.outcome = 'unknown'
         const unsimulated: IExecutabilityFinding = {
@@ -972,13 +967,13 @@ export const evaluateExecutability = (
           certainty: RevertCertaintyEnum.Predicted,
           composed: true,
           path: payload.path,
-          detail: `${payload.path} calls ${addedBy.selector}, which ${record.target} routes only once ${addedBy.byPayload} has added it; its eth_call ran before that cut, and the batch could not be simulated in order`,
+          detail: `${payload.path} calls ${routedBy.selector}, which ${record.target} routes to ${routedBy.facet} only once ${routedBy.byPayload} has run; its eth_call ran before that cut, and the batch could not be simulated in order`,
           blocking: false,
         }
         here.push(unsimulated)
         findings.push(unsimulated)
         errors.push(
-          `${payload.path} depends on ${addedBy.byPayload} earlier in this proposal and could not be simulated in order: ${call.inOrderUnavailable}, so whether it reverts is unknown.`
+          `${payload.path} depends on ${routedBy.byPayload} earlier in this proposal and could not be simulated in order: ${call.inOrderUnavailable}, so whether it reverts is unknown.`
         )
         continue
       }

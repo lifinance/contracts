@@ -1414,11 +1414,34 @@ describe('a call to a function an earlier cut in the proposal adds', () => {
     expect(verdict.refuses).toBe(false)
   })
 
-  it('still refuses a selector the diamond already routes on chain', () => {
-    // Served today, so the revert cannot be the missing route.
+  const replaceServed = [
+    cut(FacetCutActionEnum.Replace, CUT_FACET, [FACETS_SELECTOR]),
+  ]
+
+  it('leaves a call after the Replace of its function undecided when the batch could not run in order', () => {
+    // Its eth_call reached the facet being replaced, not the one it will reach.
+    const verdict = cutThenCall(replaceServed, { selector: FACETS_SELECTOR })
+
+    expect(verdict.refuses).toBe(false)
+    expect(verdict.error).toBe(true)
+    const finding = findingFor(
+      verdict,
+      ExecutabilityFindingEnum.ComposedCallNotSimulated
+    )
+    expect(finding.detail).toContain(CUT_FACET.toLowerCase())
+    expect(codes(verdict)).not.toContain(
+      ExecutabilityFindingEnum.StaticCallReverted
+    )
+    expect(verdict.calls.find((c) => c.path === CALL_PATH)?.outcome).toBe(
+      'unknown'
+    )
+  })
+
+  it('refuses a call after the Replace of its function that reverts in order', () => {
     const verdict = cutThenCall(
-      [cut(FacetCutActionEnum.Replace, CUT_FACET, [FACETS_SELECTOR])],
-      { selector: FACETS_SELECTOR }
+      replaceServed,
+      { selector: FACETS_SELECTOR },
+      { inOrder: true }
     )
 
     expect(verdict.refuses).toBe(true)
