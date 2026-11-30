@@ -12,8 +12,8 @@
  *   next proposal can reuse the nonce.
  *
  * - Sweep B is conditional: if the on-chain Safe nonce is higher than
- *   what the DB accounts for, scan recent `ExecutionSuccess` /
- *   `ExecutionFailure` logs on the Safe to back-fill rows whose
+ *   what the DB accounts for, scan `ExecutionSuccess` / `ExecutionFailure`
+ *   logs on the Safe, back to the oldest `pending` row, to back-fill rows whose
  *   execution hash never reached our DB (the Case 1 failure mode in
  *   EXSC-248).
  *
@@ -26,6 +26,7 @@ import { consola } from 'consola'
 import { type Collection, type ObjectId } from 'mongodb'
 import {
   decodeEventLog,
+  toEventSelector,
   TransactionReceiptNotFoundError,
   type Address,
   type Hex,
@@ -35,7 +36,12 @@ import {
 import { sleep } from '../../utils/delay'
 import { mapWithConcurrency } from '../../utils/mapWithConcurrency'
 
-import { SAFE_EVENTS_ABI, SAFE_SINGLETON_ABI } from './config'
+import {
+  SAFE_EVENTS_ABI_V1_3_0,
+  SAFE_EVENTS_ABIS,
+  SAFE_SINGLETON_ABI,
+  type SafeEventsAbi,
+} from './config'
 import { buildReadOnlyClient } from './read-only-safe-client'
 import {
   NONCE_CONSUMING_STATUSES,
@@ -54,8 +60,8 @@ export const DEFAULT_RECONCILE_CONCURRENCY = 8
 /** Grace period before a `submitted` row with no receipt is sent back to `pending`. */
 export const SUBMITTED_GRACE_MS = 10 * 60 * 1000 // 10 minutes
 
-/** Default block range scanned by Sweep B. Most public RPCs cap getLogs at 10k blocks. */
-export const RECONCILE_LOOKBACK_BLOCKS = 10_000n
+/** Largest block span of one Sweep B getLogs call. Most public RPCs cap getLogs at 10k blocks. */
+export const RECONCILE_LOG_CHUNK_BLOCKS = 10_000n
 
 export interface IReconcileResult {
   /** Submitted rows promoted to executed. */
@@ -74,7 +80,13 @@ export interface IReconcileResult {
 
 export interface IReconcileOptions {
   graceMs?: number
-  lookbackBlocks?: bigint
+  /** Block span of each Sweep B getLogs call; capped at {@link RECONCILE_LOG_CHUNK_BLOCKS}. */
+  logChunkBlocks?: bigint
+  /**
+   * Event ABI layouts Sweep B decodes with, in order. Defaults to
+   * {@link SAFE_EVENTS_ABIS}; exposed so tests can pin a single layout.
+   */
+  safeEventsAbis?: readonly SafeEventsAbi[]
   /**
    * Override for the timelock-queue upsert. Defaults to the real
    * `enqueueTimelockOpIfApplicable`. Exposed so tests can spy on the call
@@ -98,7 +110,7 @@ export interface IReconcileOptions {
  * @param chainId - EVM chain id.
  * @param safeAddress - Safe contract address on this network.
  * @param onChainNonce - Current Safe nonce read from `publicClient` by caller.
- * @param options - Optional grace window and Sweep B block lookback.
+ * @param options - Optional grace window and Sweep B scan settings.
  * @returns Counts of state transitions performed by this run.
  */
 export async function reconcileSubmittedSafeTxs(
@@ -126,7 +138,11 @@ export async function reconcileSubmittedSafeTxs(
   if (isTronNetworkKey(networkKey)) return result
 
   const graceMs = options?.graceMs ?? SUBMITTED_GRACE_MS
-  const lookbackBlocks = options?.lookbackBlocks ?? RECONCILE_LOOKBACK_BLOCKS
+  const requestedChunk = options?.logChunkBlocks ?? RECONCILE_LOG_CHUNK_BLOCKS
+  const logChunkBlocks =
+    requestedChunk > 0n && requestedChunk < RECONCILE_LOG_CHUNK_BLOCKS
+      ? requestedChunk
+      : RECONCILE_LOG_CHUNK_BLOCKS
   const enqueueFn =
     options?.enqueueTimelockOpFn ?? enqueueTimelockOpIfApplicable
 
@@ -162,9 +178,13 @@ export async function reconcileSubmittedSafeTxs(
     networkKey,
     chainId,
     safeAddress,
-    lookbackBlocks,
-    enqueueFn,
-    options?.preferredRowIds ?? new Set(),
+    onChainNonce - expectedNonce,
+    {
+      logChunkBlocks,
+      safeEventsAbis: options?.safeEventsAbis ?? SAFE_EVENTS_ABIS,
+      enqueueFn,
+      preferredRowIds: options?.preferredRowIds ?? new Set(),
+    },
     result
   )
 
@@ -550,9 +570,27 @@ function pickBackfillRow<T extends { _id: ObjectId }>(
   return newest
 }
 
+const SAFE_EXECUTION_TOPICS: ReadonlySet<Hex> = new Set(
+  SAFE_EVENTS_ABI_V1_3_0.map((event) => toEventSelector(event))
+)
+
+interface ISweepBOptions {
+  logChunkBlocks: bigint
+  safeEventsAbis: readonly SafeEventsAbi[]
+  enqueueFn: typeof enqueueTimelockOpIfApplicable
+  preferredRowIds: ReadonlySet<string>
+}
+
+type SafeLog = Awaited<ReturnType<PublicClient['getLogs']>>[number]
+
 /**
- * Sweep B — scan recent ExecutionSuccess/ExecutionFailure logs on the Safe
- * and back-fill any `pending` row whose Safe hash matches an event topic.
+ * Sweep B — scan ExecutionSuccess/ExecutionFailure logs on the Safe and
+ * back-fill any `pending` row whose Safe hash matches an event's `txHash`.
+ *
+ * Walks back from the chain head one chunk at a time until a chunk starts
+ * before the oldest `pending` row was proposed (nothing older can execute it),
+ * or until as many executions were back-filled as the nonce gap says are
+ * missing.
  */
 async function sweepB(
   pendingTransactions: Collection<ISafeTxDocument>,
@@ -560,14 +598,43 @@ async function sweepB(
   networkKey: string,
   chainId: number,
   safeAddress: Address,
-  lookbackBlocks: bigint,
-  enqueueFn: typeof enqueueTimelockOpIfApplicable,
-  preferredRowIds: ReadonlySet<string>,
+  nonceGap: bigint,
+  options: ISweepBOptions,
   result: IReconcileResult
 ): Promise<void> {
-  let latestBlock: bigint
+  const openRows = await pendingTransactions
+    .find(
+      {
+        network: { $eq: networkKey },
+        chainId: { $eq: chainId },
+        safeAddress: { $eq: safeAddress },
+        status: { $eq: 'pending' },
+      },
+      { projection: { timestamp: 1 } }
+    )
+    .toArray()
+  if (openRows.length === 0) return
+
+  // Block timestamps are in seconds. `undefined` when a row's timestamp is
+  // unreadable: the scan then covers one chunk rather than guess a range.
+  let oldestOpenSeconds: bigint | undefined
+  for (const row of openRows) {
+    const ms = toEpochMs(row.timestamp)
+    if (ms === undefined) {
+      consola.warn(
+        `[${networkKey}] Reconcile: pending row ${row._id.toHexString()} has an unreadable timestamp; back-fill scans only the latest ${options.logChunkBlocks} blocks`
+      )
+      oldestOpenSeconds = undefined
+      break
+    }
+    const seconds = BigInt(Math.floor(ms / 1000))
+    if (oldestOpenSeconds === undefined || seconds < oldestOpenSeconds)
+      oldestOpenSeconds = seconds
+  }
+
+  let toBlock: bigint
   try {
-    latestBlock = await publicClient.getBlockNumber()
+    toBlock = await publicClient.getBlockNumber()
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err)
     consola.warn(
@@ -576,89 +643,175 @@ async function sweepB(
     return
   }
 
-  const fromBlock =
-    latestBlock > lookbackBlocks ? latestBlock - lookbackBlocks : 0n
+  let backfilledExecuted = 0n
+  for (;;) {
+    const fromBlock =
+      toBlock >= options.logChunkBlocks
+        ? toBlock - options.logChunkBlocks + 1n
+        : 0n
 
-  let logs: Awaited<ReturnType<PublicClient['getLogs']>>
-  try {
-    logs = await publicClient.getLogs({
-      address: safeAddress,
-      events: SAFE_EVENTS_ABI,
-      fromBlock,
-      toBlock: 'latest',
-    })
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err)
-    consola.warn(
-      `[${networkKey}] Reconcile: getLogs failed (${msg}); skipping back-fill`
-    )
-    return
-  }
-
-  for (const log of logs) {
-    let decoded
+    let logs: SafeLog[]
     try {
-      decoded = decodeEventLog({
-        abi: SAFE_EVENTS_ABI,
+      logs = await publicClient.getLogs({
+        address: safeAddress,
+        // Only topic0 filters the query, and it is the same in every layout.
+        events: SAFE_EVENTS_ABI_V1_3_0,
+        fromBlock,
+        toBlock,
+      })
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err)
+      consola.warn(
+        `[${networkKey}] Reconcile: getLogs failed (${msg}); skipping back-fill`
+      )
+      return
+    }
+
+    for (const log of logs) {
+      const outcome = await backfillFromLog(
+        pendingTransactions,
+        log,
+        networkKey,
+        chainId,
+        options,
+        result
+      )
+      if (outcome === 'executed') backfilledExecuted++
+    }
+
+    if (backfilledExecuted >= nonceGap) return
+    if (fromBlock === 0n || oldestOpenSeconds === undefined) return
+
+    let fromTimestamp: bigint
+    try {
+      fromTimestamp = (await publicClient.getBlock({ blockNumber: fromBlock }))
+        .timestamp
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err)
+      consola.warn(
+        `[${networkKey}] Reconcile: getBlock(${fromBlock}) failed (${msg}); stopping back-fill scan`
+      )
+      return
+    }
+    if (fromTimestamp < oldestOpenSeconds) return
+
+    toBlock = fromBlock - 1n
+  }
+}
+
+/** Epoch milliseconds of a stored row timestamp, or `undefined` when unreadable. */
+function toEpochMs(value: unknown): number | undefined {
+  if (
+    !(value instanceof Date) &&
+    typeof value !== 'number' &&
+    typeof value !== 'string'
+  )
+    return undefined
+  const ms = new Date(value).getTime()
+  return Number.isNaN(ms) ? undefined : ms
+}
+
+/**
+ * Decodes a Safe execution log with each layout in turn. Returns `undefined`
+ * when none fits.
+ */
+function decodeExecutionLog(
+  log: SafeLog,
+  abis: readonly SafeEventsAbi[]
+): { safeTxHash: Hex; isSuccess: boolean } | undefined {
+  for (const abi of abis) {
+    try {
+      const decoded = decodeEventLog({
+        abi,
         data: log.data,
         topics: log.topics,
       })
-    } catch {
-      continue
-    }
-    // Skip logs from txs still in the mempool — log.transactionHash is
-    // populated only once the log is included in a block.
-    if (log.transactionHash === null) continue
-    const safeTxHash = (decoded.args as { txHash: Hex }).txHash
-    const isSuccess = decoded.eventName === 'ExecutionSuccess'
-
-    // Read the row first so we have access to its calldata for the
-    // timelock enqueue below. The status:'pending' filter doubles as the
-    // "did we actually back-fill anything?" guard.
-    const candidates = await pendingTransactions
-      .find({
-        safeTxHash: { $eq: safeTxHash },
-        network: { $eq: networkKey },
-        chainId: { $eq: chainId },
-        status: { $eq: 'pending' },
-      })
-      .toArray()
-    const candidate = pickBackfillRow(candidates, preferredRowIds)
-    if (!candidate) continue
-
-    await pendingTransactions.updateOne(
-      { _id: { $eq: candidate._id } },
-      {
-        $set: {
-          status: isSuccess ? 'executed' : 'reverted',
-          executionHash: log.transactionHash,
-          submittedAt: new Date(),
-        },
+      return {
+        safeTxHash: (decoded.args as { txHash: Hex }).txHash,
+        isSuccess: decoded.eventName === 'ExecutionSuccess',
       }
-    )
-    if (isSuccess) {
-      result.backfilledExecuted++
-      consola.success(
-        `[${networkKey}] Reconcile: back-filled ${safeTxHash} → executed (tx ${log.transactionHash})`
-      )
-      // Same deferred enqueue as Sweep A: the schedule call ran
-      // on-chain but the queue upsert never happened because the script
-      // lost the hash at the time of execution.
-      await enqueueFn(
-        candidate.safeTx.data.data as Hex,
-        candidate.safeTx.data.to as Address,
-        safeTxHash,
-        log.transactionHash,
-        chainId,
-        networkKey
-      )
-    } else {
-      result.backfilledReverted++
-      consola.error(
-        `[${networkKey}] Reconcile: back-filled ${safeTxHash} → reverted (tx ${log.transactionHash})`
-      )
+    } catch {
+      // Try the next layout.
     }
   }
+  return undefined
+}
+
+/**
+ * Back-fills the `pending` row a Safe execution log belongs to.
+ *
+ * @returns The status written, or `undefined` when no row was changed.
+ */
+async function backfillFromLog(
+  pendingTransactions: Collection<ISafeTxDocument>,
+  log: SafeLog,
+  networkKey: string,
+  chainId: number,
+  options: ISweepBOptions,
+  result: IReconcileResult
+): Promise<'executed' | 'reverted' | undefined> {
+  const { enqueueFn, preferredRowIds } = options
+  const decoded = decodeExecutionLog(log, options.safeEventsAbis)
+  if (!decoded) {
+    const topic0 = log.topics[0]
+    if (topic0 !== undefined && SAFE_EXECUTION_TOPICS.has(topic0))
+      consola.warn(
+        `[${networkKey}] Reconcile: could not decode Safe execution log in tx ${log.transactionHash ?? '(pending)'}; skipping it`
+      )
+    return undefined
+  }
+  // Skip logs from txs still in the mempool — log.transactionHash is
+  // populated only once the log is included in a block.
+  if (log.transactionHash === null) return undefined
+  const { safeTxHash, isSuccess } = decoded
+
+  // Read the row first so we have access to its calldata for the
+  // timelock enqueue below. The status:'pending' filter doubles as the
+  // "did we actually back-fill anything?" guard.
+  const candidates = await pendingTransactions
+    .find({
+      safeTxHash: { $eq: safeTxHash },
+      network: { $eq: networkKey },
+      chainId: { $eq: chainId },
+      status: { $eq: 'pending' },
+    })
+    .toArray()
+  const candidate = pickBackfillRow(candidates, preferredRowIds)
+  if (!candidate) return undefined
+
+  await pendingTransactions.updateOne(
+    { _id: { $eq: candidate._id } },
+    {
+      $set: {
+        status: isSuccess ? 'executed' : 'reverted',
+        executionHash: log.transactionHash,
+        submittedAt: new Date(),
+      },
+    }
+  )
+  if (!isSuccess) {
+    result.backfilledReverted++
+    consola.error(
+      `[${networkKey}] Reconcile: back-filled ${safeTxHash} → reverted (tx ${log.transactionHash})`
+    )
+    return 'reverted'
+  }
+  result.backfilledExecuted++
+  consola.success(
+    `[${networkKey}] Reconcile: back-filled ${safeTxHash} → executed (tx ${log.transactionHash})`
+  )
+  // Same deferred enqueue as Sweep A: the schedule call ran
+  // on-chain but the queue upsert never happened because the script
+  // lost the hash at the time of execution.
+  await enqueueFn(
+    candidate.safeTx.data.data as Hex,
+    candidate.safeTx.data.to as Address,
+    safeTxHash,
+    log.transactionHash,
+    chainId,
+    networkKey
+  )
+  return 'executed'
 }
 
 /**
