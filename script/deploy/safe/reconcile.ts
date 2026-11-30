@@ -157,7 +157,7 @@ export async function reconcileSubmittedSafeTxs(
     result
   )
 
-  const expectedNonce = await computeExpectedNonce(
+  const { consumedHead, expectedNonce } = await computeExpectedNonce(
     pendingTransactions,
     networkKey,
     chainId,
@@ -180,6 +180,8 @@ export async function reconcileSubmittedSafeTxs(
     safeAddress,
     onChainNonce - expectedNonce,
     {
+      consumedHead,
+      onChainNonce,
       logChunkBlocks,
       safeEventsAbis: options?.safeEventsAbis ?? SAFE_EVENTS_ABIS,
       enqueueFn,
@@ -575,6 +577,9 @@ const SAFE_EXECUTION_TOPICS: ReadonlySet<Hex> = new Set(
 )
 
 interface ISweepBOptions {
+  /** Lowest nonce no `executed` row has consumed. */
+  consumedHead: bigint
+  onChainNonce: bigint
   logChunkBlocks: bigint
   safeEventsAbis: readonly SafeEventsAbi[]
   enqueueFn: typeof enqueueTimelockOpIfApplicable
@@ -588,9 +593,12 @@ type SafeLog = Awaited<ReturnType<PublicClient['getLogs']>>[number]
  * back-fill any `pending` row whose Safe hash matches an event's `txHash`.
  *
  * Walks back from the chain head one chunk at a time until a chunk starts
- * before the oldest `pending` row was proposed (nothing older can execute it),
+ * before the oldest anchor row was proposed (nothing older can execute it),
  * or until as many executions were back-filled as the nonce gap says are
- * missing.
+ * missing. Anchor rows are `pending` rows whose nonce lies in the gap
+ * (`consumedHead` ≤ nonce < `onChainNonce`); a stale row whose nonce another
+ * tx consumed long ago would otherwise pin the scan arbitrarily far back.
+ * Without an anchor the scan covers one chunk.
  */
 async function sweepB(
   pendingTransactions: Collection<ISafeTxDocument>,
@@ -610,15 +618,23 @@ async function sweepB(
         safeAddress: { $eq: safeAddress },
         status: { $eq: 'pending' },
       },
-      { projection: { timestamp: 1 } }
+      { projection: { timestamp: 1, 'safeTx.data.nonce': 1 } }
     )
     .toArray()
   if (openRows.length === 0) return
 
-  // Block timestamps are in seconds. `undefined` when a row's timestamp is
-  // unreadable: the scan then covers one chunk rather than guess a range.
+  // Block timestamps are in seconds. `undefined` when there is no anchor or
+  // an anchor's timestamp is unreadable: the scan then covers one chunk
+  // rather than guess a range.
   let oldestOpenSeconds: bigint | undefined
   for (const row of openRows) {
+    const nonce = toNonce(row.safeTx?.data?.nonce)
+    if (
+      nonce === undefined ||
+      nonce < options.consumedHead ||
+      nonce >= options.onChainNonce
+    )
+      continue
     const ms = toEpochMs(row.timestamp)
     if (ms === undefined) {
       consola.warn(
@@ -696,6 +712,21 @@ async function sweepB(
     if (fromTimestamp < oldestOpenSeconds) return
 
     toBlock = fromBlock - 1n
+  }
+}
+
+/** A stored Safe nonce as a bigint, or `undefined` when unreadable. */
+function toNonce(value: unknown): bigint | undefined {
+  if (
+    typeof value !== 'bigint' &&
+    typeof value !== 'number' &&
+    typeof value !== 'string'
+  )
+    return undefined
+  try {
+    return BigInt(value)
+  } catch {
+    return undefined
   }
 }
 
@@ -822,14 +853,15 @@ async function backfillFromLog(
  * this, at least one execution was not recorded in the DB and Sweep B should
  * run. Counting `reverted` here would inflate the expected nonce and mask a
  * real gap in the revert → re-execute → lost-hash case, skipping Sweep B's
- * back-fill.
+ * back-fill. Also returns that consumed head (highest executed nonce + 1),
+ * which bounds the nonces Sweep B can still back-fill.
  */
 async function computeExpectedNonce(
   pendingTransactions: Collection<ISafeTxDocument>,
   networkKey: string,
   chainId: number,
   safeAddress: Address
-): Promise<bigint> {
+): Promise<{ consumedHead: bigint; expectedNonce: bigint }> {
   const [highestConsumed] = await pendingTransactions
     .find({
       network: { $eq: networkKey },
@@ -854,7 +886,10 @@ async function computeExpectedNonce(
   })
 
   const consumedHead = maxConsumed >= 0n ? maxConsumed + 1n : 0n
-  return consumedHead + BigInt(remainingSubmitted)
+  return {
+    consumedHead,
+    expectedNonce: consumedHead + BigInt(remainingSubmitted),
+  }
 }
 
 /**
