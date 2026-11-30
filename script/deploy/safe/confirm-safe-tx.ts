@@ -26,7 +26,7 @@ import {
 import globalConfig from '../../../config/global.json'
 import networksData from '../../../config/networks.json'
 import { EnvironmentEnum, type SupportedChain } from '../../common/types'
-import { getDeployments } from '../../utils/deploymentHelpers'
+import { getDeploymentRecord } from '../../utils/deploymentHelpers'
 import { normalizeAddressForNetwork } from '../../utils/normalizeAddressStringForViem'
 import { redactUrls } from '../../utils/redactUrls'
 import { getRPCEnvVarName } from '../../utils/utils'
@@ -617,12 +617,13 @@ const processTxs = async (
       // chain object is built from the network's configured RPC env var,
       // which `getViemChainForNetworkName` throws without, so the record is
       // always the run's own view.
-      readers: () => viemGateReaders(buildReadOnlyClient(networkKey, rpcUrl)),
-      loadDeployments: async () =>
-        (await getDeployments(
+      readers: () =>
+        viemGateReaders(buildReadOnlyClient(networkKey, rpcUrl), networkKey),
+      loadDeployments: () =>
+        getDeploymentRecord(
           networkKey as SupportedChain,
           EnvironmentEnum.production
-        )) as unknown as Record<string, unknown>,
+        ),
       readPinnedDeployments: () =>
         readPinnedBlob(`deployments/${networkKey}.json`),
       globalConfig: globalConfig as unknown as Record<string, unknown>,

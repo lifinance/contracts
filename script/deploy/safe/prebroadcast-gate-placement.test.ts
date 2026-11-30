@@ -205,6 +205,14 @@ describe('pre-broadcast gate placement', () => {
     expect(body).not.toMatch(/isTronNetworkKey\(networkName\)/u)
   })
 
+  // The module namespace carries a `default` entry holding the whole file,
+  // which the Tron conversion refuses as a non-address: every Tron operation
+  // would go unverified.
+  it('loads the deployment record without the module default export', () => {
+    expect(body).toContain('deployments = await getDeploymentRecord(')
+    expect(body).not.toContain('getDeployments(')
+  })
+
   // The alert channels are not interchangeable: a gap says nothing was checked,
   // a failure says an operation failed. Shadow mode has not failed anything.
   it('reports an unverified operation as a gap, not a failure', () => {

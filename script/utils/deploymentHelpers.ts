@@ -77,3 +77,22 @@ export const getDeployments = async (
   deploymentsCache.set(cacheKey, loadPromise)
   return loadPromise
 }
+
+/**
+ * The deployments file for a chain as a plain name → address record, without
+ * the `default` export the module namespace carries. A consumer that treats
+ * every entry as an address needs this shape; the namespace would hand it the
+ * whole file again under `default`.
+ *
+ * @param chain - Network name.
+ * @param environment - Production or staging file.
+ * @returns Contract name → address, exactly as the file spells it.
+ * @throws When the file is missing or unparseable.
+ */
+export const getDeploymentRecord = async (
+  chain: SupportedChain,
+  environment: EnvironmentEnum = EnvironmentEnum.staging
+): Promise<Record<string, string>> => {
+  const loaded = await getDeployments(chain, environment)
+  return loaded.default ?? loaded
+}

@@ -10,6 +10,7 @@
  * can be driven in a test without a chain.
  */
 
+import { isTronNetworkKey } from '@lifi/tron-devkit'
 import {
   keccak256,
   parseAbi,
@@ -18,6 +19,7 @@ import {
   type PublicClient,
 } from 'viem'
 
+import { sleep } from '../../utils/delay'
 import { redactErrorReason, redactUrls } from '../../utils/redactUrls'
 import { strip0x } from '../codehash/hex'
 
@@ -348,25 +350,58 @@ export const observeCalldata = async (
 }
 
 /**
- * Builds the two on-chain readers from a viem client.
+ * Spacing between gate reads on Tron. TronGrid caps a key at 15 req/s and
+ * answers a burst past it with a 25-second penalty, longer than the
+ * transport's retries wait, so a cut naming many contracts would read as
+ * errors. One read at a time at this spacing stays at a third of the cap.
+ */
+export const TRON_GATE_READ_SPACING_MS = 200 // 200 ms
+
+type TReadRunner = <T>(read: () => Promise<T>) => Promise<T>
+
+/** Runs reads one at a time, `spacingMs` apart, whether each succeeds or fails. */
+const serializedReads = (spacingMs: number): TReadRunner => {
+  let tail: Promise<void> = Promise.resolve()
+  return <T>(read: () => Promise<T>): Promise<T> => {
+    const result = tail.then(read)
+    tail = result.then(
+      () => sleep(spacingMs),
+      () => sleep(spacingMs)
+    )
+    return result
+  }
+}
+
+/**
+ * Builds the two on-chain readers from a viem client. On Tron the reads run one
+ * at a time, `TRON_GATE_READ_SPACING_MS` apart; elsewhere they run as issued.
  *
  * @param publicClient - Client for the network the operation lives on.
+ * @param network - Network name as it appears in `config/networks.json`.
  * @returns The `readCode` and `readAuthority` dependencies.
  */
 export const viemGateReaders = (
-  publicClient: PublicClient
-): Pick<IGateDependencies, 'readCode' | 'readAuthority'> => ({
-  readCode: async (address) =>
-    (await publicClient.getCode({ address })) ?? '0x',
-  readAuthority: async (address, getter) => {
-    const value = await publicClient.readContract({
-      address,
-      abi: AUTHORITY_ABI,
-      functionName: getter,
-    })
-    return value as string
-  },
-})
+  publicClient: PublicClient,
+  network: string
+): Pick<IGateDependencies, 'readCode' | 'readAuthority'> => {
+  const run: TReadRunner = isTronNetworkKey(network)
+    ? serializedReads(TRON_GATE_READ_SPACING_MS)
+    : (read) => read()
+  return {
+    readCode: async (address) =>
+      (await run(() => publicClient.getCode({ address }))) ?? '0x',
+    readAuthority: async (address, getter) => {
+      const value = await run(() =>
+        publicClient.readContract({
+          address,
+          abi: AUTHORITY_ABI,
+          functionName: getter,
+        })
+      )
+      return value as string
+    },
+  }
+}
 
 /**
  * Builds the schedule-timestamp reader from a viem client.

@@ -24,7 +24,10 @@ import {
 } from '../../common/types'
 import { setupEnvironment } from '../../demoScripts/utils/demoScriptHelpers'
 import { sleep } from '../../utils/delay'
-import { getDeployments } from '../../utils/deploymentHelpers'
+import {
+  getDeploymentRecord,
+  getDeployments,
+} from '../../utils/deploymentHelpers'
 import { normalizeAddressForNetwork } from '../../utils/normalizeAddressStringForViem'
 import { redactUrls } from '../../utils/redactUrls'
 import {
@@ -1873,10 +1876,10 @@ async function enforcePreBroadcastGateOrAbort(
 
   let deployments: Record<string, unknown>
   try {
-    deployments = (await getDeployments(
+    deployments = await getDeploymentRecord(
       networkName as SupportedChain,
       EnvironmentEnum.production
-    )) as unknown as Record<string, unknown>
+    )
   } catch (error) {
     return abortUnverified(
       'the deployment record could not be read, so no verdict was produced',
@@ -1922,7 +1925,7 @@ async function enforcePreBroadcastGateOrAbort(
         payloads: operation.payloads,
       },
       {
-        ...viemGateReaders(publicClient),
+        ...viemGateReaders(publicClient, networkName),
         // On Tron a base58 address that fails to convert throws here, so the
         // operation goes through `abortUnverified` rather than being graded
         // against a smaller address set.

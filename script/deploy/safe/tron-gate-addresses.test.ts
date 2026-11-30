@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'bun:test'
 import { getAddress } from 'viem'
 
+import globalConfig from '../../../config/global.json'
+import { EnvironmentEnum } from '../../common/types'
+import { getDeploymentRecord } from '../../utils/deploymentHelpers'
+
 import {
   gateAddressInputsForNetwork,
   tronDeploymentsAsHex,
@@ -141,6 +145,23 @@ describe('gateAddressInputsForNetwork', () => {
       getAddress(TIMELOCK_HEX)
     )
     expect(converted.globalConfig['refundWallet']).toBe(getAddress(REFUND_HEX))
+  })
+
+  // What both gate call sites hand over on Tron: the real record, loaded the
+  // way they load it, and the real global config.
+  it('converts the checked-in Tron record and wallets', async () => {
+    const deployments = await getDeploymentRecord(
+      'tron',
+      EnvironmentEnum.production
+    )
+    const converted = gateAddressInputsForNetwork('tron', {
+      deployments,
+      pinnedDeployments: deployments,
+      globalConfig: globalConfig as unknown as Record<string, unknown>,
+    })
+    expect(Object.keys(converted.deployments)).toEqual(Object.keys(deployments))
+    for (const value of Object.values(converted.deployments))
+      expect(String(value)).toMatch(/^0x[0-9a-fA-F]{40}$/)
   })
 
   // A missing pinned read must stay missing: filling it would let the branch's

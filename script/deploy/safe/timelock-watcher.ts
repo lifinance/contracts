@@ -1456,7 +1456,7 @@ export const watchNetwork = async (
             payloads: op.calls.map((c) => c.data),
           },
           {
-            ...viemGateReaders(client),
+            ...viemGateReaders(client, name),
             deployments,
             pinnedDeployments: deployments,
             globalConfig: networkGlobal,
