@@ -712,10 +712,27 @@ describe('viemGateReaders', () => {
   })
 
   it('reads concurrently on an EVM network', async () => {
-    const { client, spans } = recordingClient()
+    // Every read is held open until released, so all three starting before
+    // any finishes shows concurrency without a wall-clock bound.
+    let started = 0
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const client = {
+      getCode: async () => {
+        started += 1
+        await held
+        return '0x6001' as Hex
+      },
+    } as unknown as PublicClient
     const readers = viemGateReaders(client, 'mainnet')
-    await Promise.all(ADDRESSES.map((address) => readers.readCode(address)))
-    const starts = spans.map((s) => s.start)
-    expect(Math.max(...starts) - Math.min(...starts)).toBeLessThan(20)
+    const reads = Promise.all(
+      ADDRESSES.map((address) => readers.readCode(address))
+    )
+    await Promise.resolve()
+    expect(started).toBe(ADDRESSES.length)
+    release()
+    await reads
   })
 })
