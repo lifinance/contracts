@@ -91,9 +91,8 @@ const readAbi = (file: string): unknown[] => {
   try {
     parsed = JSON.parse(readFileSync(file, 'utf8'))
   } catch (error) {
-    throw new Error(
-      `Cannot parse forge artifact ${file}: ${error instanceof Error ? error.message : String(error)}`
-    )
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new Error(`Cannot parse forge artifact ${file}: ${reason}`)
   }
   const abi = (parsed as { abi?: unknown } | null)?.abi
   if (!Array.isArray(abi))
@@ -197,7 +196,8 @@ const main = defineCommand({
     name: 'generate-viem-abis',
     description:
       'Writes viem `as const` ABI modules for the forge artifacts in out/ to abis/. ' +
-      'Run after `bun typechain`, which leaves only the src/ artifacts in out/.',
+      'Run after `bun typechain`, which leaves only src/ and the libraries it ' +
+      'imports in out/.',
   },
   run() {
     try {

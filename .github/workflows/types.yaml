@@ -101,6 +101,8 @@ jobs:
           mkdir -p lifi-contract-types/src
           cp -r typechain/* lifi-contract-types/src/
           cp -r abis lifi-contract-types/src/abis
+          # The build never cleans dist/; drop ABIs of removed contracts
+          rm -rf lifi-contract-types/dist/abis
           cp diamond.json lifi-contract-types/dist/
 
       - name: Verify File Status (for debugging)
