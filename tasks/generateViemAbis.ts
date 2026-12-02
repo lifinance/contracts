@@ -33,7 +33,8 @@ export interface IAbiExport {
 /**
  * Fixed export names for artifacts whose contract name is in more than one artifact.
  * Published names must not change between tags, so a new collision fails the run
- * instead of renaming an export consumers already import.
+ * instead of renaming an export consumers already import. To resolve one, map the
+ * already-published artifact to its own contract name and alias only the new artifact.
  */
 export const EXPORT_ALIASES: Readonly<Record<string, string>> = {
   'LiFiDEXAggregator.sol/IPool.json': 'LiFiDEXAggregator_IPool',
@@ -129,19 +130,23 @@ export const assignExportNames = (
     if (alias === undefined && paths.length > 1)
       throw new Error(
         `Contract name ${contractName} is in more than one artifact (${paths.join(', ')}) ` +
-          `and ${path} has no alias. Add one to EXPORT_ALIASES in ` +
-          `tasks/generateViemAbis.ts; keep the existing aliases so no published export ` +
-          `is renamed.`
+          `and ${path} has no alias. In EXPORT_ALIASES in tasks/generateViemAbis.ts, map ` +
+          `the artifact that is already published to its own name ('${contractName}') ` +
+          `and give the new one a new alias, so no published export is renamed.`
       )
 
     const exportName = `${alias ?? contractName}Abi`
-    const clash = pathByExport.get(exportName)
+    // Each export becomes `<exportName>.ts`; names differing only in case are one file on
+    // case-insensitive filesystems.
+    const fileKey = exportName.toLowerCase()
+    const clash = pathByExport.get(fileKey)
     if (clash !== undefined)
       throw new Error(
-        `Export ${exportName} would come from both ${clash} and ${path}. Give one of ` +
-          `them a different alias in EXPORT_ALIASES in tasks/generateViemAbis.ts.`
+        `Export ${exportName} would share a file name with the export from ${clash} ` +
+          `(names compare case-insensitively). Give ${path} a different alias in ` +
+          `EXPORT_ALIASES in tasks/generateViemAbis.ts.`
       )
-    pathByExport.set(exportName, path)
+    pathByExport.set(fileKey, path)
     exports.push({ exportName, abi })
   }
   return exports
@@ -191,7 +196,8 @@ const main = defineCommand({
   meta: {
     name: 'generate-viem-abis',
     description:
-      'Writes viem `as const` ABI modules for the forge artifacts in out/ to abis/',
+      'Writes viem `as const` ABI modules for the forge artifacts in out/ to abis/. ' +
+      'Run after `bun typechain`, which leaves only the src/ artifacts in out/.',
   },
   run() {
     try {

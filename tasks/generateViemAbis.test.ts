@@ -203,8 +203,28 @@ describe('assignExportNames', () => {
             'B.sol/B.json': 'A',
           }
         ),
-      /Export AAbi would come from both A\.sol\/A\.json and B\.sol\/B\.json/
+      /Export AAbi would share a file name with the export from A\.sol\/A\.json/
     )
+  })
+
+  it('fails on export names that differ only in case', () => {
+    expectThrow(
+      () =>
+        assignExportNames(
+          [artifact('A.sol/ERC20.json'), artifact('B.sol/Erc20.json')],
+          {}
+        ),
+      /Export Erc20Abi would share a file name .* Give B\.sol\/Erc20\.json a different alias/
+    )
+  })
+
+  it('keeps a published name when the collision is resolved as the error says', () => {
+    const names = assignExportNames(
+      [artifact('Old.sol/Pool.json'), artifact('New.sol/Pool.json')],
+      { 'Old.sol/Pool.json': 'Pool', 'New.sol/Pool.json': 'New_Pool' }
+    ).map((e) => e.exportName)
+
+    expect(names).toEqual(['PoolAbi', 'New_PoolAbi'])
   })
 })
 
