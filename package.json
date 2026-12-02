@@ -63,6 +63,7 @@
     "abi:generate:incremental": "bunx tsx tasks/generateDiamondABI.ts",
     "build:typechain-and-abi": "bun typechain:incremental && bun abi:generate:incremental",
     "abi:removeDuplicateEvents": "bunx tsx ./script/removeDuplicateEventsFromABI.ts",
+    "abi:viem": "bunx tsx ./tasks/generateViemAbis.ts",
     "add-network-rpc": "bunx tsx ./script/mongoDb/add-network-rpc.ts",
     "audit-rpc-priorities": "bunx tsx ./script/mongoDb/audit-rpc-priorities.ts",
     "remove-network-rpc": "bunx tsx ./script/mongoDb/remove-network-rpc.ts",

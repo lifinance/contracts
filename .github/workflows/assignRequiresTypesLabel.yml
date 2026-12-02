@@ -39,6 +39,7 @@ jobs:
               - 'src/**'
               - 'lib/**'
               - 'tasks/generateDiamondABI.ts'
+              - 'tasks/generateViemAbis.ts'
               - 'package.json'
               - '.gitmodules'
 
