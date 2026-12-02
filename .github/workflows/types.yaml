@@ -1,5 +1,6 @@
 # Types Bindings
 # - Generates ABI + TypeScript bindings and publishes to lifinance/lifi-contract-types
+# - Also publishes viem `as const` ABIs (tasks/generateViemAbis.ts) under src/abis/
 # - On PRs: runs only when the `requires-types` label is present (assignRequiresTypesLabel.yml
 #   auto-adds it for ABI-relevant path changes; add the label manually for edge cases)
 # - On push to main: always runs (production type release)
@@ -80,6 +81,10 @@ jobs:
       - name: Generate TypeScript Bindings
         run: bun typechain
 
+      # Reads the forge artifacts `bun typechain` just built and cleaned
+      - name: Generate viem ABIs
+        run: bun abi:viem
+
       # Step 8: Checkout the lifi-contract-types repository
       - name: Checkout lifi-contract-types Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,6 +100,9 @@ jobs:
           rm -rf lifi-contract-types/src/
           mkdir -p lifi-contract-types/src
           cp -r typechain/* lifi-contract-types/src/
+          cp -r abis lifi-contract-types/src/abis
+          # The build never cleans dist/; drop ABIs of removed contracts
+          rm -rf lifi-contract-types/dist/abis
           cp diamond.json lifi-contract-types/dist/
 
       - name: Verify File Status (for debugging)
