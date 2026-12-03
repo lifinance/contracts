@@ -177,15 +177,15 @@ export const refuseAmbiguousFlags = (repeatable: string[] = []): CittyPlugin =>
           const next = rawArgs[index + 1]
           // An empty value reaches the body as '', which several commands read
           // as "no restriction" and so widen the run.
+          const equals = entry.indexOf('=')
+          const flag = equals === -1 ? entry : entry.slice(0, equals)
+          const operand = equals === -1 ? next : entry.slice(equals + 1)
           if (
             def.type !== 'boolean' &&
-            !entry.startsWith('--no-') &&
-            (entry.endsWith('=') ||
-              (!entry.includes('=') && next === undefined))
+            !flag.startsWith('--no-') &&
+            (operand === undefined || operand === '')
           )
-            throw new Error(
-              `${entry.replace(/=$/, '')} needs a value. Pass ${entry.replace(/=$/, '')} <value>.`
-            )
+            throw new Error(`${flag} needs a value. Pass ${flag} <value>.`)
           if (entry.includes('=') || next === undefined) continue
 
           if (def.type === 'boolean' && BOOLEAN_LITERAL.test(next))

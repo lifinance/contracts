@@ -429,8 +429,19 @@ describe('refuseAmbiguousFlags, on the shapes citty 0.2 misreads', () => {
       /needs a value/
     )
     expect(await refusal(TICKET, '--ticket=')).toMatch(/needs a value/)
+    expect(await refusal(TICKET, '--ticket', '')).toMatch(/needs a value/)
+    expect(await refusal(TICKET, '--ticket', '', '--dry-run')).toMatch(
+      /needs a value/
+    )
     expect(await refusal(TICKET, '--ticket', 'EXSC-1', '--dry-run')).toBe('ran')
     expect(await refusal(TICKET, '--ticket=EXSC-1', '--dry-run')).toBe('ran')
+  })
+
+  it('accepts a value that ends in =, such as a padded key in a URL', async () => {
+    expect(
+      await refusal(TICKET, '--ticket=https://rpc.invalid/?key=YWJjZA==')
+    ).toBe('ran')
+    expect(await refusal(TICKET, '--ticket', 'YWJjZA==')).toBe('ran')
   })
 
   it('never repeats the token it refused, which can be a key', async () => {
