@@ -9,7 +9,7 @@
  * does not carry.
  */
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import globalConfigJson from '../../config/global.json'
@@ -17,6 +17,7 @@ import networksConfigJson from '../../config/networks.json'
 import { isEntrypoint } from '../utils/is-entrypoint'
 
 import { SAFE_THRESHOLD } from './shared/constants'
+import { runMain } from './safe/cli-flags'
 
 /** What holding the key buys an attacker who holds nothing else. */
 export type TDeployerPowerClass =

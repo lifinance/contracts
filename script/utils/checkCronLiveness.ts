@@ -25,10 +25,14 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
-import { flagIsOn } from '../deploy/safe/cli-flags'
+import {
+  flagIsOn,
+  refuseAmbiguousFlags,
+  runMain,
+} from '../deploy/safe/cli-flags'
 
 import {
   composeSlackMessage,
@@ -146,6 +150,7 @@ function firstCommitDate(path: string): Date | null {
 }
 
 const main = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'checkCronLiveness',
     description:

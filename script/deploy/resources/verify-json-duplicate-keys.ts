@@ -10,12 +10,13 @@
 import { lstatSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import { isEntrypoint } from '../../utils/is-entrypoint'
 
 import { findDuplicateKeys, formatDuplicateKey } from './json-duplicate-keys'
+import { runMain } from '../safe/cli-flags'
 
 const EXIT_FAIL = 1
 const EXIT_ERROR = 2

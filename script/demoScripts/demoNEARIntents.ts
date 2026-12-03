@@ -11,7 +11,7 @@
 
 import { randomBytes } from 'crypto'
 
-import { runMain, defineCommand } from 'citty'
+import { defineCommand } from 'citty'
 import { config } from 'dotenv'
 import { BigNumber } from 'ethers'
 import {
@@ -45,6 +45,7 @@ import {
   receiverToBytes32,
 } from './utils/demoScriptHelpers'
 import { deriveSolanaAddress } from './utils/solanaAddress'
+import { runMain } from '../deploy/safe/cli-flags'
 
 config({ quiet: true })
 

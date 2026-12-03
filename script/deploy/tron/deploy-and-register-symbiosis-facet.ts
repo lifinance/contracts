@@ -12,7 +12,7 @@ import {
   type ITronDeploymentConfig,
   type TronTvmNetworkName,
 } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import type { IDeploymentResult, SupportedChain } from '../../common/types'
@@ -30,7 +30,12 @@ import {
   displayRegistrationInfo,
   getFacetSelectors,
 } from '../../utils/utils'
-import { flagIsOn, readBooleanFlag } from '../safe/cli-flags'
+import {
+  flagIsOn,
+  readBooleanFlag,
+  refuseAmbiguousFlags,
+  runMain,
+} from '../safe/cli-flags'
 import { assertTicketPresent } from '../safe/proposal-intent'
 import { getContractVersion } from '../shared/getContractVersion'
 import { proposeDiamondCut } from '../shared/propose-diamond-cut'
@@ -327,6 +332,7 @@ async function deployAndRegisterSymbiosisFacet(options: {
 
 // Define CLI command
 const main = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'deploy-and-register-symbiosis-facet',
     description: 'Deploy and register SymbiosisFacet to Tron Diamond',

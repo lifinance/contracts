@@ -12,7 +12,7 @@
 
 import { randomBytes } from 'crypto'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { config } from 'dotenv'
 import {
   parseUnits,
@@ -58,6 +58,7 @@ import {
   computeSolanaATABytes32,
   deriveSolanaAddress,
 } from './utils/solanaAddress'
+import { runMain } from '../deploy/safe/cli-flags'
 
 config({ quiet: true })
 

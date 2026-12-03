@@ -7,7 +7,7 @@
 import { readFileSync } from 'fs'
 
 import { REGISTRATION_RPC_DELAY_MS, isTronNetworkKey } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import {
   createPublicClient,
@@ -33,6 +33,7 @@ import {
   requiredSelectorsFor,
   type IPeripheryRouteConfig,
 } from './proposePeripheryWithWhitelist'
+import { runMain } from '../deploy/safe/cli-flags'
 
 const REGISTRY_ABI = parseAbi([
   'function getPeripheryContract(string) view returns (address)',

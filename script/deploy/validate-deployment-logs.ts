@@ -16,7 +16,7 @@
 import { readFileSync } from 'fs'
 import path from 'path'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import type { EnvironmentEnum } from '../common/types'
@@ -31,6 +31,7 @@ import {
   RecordTransformer,
   createDeploymentKey,
 } from './shared/mongo-log-utils'
+import { runMain } from './safe/cli-flags'
 
 /**
  * Configuration for validation

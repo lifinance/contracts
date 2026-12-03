@@ -24,7 +24,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import { EnvironmentEnum } from '../../common/types'
@@ -37,6 +37,7 @@ import {
 } from '../shared/repo-identity'
 
 import { withVerdictCache } from './deploy-gate-cache'
+import { runMain } from '../safe/cli-flags'
 
 const OWNER = 'lifinance'
 const REPO = 'contracts'

@@ -9,13 +9,14 @@
  */
 import '../../utils/loadEnv'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { type Collection } from 'mongodb'
 
 import { isEntrypoint } from '../../utils/is-entrypoint'
 
 import { getSafeMongoCollection, type ISafeTxDocument } from './safe-utils'
+import { runMain } from './cli-flags'
 
 /** Split a comma-separated --hashes value into a trimmed, empty-free list. */
 export function parseHashes(raw: string): string[] {
