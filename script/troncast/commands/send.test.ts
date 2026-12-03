@@ -674,27 +674,23 @@ describe('the fee limit as citty resolves it', () => {
   })
 
   it('rejects a valueless --fee-limit rather than capping at 1 TRX', async () => {
-    const { exitCode, errors } = await runViaCitty([
-      '--calldata',
-      '0xdeadbeef',
-      '--fee-limit',
-    ])
-
-    expect(exitCode).toBe(1)
+    expect(
+      await runViaCitty(['--calldata', '0xdeadbeef', '--fee-limit']).then(
+        () => 'ran',
+        (e: Error) => e.message
+      )
+    ).toContain('--fee-limit needs a value')
     expect(hits).not.toContain('broadcast')
-    expect(errors.join('\n')).toContain('Invalid --fee-limit')
   })
 
   it('refuses a valueless --feeLimit, which citty resolves to an empty string', async () => {
-    const { exitCode, errors } = await runViaCitty([
-      '--calldata',
-      '0xdeadbeef',
-      '--feeLimit',
-    ])
-
-    expect(exitCode).toBe(1)
+    expect(
+      await runViaCitty(['--calldata', '0xdeadbeef', '--feeLimit']).then(
+        () => 'ran',
+        (e: Error) => e.message
+      )
+    ).toContain('--feeLimit needs a value')
     expect(hits).not.toContain('broadcast')
-    expect(errors.join('\n')).toContain('Invalid --fee-limit')
   })
 
   it('honours a --dry-run followed by a stray token', async () => {
