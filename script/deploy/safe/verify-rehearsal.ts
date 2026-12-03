@@ -18,7 +18,7 @@
 
 import '../../utils/loadEnv'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { MongoClient, type Collection } from 'mongodb'
 import type { Hex } from 'viem'
@@ -35,7 +35,7 @@ import {
   recordCheck,
   type ICheckLedger,
 } from './check-ledger'
-import { readBooleanFlag } from './cli-flags'
+import { readBooleanFlag, runMain } from './cli-flags'
 import {
   CONFIRM_CHECK_DEFINITIONS,
   TARGET_STATE_CHECK_ID,
@@ -280,8 +280,7 @@ const main = defineCommand({
     const anchors = checkGradingAnchors(process.cwd())
     consola.info(`Grading anchors\n${renderGradingAnchors(anchors)}`)
     const missing = anchors.filter((anchor) => !anchor.present)
-    // Read from argv, not from `args`: citty parses a multi-word flag's
-    // `--no-` form to the string 'false', which is truthy. See `cli-flags.ts`.
+    // Read from argv, not from `args`, for the reason `cli-flags.ts` documents.
     const gradeWithoutAnchors = readBooleanFlag(process.argv, {
       camel: 'gradeWithoutAnchors',
       kebab: 'grade-without-anchors',

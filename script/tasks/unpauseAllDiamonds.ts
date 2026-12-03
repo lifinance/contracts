@@ -1,4 +1,4 @@
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import '../utils/loadEnv'
 import {
@@ -30,6 +30,7 @@ import {
   isTestnetNetwork,
   networks,
 } from '../utils/viemScriptHelpers'
+import { runMain } from '../deploy/safe/cli-flags'
 
 // Define ABI
 const unpauseDiamondABI = parseAbi([
@@ -334,7 +335,7 @@ async function sendUnpauseDirect(
 
 async function getBlacklistedFacetAddresses(
   networkName: string,
-  blacklistFacets: string,
+  blacklistFacets: string | undefined,
   environment: EnvironmentEnum = EnvironmentEnum.production
 ): Promise<Address[]> {
   // if blacklist is empty we dont need to look for addresses

@@ -16,13 +16,14 @@
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { MongoClient, type Collection, type WithId } from 'mongodb'
 
 import { getEnvVar } from '../utils/utils'
 
 import { type IDeploymentRecord } from './shared/mongo-log-utils'
+import { runMain } from './safe/cli-flags'
 
 const DATABASE_NAME = 'contract-deployments'
 
@@ -148,22 +149,22 @@ async function withCollection<T>(
 
 const sharedArgs = {
   collection: {
-    type: 'string' as const,
+    type: 'string',
     description: 'Collection',
     default: 'production',
   },
   backup: {
-    type: 'string' as const,
+    type: 'string',
     description:
       'Snapshot from backup-deployment-logs.ts covering every targeted record',
     required: true,
   },
   apply: {
-    type: 'boolean' as const,
+    type: 'boolean',
     description: 'Write. Without it the command only reports what it would do',
     default: false,
   },
-}
+} as const
 
 const attest = defineCommand({
   meta: {

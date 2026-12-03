@@ -8,7 +8,7 @@
 import '../../utils/loadEnv'
 
 import { isTronNetworkKey } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import type { Collection, UpdateFilter } from 'mongodb'
 import type { Address, Hex, PublicClient } from 'viem'
@@ -35,7 +35,12 @@ import {
 } from '../../utils/slack-notifier'
 import { REPO_CONTRACTS } from '../shared/repo-identity'
 
-import { flagIsOn, readBooleanFlag, refuseRepeatedFlags } from './cli-flags'
+import {
+  flagIsOn,
+  readBooleanFlag,
+  refuseAmbiguousFlags,
+  runMain,
+} from './cli-flags'
 import { NOT_ON_CHAIN_REASON } from './confirm-timelock-execution'
 import {
   buildRemovalSnapshotFromPayloads,
@@ -139,7 +144,7 @@ interface ITimelockOperation {
 
 // Define the command
 const cmd = defineCommand({
-  plugins: [refuseRepeatedFlags()],
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'execute-pending-timelock-tx',
     description:

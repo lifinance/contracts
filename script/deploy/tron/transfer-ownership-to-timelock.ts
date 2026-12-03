@@ -8,7 +8,7 @@ import {
   tronAddressLikeToBase58,
   type TronTvmNetworkName,
 } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import { EnvironmentEnum } from '../../common/types'
@@ -19,7 +19,8 @@ import { getEnvVar, getEnvironment } from '../../utils/utils'
 import {
   flagIsOn,
   readOptOutFlag,
-  refuseRepeatedFlags,
+  refuseAmbiguousFlags,
+  runMain,
 } from '../safe/cli-flags'
 
 import { TRON_DIAMOND_CONFIRM_OWNERSHIP_SELECTOR } from './constants.js'
@@ -240,7 +241,7 @@ async function transferOwnershipToTimelock(options: {
 }
 
 const main = defineCommand({
-  plugins: [refuseRepeatedFlags()],
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'transfer-ownership-to-timelock',
     description:

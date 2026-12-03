@@ -1,5 +1,5 @@
 import chalk from 'chalk'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import type { TronWeb } from 'tronweb'
 import {
@@ -14,6 +14,7 @@ import networksConfig from '../config/networks.json'
 import type { TargetEvmVersionLabel } from './common/types'
 import { initTronWeb } from './troncast/utils/tronweb'
 import { node_url } from './utils/utils'
+import { runMain } from './deploy/safe/cli-flags'
 
 // Load networks configuration
 

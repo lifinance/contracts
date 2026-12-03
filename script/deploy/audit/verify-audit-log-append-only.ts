@@ -12,7 +12,7 @@
  * arrive in a PR the audit gate never inspects.
  */
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import { decideAppendOnly, type IAuditLogFile } from './audit-log-guard'
@@ -20,6 +20,7 @@ import {
   createGitSourceReader,
   ensureCommitAvailable,
 } from './git-source-reader'
+import { runMain } from '../safe/cli-flags'
 
 const EXIT_FAIL = 1
 const EXIT_ERROR = 2

@@ -32,7 +32,7 @@ import {
   type IForgeArtifact,
   type TronTvmNetworkName,
 } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import type { TronWeb } from 'tronweb'
 
@@ -45,7 +45,8 @@ import { isTestnetNetwork } from '../../utils/viemScriptHelpers'
 import {
   flagIsOn,
   readBooleanFlag,
-  refuseRepeatedFlags,
+  refuseAmbiguousFlags,
+  runMain,
 } from '../safe/cli-flags'
 import { assertSafeThresholdFloor } from '../safe/safe-deploy-guards'
 import { retryWithRateLimit } from '../shared/rateLimit.js'
@@ -691,7 +692,7 @@ async function run(options: {
 }
 
 const main = defineCommand({
-  plugins: [refuseRepeatedFlags()],
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'deploy-safe-tron',
     description:

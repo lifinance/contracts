@@ -13,10 +13,11 @@ import {
 } from 'fs'
 import { join } from 'path'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import { isEntrypoint } from '../script/utils/is-entrypoint'
+import { runMain } from '../script/deploy/safe/cli-flags'
 
 export interface IAbiArtifact {
   /** Artifact path relative to the forge `out/` directory, e.g. `IPool.sol/IPool.json`. */

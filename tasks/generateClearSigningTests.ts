@@ -1,6 +1,6 @@
 import fs from 'fs'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import type { AbiFunction, AbiParameter } from 'viem'
 import {
   encodeAbiParameters,
@@ -11,6 +11,7 @@ import {
   serializeTransaction,
   toFunctionSelector,
 } from 'viem'
+import { runMain } from '../script/deploy/safe/cli-flags'
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000'
 

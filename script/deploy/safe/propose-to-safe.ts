@@ -33,7 +33,7 @@ import '../../utils/loadEnv'
 import * as fs from 'fs'
 import * as path from 'path'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { getAddress, type Address, type Hex } from 'viem'
 
@@ -47,7 +47,8 @@ import {
   readBooleanFlag,
   readRepeatedValueFlag,
   readValueFlag,
-  refuseRepeatedFlags,
+  refuseAmbiguousFlags,
+  runMain,
 } from './cli-flags'
 import { proposeWithDrain, type ITimelockCall } from './drain-parked-tasks'
 import { resolveProposalIntent } from './proposal-intent'
@@ -334,7 +335,7 @@ const main = defineCommand({
     name: 'propose-to-safe',
     description: 'Propose a transaction to a Gnosis Safe',
   },
-  plugins: [refuseRepeatedFlags(['to', 'calldata'])],
+  plugins: [refuseAmbiguousFlags(['to', 'calldata'])],
   args: {
     network: {
       type: 'string',

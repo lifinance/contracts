@@ -13,7 +13,7 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import { readContractVersion } from '../shared/contract-version'
@@ -37,6 +37,7 @@ import {
   ensureCommitAvailable,
   isAncestor,
 } from './git-source-reader'
+import { runMain } from '../safe/cli-flags'
 
 const EXIT_FAIL = 1
 const EXIT_ERROR = 2
@@ -143,8 +144,6 @@ const main = defineCommand({
       type: 'string',
       description: 'PR title — logged only; the gate has no title exemption',
     },
-    // Same reason as `auditLog` above: no `default`, so the camelCase key cannot
-    // shadow what the caller passed. Absent reads as false.
     failOnDrift: {
       type: 'boolean',
       description:

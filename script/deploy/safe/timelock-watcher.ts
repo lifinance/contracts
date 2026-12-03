@@ -20,7 +20,7 @@ import { existsSync } from 'fs'
 import { readFile, writeFile } from 'fs/promises'
 
 import { isTronNetworkKey } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { MongoClient } from 'mongodb'
 import {
@@ -152,6 +152,7 @@ import {
   type TOperationStage,
   type TWatcherVerdict,
 } from './timelock-watcher-verdict'
+import { runMain } from './cli-flags'
 
 const TIMELOCK_READ_ABI = parseAbi([
   'function getTimestamp(bytes32 id) view returns (uint256)',

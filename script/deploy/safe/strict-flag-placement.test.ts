@@ -167,8 +167,10 @@ describe('a flag whose ON widens the run refuses a value it cannot read', () => 
     const base = REACHABLE[script] ?? []
     for (const value of ['0', 'no']) {
       // `0` and `no` are what an operator types meaning "off"; reading either
-      // as on is what widens the run.
-      const output = run(script, [...base, `--${flag}`, value])
+      // as on is what widens the run. Attached with `=` because the separate
+      // form (`--flag 0`) is refused earlier by refuseAmbiguousFlags, which
+      // would leave this script's own reader untested.
+      const output = run(script, [...base, `--${flag}=${value}`])
       if (output.includes(UNBUILT)) {
         // Asserted, not merely skipped, so "could not judge" cannot quietly
         // cover a child that failed for some other reason.

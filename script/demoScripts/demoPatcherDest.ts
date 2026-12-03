@@ -1,6 +1,6 @@
 import { randomBytes } from 'crypto'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import {
   createWalletClient,
@@ -20,7 +20,11 @@ import { arbitrum } from 'viem/chains'
 import arbitrumStagingDeployments from '../../deployments/arbitrum.staging.json'
 import baseDeployments from '../../deployments/base.json'
 import baseStagingDeployments from '../../deployments/base.staging.json'
-import { flagIsOn, refuseRepeatedFlags } from '../deploy/safe/cli-flags'
+import {
+  flagIsOn,
+  refuseAmbiguousFlags,
+  runMain,
+} from '../deploy/safe/cli-flags'
 
 import {
   generateNeedle,
@@ -581,7 +585,7 @@ async function executeCrossChainBridgeWithSwap(options: {
 
 // CLI command definition
 const main = defineCommand({
-  plugins: [refuseRepeatedFlags()],
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'demoPatcherDest',
     description:

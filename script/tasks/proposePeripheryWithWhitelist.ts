@@ -4,7 +4,7 @@
 import { spawnSync } from 'child_process'
 
 import { isTronNetworkKey } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import {
   createPublicClient,
@@ -25,7 +25,11 @@ import {
   isNetworkInScope,
   type WhitelistNetworkScope,
 } from '../common/whitelistScope'
-import { flagIsOn, refuseRepeatedFlags } from '../deploy/safe/cli-flags'
+import {
+  flagIsOn,
+  refuseAmbiguousFlags,
+  runMain,
+} from '../deploy/safe/cli-flags'
 import { isEntrypoint } from '../utils/is-entrypoint'
 import { redactUrls } from '../utils/redactUrls'
 import { getViemChainForNetworkName } from '../utils/viemScriptHelpers'
@@ -617,7 +621,7 @@ const splitList = (value: string | undefined): string[] =>
     .filter(Boolean)
 
 const main = defineCommand({
-  plugins: [refuseRepeatedFlags()],
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'proposePeripheryWithWhitelist',
     description:

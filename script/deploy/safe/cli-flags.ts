@@ -6,7 +6,13 @@
  * command body runs.
  */
 
-import { defineCittyPlugin, type ArgsDef, type CittyPlugin } from 'citty'
+import {
+  defineCittyPlugin,
+  runMain as cittyRunMain,
+  type ArgsDef,
+  type CittyPlugin,
+  type CommandDef,
+} from 'citty'
 
 export interface IFlagName {
   /** The spelling registered with the parser, e.g. `ledgerLive`. */
@@ -69,33 +75,154 @@ const uniqueOccurrence = (
   return found[0]
 }
 
-const toKebab = (camel: string): string =>
-  camel.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
+const toKebab = (name: string): string =>
+  name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
+
+const toCamel = (name: string): string =>
+  name.replace(/-([a-z0-9])/g, (_, char: string) => char.toUpperCase())
+
+const BOOLEAN_LITERAL = /^(true|false|yes|no|on|off|0|1)$/i
+
+const PLUGIN_NAME = 'refuse-ambiguous-flags'
+
+/** Every argv token citty accepts as this argument, e.g. `--dry-run`, `-n`. */
+const spellingsOf = (name: string, aliases: string[]): string[] => {
+  const tokens = new Set<string>()
+  for (const spelling of [name, ...aliases]) {
+    if (spelling.length === 1) {
+      tokens.add(`-${spelling}`)
+      continue
+    }
+    for (const form of [spelling, toCamel(spelling), toKebab(spelling)])
+      tokens.add(`--${form}`).add(`--no-${form}`)
+  }
+  return [...tokens]
+}
 
 /**
- * Refuses any declared flag that appears more than once, in either spelling.
+ * Refuses any declared flag whose parse would silently differ from what the
+ * operator meant:
  *
- * citty keeps only the last occurrence of a repeated flag, so `--dry-run
- * --dry-run=false` reaches the body as a plain `false` and `--to A --to B`
- * as `B`. Neither is detectable from `args`. Add this to every command whose
- * flags decide what the run touches.
+ * - given more than once, in any spelling or alias: citty keeps only the last,
+ *   so `--dry-run --dryRun=false` reaches the body as a plain `false`;
+ * - a value flag with no value before the next flag: `--ticket --dry-run`
+ *   parses as `ticket: '--dry-run'` and drops the dry run;
+ * - a boolean followed by a separate `true`/`false`-like token: `--apply false`
+ *   parses as `apply: true` plus a stray positional.
+ *
+ * {@link runMain} adds it to every command; pass it explicitly only to name
+ * arguments that may repeat.
  *
  * @param repeatable - Arguments the command reads itself with
  * {@link readRepeatedValueFlag}, and so may legitimately repeat.
  * @returns A plugin for the command's `plugins`.
+ * @throws From setup, before the command body runs, on any of the above.
  */
-export const refuseRepeatedFlags = (repeatable: string[] = []): CittyPlugin =>
+export const refuseAmbiguousFlags = (repeatable: string[] = []): CittyPlugin =>
   defineCittyPlugin({
-    name: 'refuse-repeated-flags',
+    name: PLUGIN_NAME,
     setup: async ({ rawArgs, cmd }) => {
       const resolved = typeof cmd.args === 'function' ? cmd.args() : cmd.args
       const args: ArgsDef = (await resolved) ?? {}
-      for (const [camel, def] of Object.entries(args)) {
-        if (def.type === 'positional' || repeatable.includes(camel)) continue
-        uniqueOccurrence(rawArgs, { camel, kebab: toKebab(camel) })
+      const terminator = rawArgs.indexOf('--')
+      const scanned = terminator === -1 ? rawArgs : rawArgs.slice(0, terminator)
+      const hasPositional = Object.values(args).some(
+        (def) => def.type === 'positional'
+      )
+
+      for (const [name, def] of Object.entries(args)) {
+        if (def.type === 'positional') continue
+        const alias: string | string[] | undefined =
+          'alias' in def ? def.alias : undefined
+        const aliases =
+          alias === undefined ? [] : Array.isArray(alias) ? alias : [alias]
+        const tokens = spellingsOf(name, aliases)
+        const hits = scanned.flatMap((entry, index) =>
+          tokens.some(
+            (token) => entry === token || entry.startsWith(`${token}=`)
+          )
+            ? [index]
+            : []
+        )
+
+        if (hits.length > 1 && !repeatable.includes(name))
+          throw new Error(
+            `--${name} was given more than once (${hits.length}×). Which one wins is not something this script should decide quietly — pass it once.`
+          )
+
+        for (const index of hits) {
+          const entry = scanned[index] as string
+          const next = scanned[index + 1]
+          if (entry.includes('=') || entry.startsWith('--no-')) continue
+          if (next === undefined) continue
+
+          if (
+            def.type === 'boolean' &&
+            !hasPositional &&
+            BOOLEAN_LITERAL.test(next)
+          )
+            throw new Error(
+              `${entry} takes no separate value; '${next}' would be ignored and the flag read as on. Write ${entry}=${next}, or --no-${name} to switch it off.`
+            )
+
+          if (
+            def.type !== 'boolean' &&
+            next.startsWith('-') &&
+            next !== '-' &&
+            !/^-\d/.test(next)
+          )
+            throw new Error(
+              `${entry} needs a value, but is followed by the flag '${next}', which citty would take as that value. Pass ${entry} <value>.`
+            )
+        }
       }
     },
   }) as CittyPlugin
+
+const withAmbiguousFlagsRefused = async (
+  cmd: CommandDef<ArgsDef>
+): Promise<void> => {
+  const plugins = cmd.plugins ?? []
+  const resolvedPlugins = await Promise.all(
+    plugins.map((plugin) =>
+      Promise.resolve(typeof plugin === 'function' ? plugin() : plugin)
+    )
+  )
+  if (!resolvedPlugins.some((plugin) => plugin?.name === PLUGIN_NAME))
+    cmd.plugins = [...plugins, refuseAmbiguousFlags()]
+
+  const subCommands = await (typeof cmd.subCommands === 'function'
+    ? cmd.subCommands()
+    : cmd.subCommands)
+  if (!subCommands) return
+  // Pin the resolved subcommands: a lazy loader citty calls again later could
+  // hand back a fresh object without the plugin.
+  const resolved: Record<string, CommandDef<ArgsDef>> = {}
+  for (const [name, sub] of Object.entries(subCommands)) {
+    const resolvedSub = (await (typeof sub === 'function'
+      ? sub()
+      : sub)) as CommandDef<ArgsDef>
+    await withAmbiguousFlagsRefused(resolvedSub)
+    resolved[name] = resolvedSub
+  }
+  cmd.subCommands = resolved
+}
+
+/**
+ * citty's `runMain`, with {@link refuseAmbiguousFlags} on the command and every
+ * subcommand that does not already carry it. Every CLI in this repo imports
+ * `runMain` from here, not from citty.
+ *
+ * @param cmd - The root command.
+ * @param opts - Passed through to citty's `runMain`.
+ */
+export const runMain = async <T extends ArgsDef = ArgsDef>(
+  cmd: CommandDef<T>,
+  opts: Parameters<typeof cittyRunMain>[1] = {}
+): Promise<void> => {
+  await withAmbiguousFlagsRefused(cmd as unknown as CommandDef<ArgsDef>)
+  await cittyRunMain(cmd, opts)
+}
 
 export interface IBooleanFlagOptions {
   /** Some flags default ON, e.g. `--ledger` when signing. */
@@ -113,7 +240,7 @@ export interface IBooleanFlagOptions {
  * broadcasting a run the operator asked to simulate.
  *
  * citty keeps only the last occurrence of a repeated flag, so this cannot see a
- * repeat. Pair it with {@link refuseRepeatedFlags} on the command: which
+ * repeat. Pair it with {@link refuseAmbiguousFlags} on the command: which
  * occurrence wins decides the safe direction, and that differs per flag (on for
  * `--dry-run`, off for `--allowOverride`).
  *

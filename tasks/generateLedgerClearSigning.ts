@@ -1,9 +1,13 @@
 import fs from 'fs'
 import path from 'path'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 
-import { flagIsOn, refuseRepeatedFlags } from '../script/deploy/safe/cli-flags'
+import {
+  flagIsOn,
+  refuseAmbiguousFlags,
+  runMain,
+} from '../script/deploy/safe/cli-flags'
 import { isEntrypoint } from '../script/utils/is-entrypoint'
 
 type Json = Record<string, unknown>
@@ -459,7 +463,7 @@ function diffLedgerVsLocalDeployments(params: {
 }
 
 const main = defineCommand({
-  plugins: [refuseRepeatedFlags()],
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'generate-ledger-clear-signing',
     description:

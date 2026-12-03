@@ -17,7 +17,7 @@ import {
   type ITronDeploymentConfig,
   type TronTvmNetworkName,
 } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import type { IDeploymentResult, SupportedChain } from '../../common/types'
@@ -38,7 +38,8 @@ import {
 import {
   flagIsOn,
   readBooleanFlag,
-  refuseRepeatedFlags,
+  refuseAmbiguousFlags,
+  runMain,
 } from '../safe/cli-flags'
 import { assertTicketPresent } from '../safe/proposal-intent'
 import { getContractVersion } from '../shared/getContractVersion'
@@ -260,7 +261,7 @@ async function deployAndRegisterLayerSwapFacet(options: {
 }
 
 const main = defineCommand({
-  plugins: [refuseRepeatedFlags()],
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'deploy-and-register-layerswap-facet',
     description: 'Deploy and register LayerSwapFacet to Tron Diamond',

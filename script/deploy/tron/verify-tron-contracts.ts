@@ -22,13 +22,13 @@
  */
 import { readFileSync } from 'fs'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import { sleep } from '../../utils/delay'
 import { redactUrls } from '../../utils/redactUrls'
 import { executeShellCommand } from '../../utils/utils'
-import { flagIsOn, refuseRepeatedFlags } from '../safe/cli-flags'
+import { flagIsOn, refuseAmbiguousFlags, runMain } from '../safe/cli-flags'
 
 import {
   assertSafePathSegment,
@@ -134,7 +134,7 @@ interface IVerifyOutcome {
 }
 
 const main = defineCommand({
-  plugins: [refuseRepeatedFlags()],
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'verify-tron-contracts',
     description: 'Verify deployed Tron contracts on TronScan',

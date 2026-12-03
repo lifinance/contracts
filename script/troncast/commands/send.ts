@@ -7,7 +7,7 @@ import { consola } from 'consola'
 import type { TronWeb } from 'tronweb'
 
 import { EnvironmentEnum } from '../../common/types'
-import { flagIsOn, refuseRepeatedFlags } from '../../deploy/safe/cli-flags'
+import { flagIsOn, refuseAmbiguousFlags } from '../../deploy/safe/cli-flags'
 import {
   estimateTronEnergy,
   tronEnergyCostInSun,
@@ -44,11 +44,10 @@ function resolveFeeLimitSun(
 ): number {
   if (feeLimit === undefined) return TRONCAST_DEFAULT_FEE_LIMIT_SUN
 
-  // citty passes a digits-only value through as a number, and a valueless flag
-  // through as `true` for the kebab spelling and `''` for the camel one.
-  // Neither is a TRX amount: `Number(true)` would cap the send at 1 TRX and
-  // `Number('')` at 0, and silently falling back to the default would apply a
-  // cap the operator was trying to change.
+  // A valueless flag arrives as `''`, and a programmatic caller may pass a
+  // boolean. Neither is a TRX amount: `Number('')` would cap the send at 0 and
+  // `Number(true)` at 1 TRX, and silently falling back to the default would
+  // apply a cap the operator was trying to change.
   const trx =
     typeof feeLimit === 'boolean' || feeLimit === ''
       ? Number.NaN
@@ -142,7 +141,7 @@ async function confirmAndReport(
 }
 
 export const sendCommand = defineCommand({
-  plugins: [refuseRepeatedFlags()],
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'send',
     description:

@@ -3,7 +3,8 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 
 import type { Fragment } from '@ethersproject/abi'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
+import { runMain } from '../script/deploy/safe/cli-flags'
 
 const basePath = 'src/Facets/'
 const libraryBasePath = 'src/Libraries/'

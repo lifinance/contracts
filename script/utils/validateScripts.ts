@@ -36,7 +36,7 @@ import { readFileSync, readdirSync } from 'fs'
 import { builtinModules } from 'module'
 import { join } from 'path'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import {
   createSourceFile,
@@ -50,6 +50,7 @@ import {
   SyntaxKind,
 } from 'typescript'
 import type { Expression, Node } from 'typescript'
+import { runMain } from '../deploy/safe/cli-flags'
 
 const SCRIPT_FILE_PATTERN = /^script\/.*\.ts$/u
 const TASK_FILE_PATTERN = /^tasks\/.*\.ts$/u

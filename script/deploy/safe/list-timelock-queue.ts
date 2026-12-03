@@ -13,7 +13,7 @@
 
 import '../../utils/loadEnv'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import type { Filter } from 'mongodb'
 import { createPublicClient, http, parseAbi } from 'viem'
@@ -21,7 +21,7 @@ import { createPublicClient, http, parseAbi } from 'viem'
 import { isEntrypoint } from '../../utils/is-entrypoint'
 import { getViemChainForNetworkName } from '../../utils/viemScriptHelpers'
 
-import { flagIsOn, refuseRepeatedFlags } from './cli-flags'
+import { flagIsOn, refuseAmbiguousFlags, runMain } from './cli-flags'
 import { printableField } from './printable-field'
 import { nonDateTimestampType, toIsoDate } from './stored-timestamp'
 import {
@@ -364,7 +364,7 @@ async function checkOnChainStatus(rows: ITimelockQueueDoc[]): Promise<{
 }
 
 const cmd = defineCommand({
-  plugins: [refuseRepeatedFlags()],
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'list-timelock-queue',
     description:

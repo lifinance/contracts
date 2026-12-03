@@ -17,7 +17,7 @@
 import fs from 'fs'
 import path from 'path'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import {
   createPublicClient,
@@ -44,6 +44,7 @@ import {
   getViemChainForNetworkName,
   isTestnetNetwork,
 } from '../utils/viemScriptHelpers'
+import { runMain } from '../deploy/safe/cli-flags'
 
 interface IChainIdMapping {
   chainId: bigint

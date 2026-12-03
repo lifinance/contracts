@@ -17,7 +17,7 @@
 
 import '../../utils/loadEnv'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import data from '../../../config/networks.json'
@@ -29,7 +29,7 @@ import {
 import { getDeployments } from '../../utils/deploymentHelpers'
 import { normalizeAddressForNetwork } from '../../utils/normalizeAddressStringForViem'
 
-import { flagIsOn, refuseRepeatedFlags } from './cli-flags'
+import { flagIsOn, refuseAmbiguousFlags, runMain } from './cli-flags'
 import { getSafeMongoCollection, type ISafeTxDocument } from './safe-utils'
 import { TIMELOCK_SCHEDULE_BATCH_SELECTOR } from './timelock-abi'
 import {
@@ -49,7 +49,7 @@ interface INetworkResult {
 }
 
 const cmd = defineCommand({
-  plugins: [refuseRepeatedFlags()],
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'backfill-timelock-queue',
     description:

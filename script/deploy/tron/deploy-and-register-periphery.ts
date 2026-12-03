@@ -15,7 +15,7 @@ import {
   type ITronDeploymentConfig,
   type TronTvmNetworkName,
 } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import type { TronWeb } from 'tronweb'
 
@@ -41,7 +41,8 @@ import {
 import {
   flagIsOn,
   readBooleanFlag,
-  refuseRepeatedFlags,
+  refuseAmbiguousFlags,
+  runMain,
 } from '../safe/cli-flags'
 import { assertTicketPresent } from '../safe/proposal-intent'
 import { ZERO_ADDRESS } from '../shared/constants.js'
@@ -1546,7 +1547,7 @@ async function deployAndRegisterPeripheryImpl(options: {
 }
 
 const deployCommand = defineCommand({
-  plugins: [refuseRepeatedFlags()],
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'deploy-and-register-periphery',
     description: 'Deploy and register periphery contracts to Tron',

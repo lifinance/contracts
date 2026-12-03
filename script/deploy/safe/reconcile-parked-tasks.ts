@@ -56,7 +56,7 @@
 
 import '../../utils/loadEnv'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { isAddress } from 'viem'
 
@@ -82,6 +82,7 @@ import {
   type ParkedTaskStatus,
 } from './parked-tasks'
 import { getSafeMongoCollection, type SafeTxStatus } from './safe-utils'
+import { runMain } from './cli-flags'
 
 /** Default cold-network TTL before a "still open" alert fires (spec §14 Q10). */
 const DEFAULT_TTL_DAYS = 60

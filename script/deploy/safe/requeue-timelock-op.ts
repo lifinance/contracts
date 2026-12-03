@@ -25,7 +25,7 @@
 
 import '../../utils/loadEnv'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { createPublicClient, http, parseAbi, type Hex } from 'viem'
 
@@ -35,7 +35,7 @@ import { isEntrypoint } from '../../utils/is-entrypoint'
 import { normalizeAddressForNetwork } from '../../utils/normalizeAddressStringForViem'
 import { getViemChainForNetworkName } from '../../utils/viemScriptHelpers'
 
-import { flagIsOn, refuseRepeatedFlags } from './cli-flags'
+import { flagIsOn, refuseAmbiguousFlags, runMain } from './cli-flags'
 import {
   byOperationId,
   computeOperationIdBatch,
@@ -173,7 +173,7 @@ function classifyMongoError(error: unknown): 'misconfig' | 'error' {
 }
 
 const cmd = defineCommand({
-  plugins: [refuseRepeatedFlags()],
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'requeue-timelock-op',
     description:

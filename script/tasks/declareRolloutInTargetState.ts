@@ -16,7 +16,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import {
@@ -32,6 +32,7 @@ import {
   type PinnedTargetState,
 } from '../deploy/safe/pinned-target-state'
 import { isEntrypoint } from '../utils/is-entrypoint'
+import { runMain } from '../deploy/safe/cli-flags'
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 

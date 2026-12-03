@@ -27,7 +27,7 @@ import {
   tronZeroAddressBase58,
   type TronTvmNetworkName,
 } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { type Address, type Hex } from 'viem'
 import { signMessage } from 'viem/accounts'
@@ -37,7 +37,8 @@ import { getEnvVar } from '../../utils/utils'
 import {
   flagIsOn,
   readRepeatedValueFlag,
-  refuseRepeatedFlags,
+  refuseAmbiguousFlags,
+  runMain,
 } from '../safe/cli-flags'
 import { assertTicketPresent } from '../safe/proposal-intent'
 import {
@@ -474,7 +475,7 @@ const main = defineCommand({
     description:
       'Propose transactions to Tron Safe (ownership via Timelock, or generic calldata with optional timelock wrap)',
   },
-  plugins: [refuseRepeatedFlags(['to', 'calldata'])],
+  plugins: [refuseAmbiguousFlags(['to', 'calldata'])],
   args: {
     dryRun: {
       type: 'boolean',

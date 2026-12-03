@@ -61,7 +61,7 @@ import {
   getSafeL2SingletonDeployment,
   getSafeSingletonDeployment,
 } from '@safe-global/safe-deployments'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import '../../utils/loadEnv'
 import {
@@ -89,7 +89,12 @@ import { getFoundryDefaultEvmVersion } from '../../utils/utils'
 import { isTestnetNetwork } from '../../utils/viemScriptHelpers'
 import { EVM_VERSIONS } from '../shared/constants'
 
-import { flagIsOn, readBooleanFlag, refuseRepeatedFlags } from './cli-flags'
+import {
+  flagIsOn,
+  readBooleanFlag,
+  refuseAmbiguousFlags,
+  runMain,
+} from './cli-flags'
 import {
   assertSafeAddressOverrideAllowed,
   assertSafeThresholdFloor,
@@ -242,7 +247,7 @@ async function compareDeployedBytecode(
 }
 
 const main = defineCommand({
-  plugins: [refuseRepeatedFlags()],
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'deploy-safe',
     description: 'Deploys (or reuses) a Gnosis Safe multisig on an EVM chain',

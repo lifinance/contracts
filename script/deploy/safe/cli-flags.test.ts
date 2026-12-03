@@ -1,3 +1,7 @@
+import { execFileSync } from 'child_process'
+import { readFileSync } from 'fs'
+import { join } from 'path'
+
 import {
   describe,
   expect,
@@ -12,7 +16,8 @@ import {
   readOptOutFlag,
   readRepeatedValueFlag,
   readValueFlag,
-  refuseRepeatedFlags,
+  refuseAmbiguousFlags,
+  runMain,
 } from './cli-flags'
 
 const LEDGER_LIVE = { camel: 'ledgerLive', kebab: 'ledger-live' } as const
@@ -237,7 +242,7 @@ describe('flagIsOn, against citty as it actually resolves flags', () => {
     expect(await resolve({}, '--dryRun', 'no')).toBe(true)
   })
 
-  it('lets a repeat through as the last value, which refuseRepeatedFlags exists to stop', async () => {
+  it('lets a repeat through as the last value, which refuseAmbiguousFlags exists to stop', async () => {
     expect(await resolve({}, '--dry-run=true', '--dry-run=false')).toBe(false)
   })
 
@@ -315,7 +320,7 @@ describe('a value argument, against citty as it actually resolves flags', () => 
   })
 })
 
-describe('refuseRepeatedFlags', () => {
+describe('refuseAmbiguousFlags', () => {
   const run = async (repeatable: string[], ...argv: string[]) => {
     let seen: Record<string, unknown> | undefined
     await runCommand(
@@ -325,7 +330,7 @@ describe('refuseRepeatedFlags', () => {
           to: { type: 'string' },
           target: { type: 'positional', required: false },
         },
-        plugins: [refuseRepeatedFlags(repeatable)],
+        plugins: [refuseAmbiguousFlags(repeatable)],
         run: ({ args }) => {
           seen = args as Record<string, unknown>
         },
@@ -363,6 +368,158 @@ describe('refuseRepeatedFlags', () => {
 
   it('does not count a positional', async () => {
     expect((await run([], 'mainnet'))?.target).toBe('mainnet')
+  })
+})
+
+describe('refuseAmbiguousFlags, on the shapes citty 0.2 misreads', () => {
+  const refusal = async (
+    args: Record<string, unknown>,
+    ...argv: string[]
+  ): Promise<string> => {
+    try {
+      await runCommand(
+        defineCommand({
+          args,
+          plugins: [refuseAmbiguousFlags()],
+          run: () => undefined,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        } as any) as any,
+        { rawArgs: argv }
+      )
+      return 'ran'
+    } catch (e) {
+      return (e as Error).message
+    }
+  }
+  const KEBAB = { 'dry-run': { type: 'boolean' } }
+  const ALIASED = { network: { type: 'string', alias: 'n' } }
+  const TICKET = { ticket: { type: 'string' }, dryRun: { type: 'boolean' } }
+  const APPLY = { apply: { type: 'boolean' } }
+
+  it('counts every spelling of a kebab-declared flag', async () => {
+    expect(await refusal(KEBAB, '--dryRun', '--dry-run=false')).toMatch(
+      /more than once/
+    )
+    expect(await refusal(KEBAB, '--dry-run', '--no-dryRun')).toMatch(
+      /more than once/
+    )
+    expect(await refusal(KEBAB, '--dry-run')).toBe('ran')
+  })
+
+  it('counts a short alias alongside the long flag', async () => {
+    expect(await refusal(ALIASED, '-n', 'a', '--network', 'b')).toMatch(
+      /more than once/
+    )
+    expect(await refusal(ALIASED, '-n', 'a')).toBe('ran')
+  })
+
+  it('refuses a value flag that would swallow the next flag', async () => {
+    expect(await refusal(TICKET, '--ticket', '--dry-run')).toMatch(
+      /needs a value/
+    )
+    expect(await refusal(TICKET, '--ticket', 'EXSC-1', '--dry-run')).toBe('ran')
+  })
+
+  it('lets a value flag take a negative number or a bare dash', async () => {
+    const AMOUNT = { amount: { type: 'string' } }
+    expect(await refusal(AMOUNT, '--amount', '-5')).toBe('ran')
+    expect(await refusal(AMOUNT, '--amount', '-')).toBe('ran')
+  })
+
+  it('refuses a boolean followed by a separate true/false literal', async () => {
+    expect(await refusal(APPLY, '--apply', 'false')).toMatch(
+      /takes no separate value/
+    )
+    expect(await refusal(APPLY, '--apply=false')).toBe('ran')
+    expect(await refusal(APPLY, '--no-apply')).toBe('ran')
+  })
+
+  it('leaves a literal after a boolean alone when the command takes positionals', async () => {
+    expect(
+      await refusal(
+        { ...APPLY, target: { type: 'positional', required: false } },
+        '--apply',
+        'yes'
+      )
+    ).toBe('ran')
+  })
+})
+
+describe('runMain', () => {
+  const argv = process.argv
+  const withArgv = async (rawArgs: string[], fn: () => Promise<void>) => {
+    process.argv = ['bun', 'script', ...rawArgs]
+    const exit = process.exit
+    const errors: unknown[] = []
+    const consoleError = console.error
+    // citty's runMain reports a failure and exits instead of throwing.
+    process.exit = ((code?: number) => {
+      throw new Error(`exit ${code}`)
+    }) as typeof process.exit
+    console.error = (...a: unknown[]) => errors.push(a)
+    try {
+      await fn()
+    } catch {
+      // exit captured above
+    } finally {
+      process.argv = argv
+      process.exit = exit
+      console.error = consoleError
+    }
+    return errors
+  }
+
+  it('adds the guard to a subcommand that has none', async () => {
+    let ran = false
+    const cmd = defineCommand({
+      subCommands: {
+        go: () =>
+          defineCommand({
+            args: { ticket: { type: 'string' }, dryRun: { type: 'boolean' } },
+            run: () => {
+              ran = true
+            },
+          }),
+      },
+    })
+    await withArgv(['go', '--ticket', '--dry-run'], () => runMain(cmd))
+    expect(ran).toBe(false)
+  })
+
+  it('keeps an explicit guard and its repeatable list instead of adding a second', async () => {
+    let to: unknown
+    const cmd = defineCommand({
+      args: { to: { type: 'string' } },
+      plugins: [refuseAmbiguousFlags(['to'])],
+      run: ({ args }) => {
+        to = args.to
+      },
+    })
+    await withArgv(['--to', '0xA', '--to', '0xB'], () => runMain(cmd))
+    expect(to).toBe('0xB')
+    expect(cmd.plugins).toHaveLength(1)
+  })
+})
+
+describe('every CLI takes runMain from cli-flags', () => {
+  it('no script imports runMain from citty directly', () => {
+    const root = execFileSync('git', ['rev-parse', '--show-toplevel'], {
+      encoding: 'utf8',
+    }).trim()
+    const files = execFileSync(
+      'git',
+      ['ls-files', '--', 'script/*.ts', 'tasks/*.ts'],
+      { cwd: root, encoding: 'utf8' }
+    )
+      .split('\n')
+      .filter((f) => f && !f.endsWith('script/deploy/safe/cli-flags.ts'))
+    expect(files.length).toBeGreaterThan(50)
+    const direct = files.filter((f) =>
+      /import\s*\{[^}]*\brunMain\b[^}]*\}\s*from\s*'citty'/.test(
+        readFileSync(join(root, f), 'utf8')
+      )
+    )
+    expect(direct).toEqual([])
   })
 })
 

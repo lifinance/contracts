@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { BigNumber, type BigNumberish } from 'ethers'
 import { createPublicClient, createWalletClient, http, parseAbi } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
@@ -9,6 +9,7 @@ import {
   getViemChainForNetworkName,
   isTestnetNetwork,
 } from '../utils/viemScriptHelpers'
+import { runMain } from '../deploy/safe/cli-flags'
 
 const GAS_ZIP_ROUTER_MAINNET = '0x9e22ebec84c7e4c4bd6d4ae7ff6f4d436d6d8390'
 

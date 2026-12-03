@@ -10,7 +10,7 @@
  * Hosts are printed without their path or query string: an RPC URL routinely carries an API key.
  */
 import '../utils/loadEnv'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { MongoClient } from 'mongodb'
 
@@ -26,6 +26,7 @@ import {
   selectEndpoints,
   type IRpcEndpoint,
 } from './rpcEndpoints'
+import { runMain } from '../deploy/safe/cli-flags'
 
 interface IChainAudit {
   chainName: string

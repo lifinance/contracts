@@ -4,7 +4,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { fileURLToPath } from 'url'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { utils } from 'ethers'
 
@@ -17,7 +17,11 @@ import {
   assertScopeContractsEligible,
   isNetworkInScope,
 } from '../common/whitelistScope'
-import { flagIsOn, refuseRepeatedFlags } from '../deploy/safe/cli-flags'
+import {
+  flagIsOn,
+  refuseAmbiguousFlags,
+  runMain,
+} from '../deploy/safe/cli-flags'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -302,7 +306,7 @@ function sortSelectors(contracts: IContractData[]): IContractData[] {
 }
 
 const main = defineCommand({
-  plugins: [refuseRepeatedFlags()],
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'update-periphery',
     description:
