@@ -84,7 +84,7 @@ describe('the argv readers are wired into the real command', () => {
         '--ledgerLive=no'
       )
       // refuseAmbiguousFlags refuses it before the script's own reader does.
-    ).toMatch(/--ledgerLive=no would not be read the way it looks/)
+    ).toMatch(/--ledgerLive was given a value citty would not read/)
   })
 
   it('refuses the same flag twice', () => {

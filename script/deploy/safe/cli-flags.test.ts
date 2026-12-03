@@ -410,7 +410,11 @@ describe('refuseAmbiguousFlags, on the shapes citty 0.2 misreads', () => {
     expect(await refusal(ALIASED, '-n', 'a', '--network', 'b')).toMatch(
       /more than once/
     )
+    expect(await refusal(ALIASED, '--n', 'a', '--network', 'b')).toMatch(
+      /more than once/
+    )
     expect(await refusal(ALIASED, '-n', 'a')).toBe('ran')
+    expect(await refusal(ALIASED, '--n', 'a')).toBe('ran')
   })
 
   it('refuses a value flag that would swallow the next flag', async () => {
@@ -418,6 +422,15 @@ describe('refuseAmbiguousFlags, on the shapes citty 0.2 misreads', () => {
       /needs a value/
     )
     expect(await refusal(TICKET, '--ticket', 'EXSC-1', '--dry-run')).toBe('ran')
+  })
+
+  it('never repeats the token it refused, which can be a key', async () => {
+    const message = await refusal(TICKET, '--ticket', '--privateKey=0xsecret')
+    expect(message).toMatch(/needs a value/)
+    expect(message).not.toContain('0xsecret')
+    expect(
+      await refusal({ apply: { type: 'boolean' } }, '--apply=0xsecret')
+    ).not.toContain('0xsecret')
   })
 
   it('refuses a value flag followed by --, which citty takes as its value', async () => {
@@ -447,6 +460,12 @@ describe('refuseAmbiguousFlags, on the shapes citty 0.2 misreads', () => {
     )
     expect(await refusal(APPLY, '--apply=false')).toBe('ran')
     expect(await refusal(APPLY, '--no-apply')).toBe('ran')
+  })
+
+  it('refuses a literal after a negated boolean', async () => {
+    expect(await refusal(APPLY, '--no-apply', 'false')).toMatch(
+      /takes no separate value/
+    )
   })
 
   it('refuses an attached boolean value citty would read as on', async () => {

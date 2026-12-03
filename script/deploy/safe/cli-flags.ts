@@ -90,7 +90,8 @@ const spellingsOf = (name: string, aliases: string[]): string[] => {
   const tokens = new Set<string>()
   for (const spelling of [name, ...aliases]) {
     if (spelling.length === 1) {
-      tokens.add(`-${spelling}`)
+      // citty also accepts a one-letter alias in long form: `--n`.
+      tokens.add(`-${spelling}`).add(`--${spelling}`).add(`--no-${spelling}`)
       continue
     }
     for (const form of [spelling, toCamel(spelling), toKebab(spelling)])
@@ -111,6 +112,8 @@ const spellingsOf = (name: string, aliases: string[]): string[] => {
  *   parses as `apply: true` plus a stray positional;
  * - a boolean with an attached value other than `true`/`false`, or any value
  *   on a `--no-` form: `--apply=0` parses as `apply: true`.
+ *
+ * Messages never repeat the token after a flag: it can be a key or an RPC URL.
  *
  * {@link runMain} adds it to every command; pass it explicitly only to name
  * arguments that may repeat.
@@ -164,19 +167,18 @@ export const refuseAmbiguousFlags = (repeatable: string[] = []): CittyPlugin =>
             ]
             if (flag.startsWith('--no-') || !/^(true|false)$/.test(value))
               throw new Error(
-                `${entry} would not be read the way it looks: citty reads only an exact 'false' as off. ${switches}`
+                `${flag} was given a value citty would not read the way it looks: it reads only an exact 'false' as off. ${switches}`
               )
           }
 
           // rawArgs, not scanned: citty takes a `--` straight after a value flag
           // as that flag's value and keeps parsing the flags behind it.
           const next = rawArgs[index + 1]
-          if (entry.includes('=') || entry.startsWith('--no-')) continue
-          if (next === undefined) continue
+          if (entry.includes('=') || next === undefined) continue
 
           if (def.type === 'boolean' && BOOLEAN_LITERAL.test(next))
             throw new Error(
-              `${entry} takes no separate value; '${next}' would be ignored and the flag read as on. ${switches}${
+              `${entry} takes no separate value; '${next}' would be ignored. ${switches}${
                 hasPositional
                   ? ` If '${next}' is a positional argument, put it before ${entry}.`
                   : ''
@@ -185,12 +187,13 @@ export const refuseAmbiguousFlags = (repeatable: string[] = []): CittyPlugin =>
 
           if (
             def.type !== 'boolean' &&
+            !entry.startsWith('--no-') &&
             next.startsWith('-') &&
             next !== '-' &&
             !/^-\d/.test(next)
           )
             throw new Error(
-              `${entry} needs a value, but is followed by the flag '${next}', which citty would take as that value. Pass ${entry} <value>.`
+              `${entry} needs a value, but is followed by another flag, which citty would take as that value. Pass ${entry} <value>.`
             )
         }
       }

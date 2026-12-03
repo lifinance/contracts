@@ -181,7 +181,7 @@ describe('a flag whose ON widens the run refuses a value it cannot read', () => 
       // produce.
       expect(output).toMatch(
         new RegExp(
-          `--${flag}=${value} would not be read the way it looks|--${camel} accepts no value`
+          `--${flag} was given a value citty would not read|--${camel} accepts no value`
         )
       )
       judged += 1
