@@ -449,14 +449,35 @@ describe('refuseAmbiguousFlags, on the shapes citty 0.2 misreads', () => {
     expect(await refusal(APPLY, '--no-apply')).toBe('ran')
   })
 
-  it('leaves a literal after a boolean alone when the command takes positionals', async () => {
-    expect(
-      await refusal(
-        { ...APPLY, target: { type: 'positional', required: false } },
-        '--apply',
-        'yes'
-      )
-    ).toBe('ran')
+  it('refuses an attached boolean value citty would read as on', async () => {
+    for (const entry of [
+      '--apply=0',
+      '--apply=no',
+      '--apply=off',
+      '--apply=FALSE',
+    ])
+      expect(await refusal(APPLY, entry)).toMatch(/only an exact 'false'/)
+    expect(await refusal(APPLY, '--no-apply=true')).toMatch(
+      /only an exact 'false'/
+    )
+    expect(await refusal(APPLY, '--apply=true')).toBe('ran')
+  })
+
+  it('never advises a form citty reads as on', async () => {
+    const message = await refusal(APPLY, '--apply', '0')
+    expect(message).not.toMatch(/--apply=0/)
+    expect(message).toMatch(/--no-apply/)
+  })
+
+  it('refuses a literal after a boolean when the command takes positionals', async () => {
+    const WITH_TARGET = {
+      ...APPLY,
+      target: { type: 'positional', required: false },
+    } as const
+    expect(await refusal(WITH_TARGET, '--apply', 'false')).toMatch(
+      /put it before --apply/
+    )
+    expect(await refusal(WITH_TARGET, 'false', '--apply')).toBe('ran')
   })
 })
 

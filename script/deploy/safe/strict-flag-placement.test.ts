@@ -167,9 +167,8 @@ describe('a flag whose ON widens the run refuses a value it cannot read', () => 
     const base = REACHABLE[script] ?? []
     for (const value of ['0', 'no']) {
       // `0` and `no` are what an operator types meaning "off"; reading either
-      // as on is what widens the run. Attached with `=` because the separate
-      // form (`--flag 0`) is refused earlier by refuseAmbiguousFlags, which
-      // would leave this script's own reader untested.
+      // as on is what widens the run. refuseAmbiguousFlags now refuses both
+      // forms before the script's own reader, so either refusal counts.
       const output = run(script, [...base, `--${flag}=${value}`])
       if (output.includes(UNBUILT)) {
         // Asserted, not merely skipped, so "could not judge" cannot quietly
@@ -178,11 +177,13 @@ describe('a flag whose ON widens the run refuses a value it cannot read', () => 
         unjudged.push(`--${flag}`)
         continue
       }
-      expect(output).toContain(REFUSAL)
       // Names THIS flag, which is the part a child that died earlier cannot
-      // produce — and which also catches a call site wired to another flag's
-      // spelling.
-      expect(output).toContain(`--${camel} accepts no value`)
+      // produce.
+      expect(output).toMatch(
+        new RegExp(
+          `--${flag}=${value} would not be read the way it looks|--${camel} accepts no value`
+        )
+      )
       judged += 1
     }
   })

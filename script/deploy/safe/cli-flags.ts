@@ -108,7 +108,9 @@ const spellingsOf = (name: string, aliases: string[]): string[] => {
  * - a value flag with no value before the next flag: `--ticket --dry-run`
  *   parses as `ticket: '--dry-run'` and drops the dry run;
  * - a boolean followed by a separate `true`/`false`-like token: `--apply false`
- *   parses as `apply: true` plus a stray positional.
+ *   parses as `apply: true` plus a stray positional;
+ * - a boolean with an attached value other than `true`/`false`, or any value
+ *   on a `--no-` form: `--apply=0` parses as `apply: true`.
  *
  * {@link runMain} adds it to every command; pass it explicitly only to name
  * arguments that may repeat.
@@ -152,19 +154,33 @@ export const refuseAmbiguousFlags = (repeatable: string[] = []): CittyPlugin =>
 
         for (const index of hits) {
           const entry = scanned[index] as string
+          const switches = `Pass --${name} to switch it on, or --no-${name} to switch it off.`
+
+          // citty reads every boolean value except the exact string `false` as on.
+          if (def.type === 'boolean' && entry.includes('=')) {
+            const [flag, value] = [
+              entry.slice(0, entry.indexOf('=')),
+              entry.slice(entry.indexOf('=') + 1),
+            ]
+            if (flag.startsWith('--no-') || !/^(true|false)$/.test(value))
+              throw new Error(
+                `${entry} would not be read the way it looks: citty reads only an exact 'false' as off. ${switches}`
+              )
+          }
+
           // rawArgs, not scanned: citty takes a `--` straight after a value flag
           // as that flag's value and keeps parsing the flags behind it.
           const next = rawArgs[index + 1]
           if (entry.includes('=') || entry.startsWith('--no-')) continue
           if (next === undefined) continue
 
-          if (
-            def.type === 'boolean' &&
-            !hasPositional &&
-            BOOLEAN_LITERAL.test(next)
-          )
+          if (def.type === 'boolean' && BOOLEAN_LITERAL.test(next))
             throw new Error(
-              `${entry} takes no separate value; '${next}' would be ignored and the flag read as on. Write ${entry}=${next}, or --no-${name} to switch it off.`
+              `${entry} takes no separate value; '${next}' would be ignored and the flag read as on. ${switches}${
+                hasPositional
+                  ? ` If '${next}' is a positional argument, put it before ${entry}.`
+                  : ''
+              }`
             )
 
           if (
