@@ -107,7 +107,8 @@ const spellingsOf = (name: string, aliases: string[]): string[] => {
  * - given more than once, in any spelling or alias: citty keeps only the last,
  *   so `--dry-run --dryRun=false` reaches the body as a plain `false`;
  * - a value flag with no value before the next flag: `--ticket --dry-run`
- *   parses as `ticket: '--dry-run'` and drops the dry run;
+ *   parses as `ticket: '--dry-run'` and drops the dry run; or with no value
+ *   at all (`--networks` last, or `--networks=`), which parses as `''`;
  * - a boolean followed by a separate `true`/`false`-like token: `--apply false`
  *   parses as `apply: true` plus a stray positional;
  * - a boolean with an attached value other than `true`/`false`, or any value
@@ -174,6 +175,17 @@ export const refuseAmbiguousFlags = (repeatable: string[] = []): CittyPlugin =>
           // rawArgs, not scanned: citty takes a `--` straight after a value flag
           // as that flag's value and keeps parsing the flags behind it.
           const next = rawArgs[index + 1]
+          // An empty value reaches the body as '', which several commands read
+          // as "no restriction" and so widen the run.
+          if (
+            def.type !== 'boolean' &&
+            !entry.startsWith('--no-') &&
+            (entry.endsWith('=') ||
+              (!entry.includes('=') && next === undefined))
+          )
+            throw new Error(
+              `${entry.replace(/=$/, '')} needs a value. Pass ${entry.replace(/=$/, '')} <value>.`
+            )
           if (entry.includes('=') || next === undefined) continue
 
           if (def.type === 'boolean' && BOOLEAN_LITERAL.test(next))

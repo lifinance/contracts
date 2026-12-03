@@ -424,6 +424,15 @@ describe('refuseAmbiguousFlags, on the shapes citty 0.2 misreads', () => {
     expect(await refusal(TICKET, '--ticket', 'EXSC-1', '--dry-run')).toBe('ran')
   })
 
+  it('refuses a value flag with no value at all, which citty reads as empty', async () => {
+    expect(await refusal(TICKET, '--dry-run', '--ticket')).toMatch(
+      /needs a value/
+    )
+    expect(await refusal(TICKET, '--ticket=')).toMatch(/needs a value/)
+    expect(await refusal(TICKET, '--ticket', 'EXSC-1', '--dry-run')).toBe('ran')
+    expect(await refusal(TICKET, '--ticket=EXSC-1', '--dry-run')).toBe('ran')
+  })
+
   it('never repeats the token it refused, which can be a key', async () => {
     const message = await refusal(TICKET, '--ticket', '--privateKey=0xsecret')
     expect(message).toMatch(/needs a value/)
