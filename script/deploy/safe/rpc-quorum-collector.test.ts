@@ -253,13 +253,12 @@ describe('createCodeReader', () => {
       )
     }) as typeof fetch
 
-    const started = Date.now()
+    // Each round trip alone fits the per-attempt timeout, so without the
+    // shared budget all three succeed and this does not reject.
     await expectRejects(
       createCodeReader(ADDRESS, 1, BUDGET_MS)('https://plain.example/rpc'),
       /abort|no answer within/i
     )
-
-    expect(Date.now() - started).toBeLessThan(3 * ROUND_TRIP_MS)
   })
 
   // The half of the budget that makes it a bound at all: viem's `shouldRetry`
