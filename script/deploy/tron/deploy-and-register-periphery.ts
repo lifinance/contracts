@@ -38,7 +38,11 @@ import {
   saveContractAddress,
   updateDiamondJsonPeriphery,
 } from '../../utils/utils'
-import { flagIsOn, readBooleanFlag } from '../safe/cli-flags'
+import {
+  flagIsOn,
+  readBooleanFlag,
+  refuseRepeatedFlags,
+} from '../safe/cli-flags'
 import { assertTicketPresent } from '../safe/proposal-intent'
 import { ZERO_ADDRESS } from '../shared/constants.js'
 import { getContractVersion } from '../shared/getContractVersion'
@@ -1542,6 +1546,7 @@ async function deployAndRegisterPeripheryImpl(options: {
 }
 
 const deployCommand = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'deploy-and-register-periphery',
     description: 'Deploy and register periphery contracts to Tron',

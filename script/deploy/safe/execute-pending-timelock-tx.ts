@@ -35,7 +35,7 @@ import {
 } from '../../utils/slack-notifier'
 import { REPO_CONTRACTS } from '../shared/repo-identity'
 
-import { flagIsOn, readBooleanFlag } from './cli-flags'
+import { flagIsOn, readBooleanFlag, refuseRepeatedFlags } from './cli-flags'
 import { NOT_ON_CHAIN_REASON } from './confirm-timelock-execution'
 import {
   buildRemovalSnapshotFromPayloads,
@@ -139,6 +139,7 @@ interface ITimelockOperation {
 
 // Define the command
 const cmd = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'execute-pending-timelock-tx',
     description:

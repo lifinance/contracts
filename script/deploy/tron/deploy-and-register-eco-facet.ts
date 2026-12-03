@@ -28,7 +28,11 @@ import {
   displayRegistrationInfo,
   getFacetSelectors,
 } from '../../utils/utils'
-import { flagIsOn, readBooleanFlag } from '../safe/cli-flags'
+import {
+  flagIsOn,
+  readBooleanFlag,
+  refuseRepeatedFlags,
+} from '../safe/cli-flags'
 import { assertTicketPresent } from '../safe/proposal-intent'
 import { getContractVersion } from '../shared/getContractVersion'
 import { proposeDiamondCut } from '../shared/propose-diamond-cut'
@@ -234,6 +238,7 @@ async function deployAndRegisterEcoFacet(options: {
 }
 
 const main = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'deploy-and-register-eco-facet',
     description: 'Deploy and register EcoFacet to Tron Diamond',

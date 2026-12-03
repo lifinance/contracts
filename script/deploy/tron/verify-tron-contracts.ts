@@ -28,7 +28,7 @@ import { consola } from 'consola'
 import { sleep } from '../../utils/delay'
 import { redactUrls } from '../../utils/redactUrls'
 import { executeShellCommand } from '../../utils/utils'
-import { flagIsOn } from '../safe/cli-flags'
+import { flagIsOn, refuseRepeatedFlags } from '../safe/cli-flags'
 
 import {
   assertSafePathSegment,
@@ -134,6 +134,7 @@ interface IVerifyOutcome {
 }
 
 const main = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'verify-tron-contracts',
     description: 'Verify deployed Tron contracts on TronScan',

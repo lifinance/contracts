@@ -34,7 +34,11 @@ import { signMessage } from 'viem/accounts'
 
 import { isEntrypoint } from '../../utils/is-entrypoint'
 import { getEnvVar } from '../../utils/utils'
-import { flagIsOn } from '../safe/cli-flags'
+import {
+  flagIsOn,
+  readRepeatedValueFlag,
+  refuseRepeatedFlags,
+} from '../safe/cli-flags'
 import { assertTicketPresent } from '../safe/proposal-intent'
 import {
   getNextNonce,
@@ -470,6 +474,7 @@ const main = defineCommand({
     description:
       'Propose transactions to Tron Safe (ownership via Timelock, or generic calldata with optional timelock wrap)',
   },
+  plugins: [refuseRepeatedFlags(['to', 'calldata'])],
   args: {
     dryRun: {
       type: 'boolean',
@@ -514,26 +519,16 @@ const main = defineCommand({
   },
   async run({ args }) {
     try {
-      // Guard the load-bearing citty contract: repeated flags must parse to
-      // arrays. citty 0.1.x does this; 0.2.x silently keeps only the LAST value,
-      // which would drop all but one inner call (e.g. propose the addition
-      // WITHOUT the whitelist removal). Cross-check against the raw argv so a
-      // citty upgrade fails loudly here instead of producing a wrong proposal.
-      for (const [flag, value] of [
-        ['--to', args.to],
-        ['--calldata', args.calldata],
-      ] as const) {
-        const argvCount = process.argv.filter(
-          (a) => a === flag || a.startsWith(`${flag}=`)
-        ).length
-        const parsedCount = Array.isArray(value) ? value.length : value ? 1 : 0
-        if (argvCount > 0 && argvCount !== parsedCount)
-          throw new Error(
-            `${flag} was passed ${argvCount} times but the argument parser produced ${parsedCount} value(s) — repeated-flag parsing is broken (citty upgrade?); aborting to avoid proposing an incomplete call batch`
-          )
-      }
+      const to = readRepeatedValueFlag(process.argv, {
+        camel: 'to',
+        kebab: 'to',
+      })
+      const calldata = readRepeatedValueFlag(process.argv, {
+        camel: 'calldata',
+        kebab: 'calldata',
+      }) as Hex[]
 
-      const hasGeneric = Boolean(args.to && args.calldata)
+      const hasGeneric = to.length > 0 && calldata.length > 0
       let timelockWrap: boolean | undefined
       let direct: boolean | undefined
       if (hasGeneric) {
@@ -554,9 +549,8 @@ const main = defineCommand({
 
       await runPropose({
         dryRun: flagIsOn(args.dryRun),
-        // citty returns a string for a single flag and an array when repeated
-        to: args.to as unknown as string | string[] | undefined,
-        calldata: args.calldata as unknown as Hex | Hex[] | undefined,
+        to: to.length > 0 ? to : undefined,
+        calldata: calldata.length > 0 ? calldata : undefined,
         timelock: timelockWrap,
         direct,
         privateKey: args.privateKey,

@@ -168,9 +168,13 @@ class DeploymentLogManager {
         // Create the new index if it doesn't exist
         if (!existingIndexNames.has(indexSpec.name))
           try {
-            await this.collection.createIndex(indexSpec.key, {
-              name: indexSpec.name,
-            })
+            await this.collection.createIndex(
+              indexSpec.key,
+              {
+                name: indexSpec.name,
+              },
+              undefined
+            )
             consola.info(`Created index: ${indexSpec.name}`)
           } catch (error: any) {
             // If it fails due to duplicate key pattern, that's okay

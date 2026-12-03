@@ -28,7 +28,7 @@ import { join } from 'node:path'
 import { defineCommand, runMain } from 'citty'
 import { consola } from 'consola'
 
-import { flagIsOn } from '../deploy/safe/cli-flags'
+import { flagIsOn, refuseRepeatedFlags } from '../deploy/safe/cli-flags'
 
 import {
   composeSlackMessage,
@@ -146,6 +146,7 @@ function firstCommitDate(path: string): Date | null {
 }
 
 const main = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'checkCronLiveness',
     description:

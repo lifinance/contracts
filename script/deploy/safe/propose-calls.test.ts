@@ -9,7 +9,10 @@ import {
   it,
   // eslint-disable-next-line import/no-unresolved
 } from 'bun:test'
+import { defineCommand, runCommand } from 'citty'
+import type { Hex } from 'viem'
 
+import { readRepeatedValueFlag } from './cli-flags'
 import { normalizeProposeCalls } from './propose-calls'
 
 const TARGET_A = '0x1111111111111111111111111111111111111111'
@@ -144,37 +147,46 @@ describe('normalizeProposeCalls', () => {
     })
   })
 
-  // Pins the load-bearing citty contract the CLI relies on: repeated flags must
-  // parse to arrays (citty 0.1.x via its mri-style parser). citty 0.2.x keeps
-  // only the LAST value — if this test fails after a citty upgrade, the runtime
-  // argv guard in propose-to-safe.ts is the only thing preventing a combined
-  // proposal from silently dropping inner calls. Do not remove either.
-  describe('citty repeated-flag contract', () => {
-    it('repeated string flags parse to arrays', async () => {
-      // citty does not export its parser publicly, so drive a minimal command
-      // through runCommand and observe what the run handler receives
-      const { defineCommand, runCommand } = await import('citty')
+  // citty keeps only the last value of a repeated flag, so a combined proposal
+  // read from `args` would silently drop every inner call but one. The CLI
+  // reads --to/--calldata from argv instead; this pins both halves.
+  describe('repeated --to/--calldata', () => {
+    const rawArgs = [
+      '--to',
+      TARGET_A,
+      '--calldata',
+      CALLDATA_REMOVE,
+      '--to',
+      TARGET_B,
+      '--calldata',
+      CALLDATA_ADD,
+    ]
+
+    it('reach the proposal in full through the argv reader', () => {
+      const calls = normalizeProposeCalls({
+        to: readRepeatedValueFlag(rawArgs, { camel: 'to', kebab: 'to' }),
+        calldata: readRepeatedValueFlag(rawArgs, {
+          camel: 'calldata',
+          kebab: 'calldata',
+        }) as Hex[],
+        timelock: true,
+      })
+      expect(calls.targets).toEqual([TARGET_A, TARGET_B])
+      expect(calls.calldatas).toEqual([CALLDATA_REMOVE, CALLDATA_ADD])
+    })
+
+    it('collapse to the last value in citty, which is why args.to is not read', async () => {
       let parsedTo: unknown
-      const cmd = defineCommand({
-        args: { to: { type: 'string' }, calldata: { type: 'string' } },
-        run({ args }) {
-          parsedTo = args.to
-        },
-      })
-      await runCommand(cmd, {
-        rawArgs: [
-          '--to',
-          TARGET_A,
-          '--calldata',
-          CALLDATA_REMOVE,
-          '--to',
-          TARGET_B,
-          '--calldata',
-          CALLDATA_ADD,
-        ],
-      })
-      expect(Array.isArray(parsedTo)).toBe(true)
-      expect(parsedTo).toEqual([TARGET_A, TARGET_B])
+      await runCommand(
+        defineCommand({
+          args: { to: { type: 'string' }, calldata: { type: 'string' } },
+          run({ args }) {
+            parsedTo = args.to
+          },
+        }),
+        { rawArgs }
+      )
+      expect(parsedTo).toBe(TARGET_B)
     })
   })
 })

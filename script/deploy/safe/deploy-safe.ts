@@ -89,7 +89,7 @@ import { getFoundryDefaultEvmVersion } from '../../utils/utils'
 import { isTestnetNetwork } from '../../utils/viemScriptHelpers'
 import { EVM_VERSIONS } from '../shared/constants'
 
-import { flagIsOn, readBooleanFlag } from './cli-flags'
+import { flagIsOn, readBooleanFlag, refuseRepeatedFlags } from './cli-flags'
 import {
   assertSafeAddressOverrideAllowed,
   assertSafeThresholdFloor,
@@ -242,6 +242,7 @@ async function compareDeployedBytecode(
 }
 
 const main = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'deploy-safe',
     description: 'Deploys (or reuses) a Gnosis Safe multisig on an EVM chain',

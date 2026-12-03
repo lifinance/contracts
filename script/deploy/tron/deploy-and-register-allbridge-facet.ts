@@ -27,7 +27,11 @@ import {
   displayRegistrationInfo,
   getFacetSelectors,
 } from '../../utils/utils'
-import { flagIsOn, readBooleanFlag } from '../safe/cli-flags'
+import {
+  flagIsOn,
+  readBooleanFlag,
+  refuseRepeatedFlags,
+} from '../safe/cli-flags'
 import { assertTicketPresent } from '../safe/proposal-intent'
 import { getContractVersion } from '../shared/getContractVersion'
 import { proposeDiamondCut } from '../shared/propose-diamond-cut'
@@ -272,6 +276,7 @@ async function deployAndRegisterAllBridgeFacet(options: {
 
 // Define CLI command
 const main = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'deploy-and-register-allbridge-facet',
     description: 'Deploy and register AllBridgeFacet to Tron Diamond',

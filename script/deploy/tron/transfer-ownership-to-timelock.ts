@@ -16,7 +16,11 @@ import { getPrivateKeyForEnvironment } from '../../demoScripts/utils/demoScriptH
 import { isEntrypoint } from '../../utils/is-entrypoint'
 import { redactUrls } from '../../utils/redactUrls'
 import { getEnvVar, getEnvironment } from '../../utils/utils'
-import { flagIsOn, readOptOutFlag } from '../safe/cli-flags'
+import {
+  flagIsOn,
+  readOptOutFlag,
+  refuseRepeatedFlags,
+} from '../safe/cli-flags'
 
 import { TRON_DIAMOND_CONFIRM_OWNERSHIP_SELECTOR } from './constants.js'
 import { runPropose } from './propose-to-safe-tron.js'
@@ -236,6 +240,7 @@ async function transferOwnershipToTimelock(options: {
 }
 
 const main = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'transfer-ownership-to-timelock',
     description:
@@ -248,10 +253,6 @@ const main = defineCommand({
         'Run only step 1 (transferOwnership to Timelock) or step 2 (Safe proposal for confirmOwnershipTransfer). Omit step 1 only; add --confirm to also run step 2 in one invocation.',
       default: undefined,
     },
-    // No citty `default` on the multi-word flags below. For a multi-word
-    // argument citty resolves the spelling the caller did NOT type to the
-    // default, so `--dry-run` left `args.dryRun` at `false` and transferred
-    // ownership for real. The fallbacks are applied in the body instead.
     noPropose: {
       type: 'boolean',
       description:

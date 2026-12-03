@@ -67,8 +67,6 @@ const main = defineCommand({
       description: 'Tree-ish for PR head',
       default: 'HEAD',
     },
-    // No `default`: citty shadows a multi-word arg's camelCase key with its
-    // default, which would make `--audit-log` silently ignored.
     auditLog: {
       type: 'string',
       description: 'Path to the audit log (default: audit/auditLog.json)',

@@ -29,7 +29,7 @@ import {
 import { getDeployments } from '../../utils/deploymentHelpers'
 import { normalizeAddressForNetwork } from '../../utils/normalizeAddressStringForViem'
 
-import { flagIsOn } from './cli-flags'
+import { flagIsOn, refuseRepeatedFlags } from './cli-flags'
 import { getSafeMongoCollection, type ISafeTxDocument } from './safe-utils'
 import { TIMELOCK_SCHEDULE_BATCH_SELECTOR } from './timelock-abi'
 import {
@@ -49,6 +49,7 @@ interface INetworkResult {
 }
 
 const cmd = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'backfill-timelock-queue',
     description:

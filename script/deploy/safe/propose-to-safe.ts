@@ -43,7 +43,12 @@ import {
   createFunnelGateDeps,
 } from '../shared/funnel-deploy-gate'
 
-import { readBooleanFlag, readValueFlag } from './cli-flags'
+import {
+  readBooleanFlag,
+  readRepeatedValueFlag,
+  readValueFlag,
+  refuseRepeatedFlags,
+} from './cli-flags'
 import { proposeWithDrain, type ITimelockCall } from './drain-parked-tasks'
 import { resolveProposalIntent } from './proposal-intent'
 import { normalizeProposeCalls } from './propose-calls'
@@ -329,6 +334,7 @@ const main = defineCommand({
     name: 'propose-to-safe',
     description: 'Propose a transaction to a Gnosis Safe',
   },
+  plugins: [refuseRepeatedFlags(['to', 'calldata'])],
   args: {
     network: {
       type: 'string',
@@ -419,30 +425,13 @@ const main = defineCommand({
     if (!args.calldata && !args.calldataFile)
       throw new Error('Either --calldata or --calldataFile must be provided')
 
-    // Guard the load-bearing citty contract: repeated flags must parse to arrays.
-    // citty 0.1.x does this; 0.2.x silently keeps only the LAST value, which
-    // would drop all but one inner call (e.g. propose the addition WITHOUT the
-    // whitelist removal). Cross-check against the raw argv so a citty upgrade
-    // fails loudly here instead of producing a wrong proposal.
-    for (const [flag, value] of [
-      ['--to', args.to],
-      ['--calldata', args.calldata],
-    ] as const) {
-      const argvCount = process.argv.filter(
-        (a) => a === flag || a.startsWith(`${flag}=`)
-      ).length
-      const parsedCount = Array.isArray(value) ? value.length : value ? 1 : 0
-      if (argvCount > 0 && argvCount !== parsedCount)
-        throw new Error(
-          `${flag} was passed ${argvCount} times but the argument parser produced ${parsedCount} value(s) — repeated-flag parsing is broken (citty upgrade?); aborting to avoid proposing an incomplete call batch`
-        )
-    }
-
     await runPropose({
       network: args.network,
-      // citty returns a string for a single flag and an array when the flag is repeated
-      to: args.to as unknown as string | string[],
-      calldata: (args.calldata ?? '') as unknown as Hex | Hex[],
+      to: readRepeatedValueFlag(process.argv, { camel: 'to', kebab: 'to' }),
+      calldata: readRepeatedValueFlag(process.argv, {
+        camel: 'calldata',
+        kebab: 'calldata',
+      }) as Hex[],
       calldataFile: args.calldataFile,
       timelock: args.timelock,
       privateKey: args.privateKey,

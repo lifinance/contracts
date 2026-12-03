@@ -35,7 +35,7 @@ import { isEntrypoint } from '../../utils/is-entrypoint'
 import { normalizeAddressForNetwork } from '../../utils/normalizeAddressStringForViem'
 import { getViemChainForNetworkName } from '../../utils/viemScriptHelpers'
 
-import { flagIsOn } from './cli-flags'
+import { flagIsOn, refuseRepeatedFlags } from './cli-flags'
 import {
   byOperationId,
   computeOperationIdBatch,
@@ -173,6 +173,7 @@ function classifyMongoError(error: unknown): 'misconfig' | 'error' {
 }
 
 const cmd = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'requeue-timelock-op',
     description:

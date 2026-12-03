@@ -29,7 +29,11 @@ import {
   displayRegistrationInfo,
   getFacetSelectors,
 } from '../../utils/utils'
-import { flagIsOn, readBooleanFlag } from '../safe/cli-flags'
+import {
+  flagIsOn,
+  readBooleanFlag,
+  refuseRepeatedFlags,
+} from '../safe/cli-flags'
 import { assertTicketPresent } from '../safe/proposal-intent'
 import { getContractVersion } from '../shared/getContractVersion'
 import { proposeDiamondCut } from '../shared/propose-diamond-cut'
@@ -231,6 +235,7 @@ async function deployAndRegisterNEARIntentsFacet(options: {
 }
 
 const main = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'deploy-and-register-near-intents-facet',
     description: 'Deploy and register NEARIntentsFacet to Tron Diamond',

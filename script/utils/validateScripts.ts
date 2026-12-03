@@ -17,14 +17,6 @@
  *    running it on manifest changes catches "dependency removed from
  *    package.json while a script still imports it" even when no .ts file was
  *    touched.
- * 3. citty argument defaults: no multi-word `defineCommand` argument may
- *    declare a `default`. citty then resolves the spelling the caller did not
- *    type to that default instead of falling back to the one they did, so
- *    `--dry-run` against a `dryRun: { default: false }` reads as off and the
- *    run broadcasts. Swept over ALL files under `script/` and `tasks/`, since
- *    the shape is a defect wherever it sits, not only in the diff. Runs on
- *    manifest changes too: a citty bump is manifest-only and is the change most
- *    likely to re-shape the defect.
  *
  * Used by the `.husky/pre-push` hook (fast local feedback) and the
  * `validateScripts.yml` CI workflow (enforcement backstop).
@@ -58,8 +50,6 @@ import {
   SyntaxKind,
 } from 'typescript'
 import type { Expression, Node } from 'typescript'
-
-import { scanFilesForMultiWordArgDefaults } from './cittyArgDefaults'
 
 const SCRIPT_FILE_PATTERN = /^script\/.*\.ts$/u
 const TASK_FILE_PATTERN = /^tasks\/.*\.ts$/u
@@ -137,11 +127,6 @@ const walkTsFiles = (repoRoot: string, relativeDir: string): string[] => {
 
 const listScriptFiles = (repoRoot: string): string[] =>
   walkTsFiles(repoRoot, 'script')
-
-const listCittyFiles = (repoRoot: string): string[] => [
-  ...walkTsFiles(repoRoot, 'script'),
-  ...walkTsFiles(repoRoot, 'tasks'),
-]
 
 /**
  * Extracts the npm package name from a bare import specifier
@@ -255,30 +240,11 @@ const runImportResolutionCheck = (repoRoot: string): boolean => {
   return true
 }
 
-const runCittyArgDefaultCheck = (repoRoot: string): boolean => {
-  const cittyFiles = listCittyFiles(repoRoot)
-  consola.info(
-    `Checking citty argument declarations in ${cittyFiles.length} script/ and tasks/ file(s)`
-  )
-  const findings = scanFilesForMultiWordArgDefaults(repoRoot, cittyFiles)
-  if (findings.length === 0) return true
-
-  consola.error(
-    'Multi-word citty arguments declaring a `default` (citty resolves the spelling the caller did NOT type to it, so the other spelling is a silent no-op):'
-  )
-  for (const finding of findings)
-    consola.error(`  ${finding.file}:${finding.line} — \`${finding.argument}\``)
-  consola.error(
-    'Drop the `default` and apply the fallback in the command body: `flagIsOn(args.x)` for a boolean (see script/deploy/safe/cli-flags.ts), `args.x ?? DEFAULT` for a value.'
-  )
-  return false
-}
-
 const main = defineCommand({
   meta: {
     name: 'validateScripts',
     description:
-      'Static validation of TS files under script/ and tasks/: type check of the changed ones, import resolution across script/, and citty argument defaults across both',
+      'Static validation of TS files under script/ and tasks/: type check of the changed ones and import resolution across script/',
   },
   args: {
     base: {
@@ -329,12 +295,6 @@ const main = defineCommand({
     // an unrelated manifest edit next trips the sweep.
     if (manifestsChanged || changedScriptFiles.length > 0)
       passed = runImportResolutionCheck(repoRoot) && passed
-    if (
-      manifestsChanged ||
-      changedScriptFiles.length > 0 ||
-      changedTaskFiles.length > 0
-    )
-      passed = runCittyArgDefaultCheck(repoRoot) && passed
 
     if (!passed) {
       consola.error('Script validation failed')

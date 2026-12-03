@@ -28,7 +28,11 @@ import {
   displayRegistrationInfo,
   getFacetSelectors,
 } from '../../utils/utils'
-import { flagIsOn, readBooleanFlag } from '../safe/cli-flags'
+import {
+  flagIsOn,
+  readBooleanFlag,
+  refuseRepeatedFlags,
+} from '../safe/cli-flags'
 import { assertTicketPresent } from '../safe/proposal-intent'
 import { getContractVersion } from '../shared/getContractVersion'
 import { proposeDiamondCut } from '../shared/propose-diamond-cut'
@@ -236,6 +240,7 @@ async function deployAndRegisterLiFiIntentEscrowFacetV2(options: {
 }
 
 const main = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'deploy-and-register-lifi-intent-escrow-facet-v2',
     description: `Deploy and register ${CONTRACT_NAME} to Tron Diamond`,

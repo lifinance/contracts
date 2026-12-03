@@ -25,7 +25,7 @@ import {
   isNetworkInScope,
   type WhitelistNetworkScope,
 } from '../common/whitelistScope'
-import { flagIsOn } from '../deploy/safe/cli-flags'
+import { flagIsOn, refuseRepeatedFlags } from '../deploy/safe/cli-flags'
 import { isEntrypoint } from '../utils/is-entrypoint'
 import { redactUrls } from '../utils/redactUrls'
 import { getViemChainForNetworkName } from '../utils/viemScriptHelpers'
@@ -617,6 +617,7 @@ const splitList = (value: string | undefined): string[] =>
     .filter(Boolean)
 
 const main = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'proposePeripheryWithWhitelist',
     description:

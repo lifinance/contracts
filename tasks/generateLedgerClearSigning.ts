@@ -3,7 +3,7 @@ import path from 'path'
 
 import { defineCommand, runMain } from 'citty'
 
-import { flagIsOn } from '../script/deploy/safe/cli-flags'
+import { flagIsOn, refuseRepeatedFlags } from '../script/deploy/safe/cli-flags'
 import { isEntrypoint } from '../script/utils/is-entrypoint'
 
 type Json = Record<string, unknown>
@@ -459,6 +459,7 @@ function diffLedgerVsLocalDeployments(params: {
 }
 
 const main = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'generate-ledger-clear-signing',
     description:

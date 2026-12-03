@@ -21,7 +21,7 @@ import { createPublicClient, http, parseAbi } from 'viem'
 import { isEntrypoint } from '../../utils/is-entrypoint'
 import { getViemChainForNetworkName } from '../../utils/viemScriptHelpers'
 
-import { flagIsOn } from './cli-flags'
+import { flagIsOn, refuseRepeatedFlags } from './cli-flags'
 import { printableField } from './printable-field'
 import { nonDateTimestampType, toIsoDate } from './stored-timestamp'
 import {
@@ -364,6 +364,7 @@ async function checkOnChainStatus(rows: ITimelockQueueDoc[]): Promise<{
 }
 
 const cmd = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'list-timelock-queue',
     description:

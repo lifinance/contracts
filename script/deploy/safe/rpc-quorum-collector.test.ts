@@ -219,18 +219,18 @@ describe('createCodeReader', () => {
   // The budget is the read's, not each round trip's. This reader makes three —
   // `eth_chainId`, `eth_getBlockByNumber`, `eth_getCode` — and a per-attempt
   // timeout bounds each of them separately, so the three multiply and the retry
-  // profile multiplies again. Asserted on the signal's identity rather than on
-  // elapsed wall clock: a 20s test is not a test, and viem mints a fresh signal
-  // per attempt the moment the budget goes back to being `timeout` alone.
-  it('bounds the whole read on one signal, not each round trip', async () => {
-    const signals: (AbortSignal | null | undefined)[] = []
+  // profile multiplies again. Each round trip here fits the budget on its own;
+  // only their sum overruns it.
+  it('bounds the whole read on one budget, not each round trip', async () => {
+    const BUDGET_MS = 300
+    const ROUND_TRIP_MS = 120
+    let roundTrips = 0
 
     globalThis.fetch = (async (
       _input: RequestInfo | URL,
       init?: RequestInit
     ): Promise<Response> => {
-      signals.push(init?.signal)
-
+      roundTrips += 1
       const body = JSON.parse(String(init?.body ?? '{}')) as {
         method?: string
         id?: number
@@ -242,20 +242,27 @@ describe('createCodeReader', () => {
             ? { number: '0x64', hash: BLOCK_HASH }
             : '0xcode'
 
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, ROUND_TRIP_MS)
+        init?.signal?.addEventListener('abort', () => {
+          clearTimeout(timer)
+          reject(init.signal?.reason)
+        })
+      })
       return new Response(
         JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       )
     }) as typeof fetch
 
-    await createCodeReader(ADDRESS, 1)('https://plain.example/rpc')
+    const started = Date.now()
+    await expectRejects(
+      createCodeReader(ADDRESS, 1, BUDGET_MS)('https://plain.example/rpc'),
+      /abort|no answer within/i
+    )
 
-    // Three round trips, and the same budget across all of them.
-    expect(signals).toHaveLength(3)
-    const [first, second, third] = signals
-    expect(first).toBeInstanceOf(AbortSignal)
-    expect(second).toBe(first ?? null)
-    expect(third).toBe(first ?? null)
+    expect(roundTrips).toBe(3)
+    expect(Date.now() - started).toBeLessThan(3 * ROUND_TRIP_MS)
   })
 
   // The half of the budget that makes it a bound at all: viem's `shouldRetry`

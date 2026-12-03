@@ -7,7 +7,7 @@ import { consola } from 'consola'
 import type { TronWeb } from 'tronweb'
 
 import { EnvironmentEnum } from '../../common/types'
-import { flagIsOn } from '../../deploy/safe/cli-flags'
+import { flagIsOn, refuseRepeatedFlags } from '../../deploy/safe/cli-flags'
 import {
   estimateTronEnergy,
   tronEnergyCostInSun,
@@ -142,6 +142,7 @@ async function confirmAndReport(
 }
 
 export const sendCommand = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'send',
     description:
@@ -184,11 +185,6 @@ export const sendCommand = defineCommand({
       description:
         'TRX value to send (e.g., "0.1tron", "100000sun"). With no signature/calldata, sends a native TRX transfer to the address.',
     },
-    // No citty `default` on either of the next two: for a multi-word argument
-    // citty resolves the spelling the caller did NOT type to the default, so
-    // `--fee-limit 5000` would leave `args.feeLimit` at the default and the
-    // guard would compare against a cap the send does not run under. The
-    // fallbacks live in the body instead.
     feeLimit: {
       type: 'string',
       description: 'Maximum fee in TRX (default: 1000)',
@@ -428,7 +424,8 @@ export const sendCommand = defineCommand({
       }
 
       // Logic for function signature + parameters
-      // Parse function signature
+      if (!args.signature)
+        throw new Error('Provide a function signature or --calldata')
       const funcSig = parseFunctionSignature(args.signature)
       consola.info(`Preparing to call ${funcSig.name} on ${args.address}`)
 

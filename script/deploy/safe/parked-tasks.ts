@@ -248,7 +248,8 @@ export async function ensureParkedTasksIndexes(
         unique: true,
         partialFilterExpression: { status: { $in: OPEN_STATUSES } },
         name: OPEN_TASK_KEY_INDEX_NAME,
-      }
+      },
+      undefined
     )
     return
   } catch (error: unknown) {

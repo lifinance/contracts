@@ -1324,9 +1324,6 @@ const main = defineCommand({
         'Verify every displayed field would render a real value, write nothing, exit non-zero on a finding',
       default: false,
     },
-    // No `default` on either: citty gives a multi-word argument a camelCase and
-    // a kebab-case key, and a default fills both, so one spelling stops
-    // registering. Defaults are applied in run() instead.
     allowPending: {
       type: 'boolean',
       description:

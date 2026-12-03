@@ -1,11 +1,13 @@
 /**
  * Reads CLI flags straight from `argv`, refusing any form whose meaning is not
  * unambiguous. Import it in a citty command that reads a signing flag: citty
- * cannot distinguish `--ledgerLive=no` from a bare `--ledgerLive`, passes the raw
- * value through for the kebab spelling, drops a `-`-prefixed value (`--accountIndex
- * -1` parses to `''`), and collapses a repeated flag into an array, and none of
- * that is recoverable once the command body runs.
+ * cannot distinguish `--ledgerLive=no` from a bare `--ledgerLive`, drops a
+ * `-`-prefixed value (`--accountIndex -1` parses to `''`), and keeps only the
+ * last occurrence of a repeated flag, and none of that is recoverable once the
+ * command body runs.
  */
+
+import { defineCittyPlugin, type ArgsDef, type CittyPlugin } from 'citty'
 
 export interface IFlagName {
   /** The spelling registered with the parser, e.g. `ledgerLive`. */
@@ -23,10 +25,7 @@ interface IOccurrence {
   negated: boolean
 }
 
-const uniqueOccurrence = (
-  argv: string[],
-  name: IFlagName
-): IOccurrence | undefined => {
+const occurrences = (argv: string[], name: IFlagName): IOccurrence[] => {
   // Everything after a bare `--` is the callee's, not ours.
   const terminator = argv.indexOf('--')
   const scanned = terminator === -1 ? argv : argv.slice(0, terminator)
@@ -55,6 +54,14 @@ const uniqueOccurrence = (
     })
   })
 
+  return found
+}
+
+const uniqueOccurrence = (
+  argv: string[],
+  name: IFlagName
+): IOccurrence | undefined => {
+  const found = occurrences(argv, name)
   if (found.length > 1)
     throw new Error(
       `--${name.camel} was given more than once (${found.length}×). Which one wins is not something this script should decide quietly — pass it once.`
@@ -62,6 +69,34 @@ const uniqueOccurrence = (
 
   return found[0]
 }
+
+const toKebab = (camel: string): string =>
+  camel.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
+
+/**
+ * Refuses any declared flag that appears more than once, in either spelling.
+ *
+ * citty keeps only the last occurrence of a repeated flag, so `--dry-run
+ * --dry-run=false` reaches the body as a plain `false` and `--to A --to B`
+ * as `B`. Neither is detectable from `args`. Add this to every command whose
+ * flags decide what the run touches.
+ *
+ * @param repeatable - Arguments the command reads itself with
+ * {@link readRepeatedValueFlag}, and so may legitimately repeat.
+ * @returns A plugin for the command's `plugins`.
+ */
+export const refuseRepeatedFlags = (repeatable: string[] = []): CittyPlugin =>
+  defineCittyPlugin({
+    name: 'refuse-repeated-flags',
+    setup: async ({ rawArgs, cmd }) => {
+      const resolved = typeof cmd.args === 'function' ? cmd.args() : cmd.args
+      const args: ArgsDef = (await resolved) ?? {}
+      for (const [camel, def] of Object.entries(args)) {
+        if (def.type === 'positional' || repeatable.includes(camel)) continue
+        uniqueOccurrence(rawArgs, { camel, kebab: toKebab(camel) })
+      }
+    },
+  }) as CittyPlugin
 
 export interface IBooleanFlagOptions {
   /** Some flags default ON, e.g. `--ledger` when signing. */
@@ -74,17 +109,17 @@ export interface IBooleanFlagOptions {
  * Prefer {@link readBooleanFlag} where the command can reach `argv`. This is for
  * a command whose body only sees `args`, and it exists because a `type:
  * 'boolean'` argument does not always arrive as a boolean: `--flag=true` arrives
- * as `'true'` and `--flag <token>` swallows the token as the value, numeric-looking
- * ones as a `number`. Anything present that is not an explicit `false` therefore
- * counts as on — for a `--dry-run` the alternative is broadcasting a run the
- * operator asked to simulate. A repeated flag arrives as an array and is refused
- * rather than reduced, because which occurrence wins decides the safe direction
- * and that differs per flag: for `--dry-run` it is on, for `--allowOverride` off.
+ * as `'true'` and `--flag=no` as `'no'`. Anything present that is not an
+ * explicit `false` therefore counts as on: for a `--dry-run` the alternative is
+ * broadcasting a run the operator asked to simulate.
  *
- * Declare such an argument with **no** citty `default`: for a multi-word
- * argument citty resolves the spelling the caller did not type to the default,
- * so a `default: false` makes `--dry-run` unreachable. A flag that is on unless
- * switched off keeps its fallback here, via `whenAbsent`, for the same reason.
+ * citty keeps only the last occurrence of a repeated flag, so this cannot see a
+ * repeat. Pair it with {@link refuseRepeatedFlags} on the command: which
+ * occurrence wins decides the safe direction, and that differs per flag (on for
+ * `--dry-run`, off for `--allowOverride`).
+ *
+ * Declare such an argument with no citty `default`; a flag that is on unless
+ * switched off keeps its fallback here, via `whenAbsent`.
  *
  * Only for a flag where **on is the safe direction**. Resolving an unreadable
  * value to on is fail-safe for `--dry-run` and fail-dangerous for anything that
@@ -104,10 +139,6 @@ export const flagIsOn = (
 ): boolean => {
   if (value === undefined) return options.whenAbsent ?? false
 
-  // citty concatenates repeats, so an array means the flag was passed twice.
-  // Reducing it would have to pick a winner, and the safe winner depends on the
-  // flag: `--dry-run --dry-run=false` wants on, `--allowOverride=false` twice
-  // wants off. Refuse instead, as `readBooleanFlag` does.
   if (Array.isArray(value))
     throw new Error(
       `A boolean flag was given more than once (parsed as ${JSON.stringify(
@@ -116,10 +147,8 @@ export const flagIsOn = (
     )
 
   // Stated as what is off rather than what is on, because the set of shapes
-  // citty can hand this is open: `--dry-run 5` arrives as the number 5, and
-  // testing for on would read that as off and broadcast. `''` cannot arise for
-  // a `type: 'boolean'` argument; it is here for a value argument read through
-  // this function.
+  // citty can hand this is open. `''` cannot arise for a `type: 'boolean'`
+  // argument; it is here for a value argument read through this function.
   return value !== false && value !== 'false' && value !== ''
 }
 
@@ -248,3 +277,32 @@ export const readValueFlag = (
 
   return value
 }
+
+/**
+ * Reads every occurrence of a value flag, in the order given.
+ *
+ * For a flag that may legitimately repeat, such as paired `--to`/`--calldata`:
+ * citty keeps only the last occurrence, which would silently drop every call
+ * but one from a batch.
+ *
+ * @param argv - Raw arguments, normally `process.argv`.
+ * @param name - Both spellings of the flag.
+ * @returns Each value passed, or an empty array when the flag is absent.
+ * @throws If any occurrence is negated or has no value.
+ */
+export const readRepeatedValueFlag = (
+  argv: string[],
+  name: IFlagName
+): string[] =>
+  occurrences(argv, name).map((occurrence) => {
+    if (occurrence.negated)
+      throw new Error(
+        `--no-${name.camel} is not a form of --${name.camel}; pass --${name.camel} <value>.`
+      )
+    const value = occurrence.assigned ?? occurrence.following
+    if (value === undefined)
+      throw new Error(
+        `--${name.camel} needs a value, e.g. --${name.camel} <value>.`
+      )
+    return value
+  })

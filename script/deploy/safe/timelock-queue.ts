@@ -264,7 +264,7 @@ async function safeCreateIndex(
   options: { unique?: boolean; name: string }
 ): Promise<void> {
   try {
-    await collection.createIndex(spec, options)
+    await collection.createIndex(spec, options, undefined)
     return
   } catch (error: unknown) {
     // Codes 85 (IndexOptionsConflict) and 86 (IndexKeySpecsConflict) only fire

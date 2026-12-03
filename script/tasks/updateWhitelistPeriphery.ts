@@ -17,7 +17,7 @@ import {
   assertScopeContractsEligible,
   isNetworkInScope,
 } from '../common/whitelistScope'
-import { flagIsOn } from '../deploy/safe/cli-flags'
+import { flagIsOn, refuseRepeatedFlags } from '../deploy/safe/cli-flags'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -302,6 +302,7 @@ function sortSelectors(contracts: IContractData[]): IContractData[] {
 }
 
 const main = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'update-periphery',
     description:

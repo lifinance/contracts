@@ -13,7 +13,7 @@ import { MongoClient, type Db, type Collection, type Filter } from 'mongodb'
 import type { EnvironmentEnum } from '../common/types'
 import { getEnvVar } from '../utils/utils'
 
-import { flagIsOn } from './safe/cli-flags'
+import { flagIsOn, refuseRepeatedFlags } from './safe/cli-flags'
 import {
   type IBatchQuerier,
   executeBatchQueries,
@@ -200,6 +200,7 @@ function outputJSON(data: unknown): void {
 
 // Define latest command
 const latestCommand = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'latest',
     description: 'Get latest deployment for a contract on a network',
@@ -300,6 +301,7 @@ const latestCommand = defineCommand({
 
 // Define list command
 const listCommand = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'list',
     description: 'List deployments with optional filters',
@@ -456,6 +458,7 @@ const listCommand = defineCommand({
 
 // Define find command
 const findCommand = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'find',
     description: 'Find deployment by address',
@@ -557,6 +560,7 @@ const findCommand = defineCommand({
 
 // Define filter command
 const filterCommand = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'filter',
     description: 'Filter deployments by multiple criteria',
@@ -684,6 +688,7 @@ const filterCommand = defineCommand({
 
 // Define history command
 const historyCommand = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'history',
     description: 'Get deployment history for a contract on a network',
@@ -793,6 +798,7 @@ const historyCommand = defineCommand({
 
 // Define exists command (for bash script compatibility)
 const existsCommand = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'exists',
     description:
@@ -887,6 +893,7 @@ const existsCommand = defineCommand({
 
 // Define get command (for bash script data retrieval)
 const getCommand = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'get',
     description: 'Get deployment info as JSON',
@@ -1008,6 +1015,7 @@ const getCommand = defineCommand({
 
 // Define batch command (multiple lookups in one process / few MongoDB round-trips)
 const batchCommand = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'batch',
     description:
@@ -1085,6 +1093,7 @@ const batchCommand = defineCommand({
 
 // Main command with subcommands
 const main = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'query-deployment-logs',
     description: 'Query deployment logs from MongoDB',

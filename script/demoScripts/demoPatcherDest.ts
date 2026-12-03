@@ -20,7 +20,7 @@ import { arbitrum } from 'viem/chains'
 import arbitrumStagingDeployments from '../../deployments/arbitrum.staging.json'
 import baseDeployments from '../../deployments/base.json'
 import baseStagingDeployments from '../../deployments/base.staging.json'
-import { flagIsOn } from '../deploy/safe/cli-flags'
+import { flagIsOn, refuseRepeatedFlags } from '../deploy/safe/cli-flags'
 
 import {
   generateNeedle,
@@ -581,6 +581,7 @@ async function executeCrossChainBridgeWithSwap(options: {
 
 // CLI command definition
 const main = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'demoPatcherDest',
     description:

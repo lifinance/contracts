@@ -30,7 +30,11 @@ import {
   displayNetworkInfo,
   updateDiamondJsonBatch,
 } from '../../utils/utils'
-import { flagIsOn, readBooleanFlag } from '../safe/cli-flags'
+import {
+  flagIsOn,
+  readBooleanFlag,
+  refuseRepeatedFlags,
+} from '../safe/cli-flags'
 import { getContractVersion } from '../shared/getContractVersion'
 import { getCoreFacets } from '../shared/globalContractLists'
 
@@ -408,6 +412,7 @@ async function deployCoreFacetsImpl(options: {
 }
 
 const deployCommand = defineCommand({
+  plugins: [refuseRepeatedFlags()],
   meta: {
     name: 'deploy-core-facets',
     description: 'Deploy core facets to Tron network',
