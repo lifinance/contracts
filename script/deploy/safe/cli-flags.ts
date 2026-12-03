@@ -1,9 +1,8 @@
 /**
  * Reads CLI flags straight from `argv`, refusing any form whose meaning is not
  * unambiguous. Import it in a citty command that reads a signing flag: citty
- * cannot distinguish `--ledgerLive=no` from a bare `--ledgerLive`, drops a
- * `-`-prefixed value (`--accountIndex -1` parses to `''`), and keeps only the
- * last occurrence of a repeated flag, and none of that is recoverable once the
+ * cannot distinguish `--ledgerLive=no` from a bare `--ledgerLive` and keeps only
+ * the last occurrence of a repeated flag, and neither is recoverable once the
  * command body runs.
  */
 
@@ -191,7 +190,7 @@ export const readBooleanFlag = (
  * Reads an opt-out flag — one whose own name begins with `no`, such as
  * `--noPropose` — as whether the operator asked to opt out.
  *
- * Needed because mri (under citty) reads a leading `--no-` as *negating* the
+ * Needed because citty reads a leading `--no-` as *negating* the
  * rest of the name rather than as part of it: `--no-propose` never reaches the
  * command as `noPropose` at all, it arrives as `{ propose: false }`. Declaring
  * the argument as `noPropose` therefore leaves its kebab spelling silently
@@ -208,7 +207,7 @@ export const readOptOutFlag = (
   argv: string[],
   positive: IFlagName
 ): boolean => {
-  // Spelled without a `-` after `no`, so mri leaves it alone and reads it as a
+  // Spelled without a `-` after `no`, so citty leaves it alone and reads it as a
   // name rather than as a negation of `positive`.
   const negative = `no${positive.camel
     .charAt(0)

@@ -258,7 +258,7 @@ const main = defineCommand({
       description:
         'With --step 2: skip MongoDB Safe proposal; print calldata / manual instructions only. Also spelled --no-propose.',
     },
-    // mri reads a `--no-` prefix as negating `propose`, so `--no-propose` never
+    // citty reads a `--no-` prefix as negating `propose`, so `--no-propose` never
     // reaches `args.noPropose` at all. Declared so --help names the argument
     // that spelling actually sets; both are resolved from argv below.
     propose: {
