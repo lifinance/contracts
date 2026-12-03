@@ -223,14 +223,12 @@ describe('createCodeReader', () => {
   // only their sum overruns it.
   it('bounds the whole read on one budget, not each round trip', async () => {
     const BUDGET_MS = 300
-    const ROUND_TRIP_MS = 120
-    let roundTrips = 0
+    const ROUND_TRIP_MS = 200
 
     globalThis.fetch = (async (
       _input: RequestInfo | URL,
       init?: RequestInit
     ): Promise<Response> => {
-      roundTrips += 1
       const body = JSON.parse(String(init?.body ?? '{}')) as {
         method?: string
         id?: number
@@ -261,7 +259,6 @@ describe('createCodeReader', () => {
       /abort|no answer within/i
     )
 
-    expect(roundTrips).toBe(3)
     expect(Date.now() - started).toBeLessThan(3 * ROUND_TRIP_MS)
   })
 

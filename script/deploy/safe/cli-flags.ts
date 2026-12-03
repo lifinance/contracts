@@ -152,7 +152,9 @@ export const refuseAmbiguousFlags = (repeatable: string[] = []): CittyPlugin =>
 
         for (const index of hits) {
           const entry = scanned[index] as string
-          const next = scanned[index + 1]
+          // rawArgs, not scanned: citty takes a `--` straight after a value flag
+          // as that flag's value and keeps parsing the flags behind it.
+          const next = rawArgs[index + 1]
           if (entry.includes('=') || entry.startsWith('--no-')) continue
           if (next === undefined) continue
 

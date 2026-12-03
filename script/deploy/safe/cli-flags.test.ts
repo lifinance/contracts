@@ -420,6 +420,21 @@ describe('refuseAmbiguousFlags, on the shapes citty 0.2 misreads', () => {
     expect(await refusal(TICKET, '--ticket', 'EXSC-1', '--dry-run')).toBe('ran')
   })
 
+  it('refuses a value flag followed by --, which citty takes as its value', async () => {
+    expect(
+      await refusal(
+        TICKET,
+        '--ticket',
+        '--',
+        '--ticket',
+        'EXSC-1',
+        '--dryRun',
+        '--dryRun=false'
+      )
+    ).toMatch(/needs a value/)
+    expect(await refusal(TICKET, '--ticket', 'EXSC-1', '--', '--x')).toBe('ran')
+  })
+
   it('lets a value flag take a negative number or a bare dash', async () => {
     const AMOUNT = { amount: { type: 'string' } }
     expect(await refusal(AMOUNT, '--amount', '-5')).toBe('ran')
