@@ -83,7 +83,8 @@ describe('the argv readers are wired into the real command', () => {
         '--ledger',
         '--ledgerLive=no'
       )
-    ).toContain("accepts no value, 'true' or 'false'")
+      // refuseAmbiguousFlags refuses it before the script's own reader does.
+    ).toMatch(/--ledgerLive=no would not be read the way it looks/)
   })
 
   it('refuses the same flag twice', () => {
