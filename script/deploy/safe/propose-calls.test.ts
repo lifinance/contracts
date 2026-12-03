@@ -188,5 +188,29 @@ describe('normalizeProposeCalls', () => {
       )
       expect(parsedTo).toBe(TARGET_B)
     })
+
+    // The two tests above hold only if the real CLIs are wired this way:
+    // without the repeatable list every multi-call proposal is refused, and
+    // reading args.to collapses it to its last call.
+    it.each([
+      ['EVM', path.join(import.meta.dir, 'propose-to-safe.ts')],
+      [
+        'Tron',
+        path.join(import.meta.dir, '..', 'tron', 'propose-to-safe-tron.ts'),
+      ],
+    ])('are read from argv by the %s propose CLI', (_, file) => {
+      const source = fs.readFileSync(file, 'utf8')
+      expect(source).toMatch(
+        /refuseAmbiguousFlags\(\s*\[\s*'to',\s*'calldata'\s*\]\s*\)/
+      )
+      for (const flag of ['to', 'calldata'])
+        expect(source).toMatch(
+          new RegExp(
+            `readRepeatedValueFlag\\(\\s*process\\.argv,\\s*\\{\\s*camel:\\s*'${flag}',\\s*kebab:\\s*'${flag}'`
+          )
+        )
+      expect(source).not.toMatch(/\bargs\.to\b/)
+      expect(source).not.toMatch(/(?:to|calldata):\s*args\.(?:to|calldata)\b/)
+    })
   })
 })

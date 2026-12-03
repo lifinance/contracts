@@ -165,11 +165,11 @@ describe('a flag whose ON widens the run refuses a value it cannot read', () => 
     ['deploy/tron/deploy-safe-tron.ts', 'setup-only', 'setupOnly'],
   ])('%s refuses --%s with a value it cannot read', (script, flag, camel) => {
     const base = REACHABLE[script] ?? []
-    for (const value of ['0', 'no']) {
-      // `0` and `no` are what an operator types meaning "off"; reading either
-      // as on is what widens the run. refuseAmbiguousFlags now refuses both
-      // forms before the script's own reader, so either refusal counts.
-      const output = run(script, [...base, `--${flag}=${value}`])
+    for (const value of ['maybe', 'disabled']) {
+      // refuseAmbiguousFlags lets a separate non-literal token through, and
+      // flagIsOn reads the flag as on, so only the script's own reader can
+      // produce the refusal asserted below.
+      const output = run(script, [...base, `--${flag}`, value])
       if (output.includes(UNBUILT)) {
         // Asserted, not merely skipped, so "could not judge" cannot quietly
         // cover a child that failed for some other reason.
@@ -179,11 +179,7 @@ describe('a flag whose ON widens the run refuses a value it cannot read', () => 
       }
       // Names THIS flag, which is the part a child that died earlier cannot
       // produce.
-      expect(output).toMatch(
-        new RegExp(
-          `--${flag} was given a value citty would not read|--${camel} accepts no value`
-        )
-      )
+      expect(output).toContain(`--${camel} ${REFUSAL}`)
       judged += 1
     }
   })
