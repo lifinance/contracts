@@ -7,7 +7,11 @@ import {
 
 import { type SupportedChain, EnvironmentEnum } from '../common/types'
 
-import { getDeployments, getDeploymentsFilePath } from './deploymentHelpers'
+import {
+  getDeploymentRecord,
+  getDeployments,
+  getDeploymentsFilePath,
+} from './deploymentHelpers'
 
 describe('getDeploymentsFilePath', () => {
   it('resolves the production file inside deployments/', () => {
@@ -67,5 +71,19 @@ describe('getDeployments', () => {
     expect(secondError?.message).toContain(
       'Deployments file not found for nonexistent-network'
     )
+  })
+})
+
+describe('getDeploymentRecord', () => {
+  // The module namespace getDeployments returns repeats the file under
+  // `default`; a consumer reading every entry as an address must not see it.
+  it('returns only the file entries, without the module default export', async () => {
+    const loaded = await getDeployments('tron', EnvironmentEnum.production)
+    expect('default' in loaded).toBe(true)
+
+    const record = await getDeploymentRecord('tron', EnvironmentEnum.production)
+    expect('default' in record).toBe(false)
+    expect(record['LiFiDiamond']).toBe(loaded['LiFiDiamond'])
+    for (const value of Object.values(record)) expect(value).toBeString()
   })
 })

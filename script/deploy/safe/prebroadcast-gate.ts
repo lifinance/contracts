@@ -4,9 +4,10 @@
  * may run.
  *
  * Import `runPreBroadcastGate` from the executor immediately before the point
- * where it would broadcast, and `observeCalldata` from `confirm-safe-tx.ts` to
- * build a signer's record. Every dependency that touches the network or MongoDB
- * is injected, so the whole path can be driven in a test without a chain.
+ * where it would broadcast, and `observeCalldata` from
+ * `sign-time-authority-observation.ts` to build a signer's record. Every
+ * dependency that touches the network or MongoDB is injected, so the whole path
+ * can be driven in a test without a chain.
  */
 
 import { isTronNetworkKey } from '@lifi/tron-devkit'
@@ -18,6 +19,7 @@ import {
   type PublicClient,
 } from 'viem'
 
+import { sleep } from '../../utils/delay'
 import { redactErrorReason, redactUrls } from '../../utils/redactUrls'
 import { strip0x } from '../codehash/hex'
 
@@ -36,26 +38,6 @@ import {
   evaluatePreBroadcastGate,
   type IPreBroadcastGateResult,
 } from './prebroadcast-rederive'
-
-/**
- * Which chains this gate reads code on.
- *
- * `uncovered-tron` is a deliberate member of the set that may proceed, not an
- * oversight: a Tron code read needs a TronWeb client the executor does not
- * carry here, so the gate would otherwise hold every Tron operation forever.
- * The executor prints the gap rather than a verdict, and it is tracked as its
- * own ticket.
- */
-export type GateCoverage = 'covered' | 'uncovered-tron'
-
-/**
- * Whether the gate can read code on a network.
- *
- * @param network - Network name as it appears in `config/networks.json`.
- * @returns The coverage class.
- */
-export const resolveGateCoverage = (network: string): GateCoverage =>
-  isTronNetworkKey(network) ? 'uncovered-tron' : 'covered'
 
 /**
  * What one pass over the calldata needs. Split out from the full dependency
@@ -368,25 +350,58 @@ export const observeCalldata = async (
 }
 
 /**
- * Builds the two on-chain readers from a viem client.
+ * Spacing between gate reads on Tron. TronGrid caps a key at 15 req/s and
+ * answers a burst past it with a 25-second penalty, longer than the
+ * transport's retries wait, so a cut naming many contracts would read as
+ * errors. One read at a time at this spacing stays at a third of the cap.
+ */
+export const TRON_GATE_READ_SPACING_MS = 200 // 200 ms
+
+type TReadRunner = <T>(read: () => Promise<T>) => Promise<T>
+
+/** Runs reads one at a time, `spacingMs` apart, whether each succeeds or fails. */
+const serializedReads = (spacingMs: number): TReadRunner => {
+  let tail: Promise<void> = Promise.resolve()
+  return <T>(read: () => Promise<T>): Promise<T> => {
+    const result = tail.then(read)
+    tail = result.then(
+      () => sleep(spacingMs),
+      () => sleep(spacingMs)
+    )
+    return result
+  }
+}
+
+/**
+ * Builds the two on-chain readers from a viem client. On Tron the reads run one
+ * at a time, `TRON_GATE_READ_SPACING_MS` apart; elsewhere they run as issued.
  *
  * @param publicClient - Client for the network the operation lives on.
+ * @param network - Network name as it appears in `config/networks.json`.
  * @returns The `readCode` and `readAuthority` dependencies.
  */
 export const viemGateReaders = (
-  publicClient: PublicClient
-): Pick<IGateDependencies, 'readCode' | 'readAuthority'> => ({
-  readCode: async (address) =>
-    (await publicClient.getCode({ address })) ?? '0x',
-  readAuthority: async (address, getter) => {
-    const value = await publicClient.readContract({
-      address,
-      abi: AUTHORITY_ABI,
-      functionName: getter,
-    })
-    return value as string
-  },
-})
+  publicClient: PublicClient,
+  network: string
+): Pick<IGateDependencies, 'readCode' | 'readAuthority'> => {
+  const run: TReadRunner = isTronNetworkKey(network)
+    ? serializedReads(TRON_GATE_READ_SPACING_MS)
+    : (read) => read()
+  return {
+    readCode: async (address) =>
+      (await run(() => publicClient.getCode({ address }))) ?? '0x',
+    readAuthority: async (address, getter) => {
+      const value = await run(() =>
+        publicClient.readContract({
+          address,
+          abi: AUTHORITY_ABI,
+          functionName: getter,
+        })
+      )
+      return value as string
+    },
+  }
+}
 
 /**
  * Builds the schedule-timestamp reader from a viem client.
@@ -432,10 +447,10 @@ export const viemScheduledAtReader =
  *
  * The gate's own dispositions are already carried by the caller's failure path.
  * What this covers is the quieter case: the gate said PROCEED while naming a
- * gap in what it could check, the network is one it cannot cover at all, or —
- * under shadow mode — the gate never reached a disposition, because a read it
- * needed or the gate itself threw. In an operator's shell those reach a reader
- * through the console. The ten-minute cron has no reader, so a gap that only
+ * gap in what it could check, or — under shadow mode — the gate never reached
+ * a disposition, because a read it needed or the gate itself threw. In an
+ * operator's shell those reach a reader through the console. The ten-minute
+ * cron has no reader, so a gap that only
  * reaches the log is a gap nobody ever learns about — which is how the audit
  * trail of a skipped sign-time record comes to look identical to a verified
  * one.

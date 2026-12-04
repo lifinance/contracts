@@ -1,6 +1,6 @@
 // eslint-disable-next-line import/no-unresolved
 import { describe, expect, it } from 'bun:test'
-import { keccak256, type Address, type Hex } from 'viem'
+import { keccak256, type Address, type Hex, type PublicClient } from 'viem'
 
 import {
   buildGateGapAlert,
@@ -9,9 +9,10 @@ import {
   isPreBroadcastGateEnforcing,
   observeCalldata,
   PRE_BROADCAST_GATE_ENFORCE_ENV,
-  resolveGateCoverage,
   runPreBroadcastGate,
+  TRON_GATE_READ_SPACING_MS,
   unverifiedGateOutcome,
+  viemGateReaders,
   type IGateDependencies,
   type IGateOperation,
 } from './prebroadcast-gate'
@@ -439,17 +440,6 @@ describe('runPreBroadcastGate — the owner expectation at execute time', () => 
   })
 })
 
-describe('resolveGateCoverage', () => {
-  it('covers an EVM network', () => {
-    expect(resolveGateCoverage('mainnet')).toBe('covered')
-    expect(resolveGateCoverage('arbitrum')).toBe('covered')
-  })
-
-  it('names Tron as uncovered rather than reporting a verdict for it', () => {
-    expect(resolveGateCoverage('tron')).toBe('uncovered-tron')
-  })
-})
-
 describe('buildGateGapAlert', () => {
   it('says nothing when the verdict was complete', () => {
     // The paired present for the cases below, and the property that keeps the
@@ -657,5 +647,92 @@ describe('observation errors never carry the endpoint that produced them', () =>
     // two absences above are redaction and not an empty verdict.
     expect(published).toContain('[redacted-url]')
     expect(result.disposition).toBe('HOLD')
+  })
+})
+
+describe('viemGateReaders', () => {
+  const ADDRESSES = [
+    '0x00000000000000000000000000000000000000a1',
+    '0x00000000000000000000000000000000000000a2',
+    '0x00000000000000000000000000000000000000a3',
+  ] as const
+
+  /** A client whose reads take 20 ms and record when each ran. */
+  const recordingClient = (failFirst = false) => {
+    const spans: { start: number; end: number }[] = []
+    let calls = 0
+    const read = async <T>(value: T): Promise<T> => {
+      const start = performance.now()
+      calls += 1
+      const fail = failFirst && calls === 1
+      await new Promise((resolve) => setTimeout(resolve, 20)) // 20 ms
+      spans.push({ start, end: performance.now() })
+      if (fail) throw new Error('HTTP request failed. Status: 429')
+      return value
+    }
+    const client = {
+      getCode: () => read('0x6001' as Hex),
+      readContract: () => read(ADDRESSES[0]),
+    } as unknown as PublicClient
+    return { client, spans }
+  }
+
+  it('reads one at a time on Tron, spaced apart, as the gate issues them in parallel', async () => {
+    const { client, spans } = recordingClient()
+    const readers = viemGateReaders(client, 'tron')
+    await Promise.all([
+      ...ADDRESSES.map((address) => readers.readCode(address)),
+      readers.readAuthority(ADDRESSES[0], 'owner'),
+    ])
+    expect(spans).toHaveLength(4)
+    const ordered = [...spans].sort((a, b) => a.start - b.start)
+    for (const [index, span] of ordered.entries()) {
+      const previous = ordered[index - 1]
+      if (previous === undefined) continue
+      // 5 ms of timer slack below the spacing.
+      expect(span.start - previous.end).toBeGreaterThanOrEqual(
+        TRON_GATE_READ_SPACING_MS - 5
+      )
+    }
+  })
+
+  // A rejected read must not stall the ones queued behind it.
+  it('keeps reading on Tron after a read fails', async () => {
+    const { client, spans } = recordingClient(true)
+    const readers = viemGateReaders(client, 'tron')
+    const results = await Promise.allSettled(
+      ADDRESSES.map((address) => readers.readCode(address))
+    )
+    expect(results.map((r) => r.status)).toEqual([
+      'rejected',
+      'fulfilled',
+      'fulfilled',
+    ])
+    expect(spans).toHaveLength(3)
+  })
+
+  it('reads concurrently on an EVM network', async () => {
+    // Every read is held open until released, so all three starting before
+    // any finishes shows concurrency without a wall-clock bound.
+    let started = 0
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const client = {
+      getCode: async () => {
+        started += 1
+        await held
+        return '0x6001' as Hex
+      },
+    } as unknown as PublicClient
+    const readers = viemGateReaders(client, 'mainnet')
+    const reads = Promise.all(
+      ADDRESSES.map((address) => readers.readCode(address))
+    )
+    await Promise.resolve()
+    expect(started).toBe(ADDRESSES.length)
+    release()
+    await reads
   })
 })

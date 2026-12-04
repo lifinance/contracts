@@ -127,7 +127,7 @@ import {
   tronDeploymentsAsHex,
   tronHex,
   withTronWallets,
-} from './timelock-watcher-tron'
+} from './tron-gate-addresses'
 import {
   buildWatcherCancelInput,
   classifyOperation,
@@ -1455,7 +1455,7 @@ export const watchNetwork = async (
             payloads: op.calls.map((c) => c.data),
           },
           {
-            ...viemGateReaders(client),
+            ...viemGateReaders(client, name),
             deployments,
             pinnedDeployments: deployments,
             globalConfig: networkGlobal,
