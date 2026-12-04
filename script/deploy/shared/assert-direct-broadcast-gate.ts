@@ -12,7 +12,7 @@
  * funnel runs here, which is why the call has to be made from the shell.
  */
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import type { Hex } from 'viem'
 
@@ -22,6 +22,7 @@ import {
   assertFunnelDeployGate,
   createFunnelGateDeps,
 } from './funnel-deploy-gate'
+import { runMain } from '../safe/cli-flags'
 
 /**
  * Written straight to stdout, not through consola, on every successful CLI exit

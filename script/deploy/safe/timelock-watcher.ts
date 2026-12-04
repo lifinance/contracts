@@ -20,7 +20,7 @@ import { existsSync } from 'fs'
 import { readFile, writeFile } from 'fs/promises'
 
 import { isTronNetworkKey } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { MongoClient } from 'mongodb'
 import {
@@ -152,6 +152,7 @@ import {
   type TOperationStage,
   type TWatcherVerdict,
 } from './timelock-watcher-verdict'
+import { runMain } from './cli-flags'
 
 const TIMELOCK_READ_ABI = parseAbi([
   'function getTimestamp(bytes32 id) view returns (uint256)',
@@ -161,8 +162,6 @@ const OWNER_ABI = parseAbi(['function owner() view returns (address)'])
 
 const STATE_VERSION = 1
 
-// Defaults live here rather than in citty: a multi-word arg with a citty default
-// drops a value passed under its kebab-case spelling.
 const DEFAULT_STATE_FILE = 'timelock-watcher-state.json'
 
 /** `eth_getLogs` calls a network's history backfill may spend per run. */

@@ -1,6 +1,6 @@
 import fs from 'fs'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import '../utils/loadEnv'
 import { MongoClient } from 'mongodb'
@@ -16,6 +16,7 @@ import {
   selectEndpoints,
   type IRpcEndpoint,
 } from './rpcEndpoints'
+import { runMain } from '../deploy/safe/cli-flags'
 
 async function fetchRpcEndpoints(environment: string): Promise<{
   [network: string]: IRpcEndpoint[]

@@ -35,7 +35,7 @@
 
 import { execSync } from 'child_process'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import {
   createPublicClient,
@@ -56,6 +56,7 @@ import {
   getViemChainForNetworkName,
   networks,
 } from '../utils/viemScriptHelpers'
+import { runMain } from '../deploy/safe/cli-flags'
 
 // ANSI color codes
 const RED = '\x1b[31m'

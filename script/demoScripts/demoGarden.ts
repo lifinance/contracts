@@ -1,4 +1,4 @@
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { config } from 'dotenv'
 import { utils, BigNumber } from 'ethers'
@@ -17,6 +17,7 @@ import {
   getUniswapDataERC20toExactERC20,
   ensureBalanceAndAllowanceToDiamond,
 } from './utils/demoScriptHelpers'
+import { runMain } from '../deploy/safe/cli-flags'
 
 config({ quiet: true })
 

@@ -10,7 +10,7 @@ import {
   formatAddressForNetworkCliDisplay,
   isTronNetworkKey,
 } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import '../../utils/loadEnv'
 import { type Collection } from 'mongodb'
@@ -58,7 +58,7 @@ import {
   type ICheckLedger,
   type ICheckResult,
 } from './check-ledger'
-import { readBooleanFlag, readValueFlag } from './cli-flags'
+import { readBooleanFlag, readValueFlag, runMain } from './cli-flags'
 import {
   gateInputFor,
   proposalKeyOf,
@@ -470,8 +470,7 @@ const processTxs = async (
   prepared: IConfirmSafeTxNetworkContext
 ) => {
   // Read from argv rather than from the parsed args, for the reason
-  // `cli-flags.ts` documents: citty hands `--raw=false` back as the string
-  // 'false'. Absent means off, which is the shorter block.
+  // `cli-flags.ts` documents. Absent means off, which is the shorter block.
   const showRawCalldata = readBooleanFlag(process.argv, {
     camel: 'raw',
     kebab: 'raw',
@@ -2240,8 +2239,6 @@ const main = defineCommand({
       description: 'Custom derivation path for Ledger (overrides ledgerLive)',
       required: false,
     },
-    // No `default`: the value is read from argv by `readBooleanFlag`, and a
-    // citty default would shadow what the caller actually passed.
     raw: {
       type: 'boolean',
       description:
@@ -2260,10 +2257,8 @@ const main = defineCommand({
       { camel: 'ledger', kebab: 'ledger' },
       { whenAbsent: true }
     )
-    // Resolved once and read everywhere below. Two sources disagreed: citty
-    // parses `--ledger-live=false` to the string 'false', which is truthy, so
-    // the console announced a Ledger Live derivation while the client derived
-    // from the default path.
+    // Resolved once and read everywhere below, so the console and the client
+    // cannot disagree on which derivation path signs.
     const useLedgerLive = readBooleanFlag(process.argv, {
       camel: 'ledgerLive',
       kebab: 'ledger-live',

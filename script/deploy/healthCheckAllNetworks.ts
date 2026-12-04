@@ -10,7 +10,7 @@
  */
 import { appendFileSync } from 'fs'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import type { INetwork } from '../common/types'
@@ -21,6 +21,7 @@ import { getAllActiveNetworks } from '../utils/viemScriptHelpers'
 
 import { runHealthCheckForNetwork } from './healthCheck'
 import { renderBehindMainSummary } from './healthCheckBehindMain'
+import { runMain } from './safe/cli-flags'
 
 /** Per-network deadline. A network whose reads stall past this is recorded as failed so one
  * hung RPC cannot block the consolidated report (the dangling read is abandoned, not killed). */

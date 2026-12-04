@@ -11,7 +11,7 @@
  *
  * Dry-run by default; pass `--yes` to apply.
  */
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { type Collection } from 'mongodb'
 
@@ -26,6 +26,7 @@ import {
   type IParkedTask,
 } from './parked-tasks'
 import { getSafeMongoCollection, type ISafeTxDocument } from './safe-utils'
+import { runMain } from './cli-flags'
 
 export interface IRepairResult {
   readonly orphans: number

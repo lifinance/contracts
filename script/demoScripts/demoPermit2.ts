@@ -2,8 +2,9 @@ import {
   SignatureTransfer,
   type PermitTransferFrom,
 } from '@uniswap/permit2-sdk'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import {
+  type Hex,
   type PublicClient,
   http,
   createPublicClient,
@@ -13,6 +14,7 @@ import {
 } from 'viem'
 import { privateKeyToAccount, sign } from 'viem/accounts'
 import { arbitrum } from 'viem/chains'
+import { runMain } from '../deploy/safe/cli-flags'
 
 // Sample Transfer:
 // sent:
@@ -105,7 +107,7 @@ const main = defineCommand({
     },
   },
   async run({ args }) {
-    const SIGNER_PRIVATE_KEY = `0x${args.signerKey}`
+    const SIGNER_PRIVATE_KEY: Hex = `0x${args.signerKey}`
 
     // Setup the required ABI
     const permit2ProxyAbi = parseAbi([

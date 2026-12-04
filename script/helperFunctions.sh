@@ -544,7 +544,7 @@ function batchQueryMongoDeployments() {
     local BATCH_RESULT
     local EXIT_CODE
     # Queries are passed via stdin to avoid argv length limits for large batches.
-    # NOTE: must use --queries=- (equals form); citty parses a bare "-" after a flag as empty
+    # NOTE: must use --queries=- (equals form); citty does not take a bare "-" as the flag's value
     BATCH_RESULT=$(echo "$QUERIES_JSON" | bunx tsx script/deploy/query-deployment-logs.ts batch \
       --env="$ENVIRONMENT" \
       --queries=- 2>/dev/null)

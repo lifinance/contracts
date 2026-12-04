@@ -42,8 +42,9 @@
 import { execSync } from 'child_process'
 import * as fs from 'fs'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
+import { runMain } from '../deploy/safe/cli-flags'
 
 /**
  * Coverage data for a single contract

@@ -5300,6 +5300,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "0g": [
@@ -5588,6 +5598,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "arbitrumnova": [
@@ -5708,6 +5728,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xBD4773b5520329AAF453be4A075C647547dCFC01",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "arc": [
@@ -5776,6 +5806,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x74237Ec5E359262D0C0720113f2C42777886E18d",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "arctestnet": [
@@ -5814,6 +5854,16 @@
       {
         "name": "Composer",
         "address": "0x57056AD584719BB9bf3ed81aB87D60B8d00F6E92",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x20C2603960F07Fc424A162386c8005CD6dDa1E01",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -5944,6 +5994,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "base": [
@@ -6068,6 +6128,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "basesepolia": [
@@ -6120,6 +6190,16 @@
       {
         "name": "Composer",
         "address": "0x6b6e628696F796b9f94C6a00Bc0CC885C00E1438",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xBD4773b5520329AAF453be4A075C647547dCFC01",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -6228,6 +6308,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xc5de69Dd22eC78fAAd41a8B8EDdf03Dd755Eb84A",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "bsc": [
@@ -6330,6 +6420,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "celo": [
@@ -6426,6 +6526,16 @@
       {
         "name": "Composer",
         "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -6546,6 +6656,16 @@
       {
         "name": "Composer",
         "address": "0x7932803CCaeA498aa5ea0985B3Da528cf21e8Ce5",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x81AE9bf1A8D94d4895255F87941e8bCb2294E405",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -6810,6 +6930,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "fuse": [
@@ -6996,6 +7126,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "hemi": [
@@ -7160,6 +7300,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x40C2ccA373a0AE5d659f191cd808e359c3899911",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "immutablezkevm": [
@@ -7226,6 +7376,16 @@
       {
         "name": "Composer",
         "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -7360,6 +7520,16 @@
       {
         "name": "Composer",
         "address": "0x8D2bD2776338afeb68830F3253aF17CD82141Bb0",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x4FDb6cDe5AE248Eff6054659434A11ceeCa40e33",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -7592,6 +7762,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x5DA8f3C2ca144585C42136810260489Eb02340Fd",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "linea": [
@@ -7688,6 +7868,16 @@
       {
         "name": "Composer",
         "address": "0x4E8C92e5d89d9E0928C7Fe7d02C4D95Fc6946046",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xEA9e6392DBD64771CBE1AcC7b67Be9591b1c2441",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -7796,6 +7986,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "megaeth": [
@@ -7892,6 +8092,16 @@
       {
         "name": "Composer",
         "address": "0x0B2b381654Ad888DA00fc12a1a5A610E6E9D4724",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x22ef0fFd9e3c51d683b082d58AB8B06fd30cb4B6",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -8032,6 +8242,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "monad": [
@@ -8128,6 +8348,16 @@
       {
         "name": "Composer",
         "address": "0x0B2b381654Ad888DA00fc12a1a5A610E6E9D4724",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x22ef0fFd9e3c51d683b082d58AB8B06fd30cb4B6",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -8374,6 +8604,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "optimismsepolia": [
@@ -8426,6 +8666,16 @@
       {
         "name": "Composer",
         "address": "0xb2b914B5409e62b200aADcFe9d9eE0673BB9D4F9",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xa982730dbE0b50f3737e0E21B6160AB831558EDF",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -8514,6 +8764,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x20C2603960F07Fc424A162386c8005CD6dDa1E01",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "plasma": [
@@ -8590,6 +8850,16 @@
       {
         "name": "Composer",
         "address": "0x0B2b381654Ad888DA00fc12a1a5A610E6E9D4724",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x22ef0fFd9e3c51d683b082d58AB8B06fd30cb4B6",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -8692,6 +8962,16 @@
       {
         "name": "Composer",
         "address": "0xD2dd6329C7eA3aCBd1d16A7a0432349Ca122D3a8",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xed5754dC28fa7317f2De7c882B0FcCb9C0BA9591",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -8822,6 +9102,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "robinhood": [
@@ -8888,6 +9178,16 @@
       {
         "name": "Composer",
         "address": "0x5c1423b410c5e20aC3B74cED29E3E903A8Fd89b8",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x3EED2f36230760F2Ec5869aEea90904Ad0cdF0fA",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -9120,6 +9420,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "sei": [
@@ -9234,6 +9544,16 @@
       {
         "name": "Composer",
         "address": "0x029786840E2e8CdECe2f8b44F6Ed0fC6a29f88C1",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x8714cA4416Ec652AeB461B9e498F93b0DB804D94",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -9418,6 +9738,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x4FDb6cDe5AE248Eff6054659434A11ceeCa40e33",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "sonic": [
@@ -9514,6 +9844,16 @@
       {
         "name": "Composer",
         "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -9688,6 +10028,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x1B654973C94fc0C89b64EE1b59A6eb1C97013028",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "tron": [
@@ -9846,6 +10196,16 @@
       {
         "name": "Composer",
         "address": "0x8D2bD2776338afeb68830F3253aF17CD82141Bb0",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x4FDb6cDe5AE248Eff6054659434A11ceeCa40e33",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -10108,6 +10468,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "xdc": [
@@ -10236,6 +10606,16 @@
       {
         "name": "Composer",
         "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
         "selectors": [
           {
             "selector": "0x00a32e6c",

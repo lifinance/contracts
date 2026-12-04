@@ -18,12 +18,16 @@
 import fs from 'fs'
 import path from 'path'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { createPublicClient, getAddress, http, parseAbi, type Abi } from 'viem'
 
 import { EnvironmentEnum, type SupportedChain } from '../common/types'
-import { readBooleanFlag, readValueFlag } from '../deploy/safe/cli-flags'
+import {
+  readBooleanFlag,
+  readValueFlag,
+  runMain,
+} from '../deploy/safe/cli-flags'
 import {
   computeFacetRemovalDiff,
   computeFacetRemovalsByAddress,
@@ -178,9 +182,6 @@ const command = defineCommand({
       description:
         'Sign the Safe proposal with a Ledger instead of PRIVATE_KEY_PRODUCTION; only for a run that makes a single proposal',
     },
-    // No `default` on these: citty applies a default to the registered
-    // camelCase key even when the caller typed the kebab spelling, so a default
-    // would shadow a kebab-typed value for anything reading the camelCase key.
     ledgerLive: {
       type: 'boolean',
       description:

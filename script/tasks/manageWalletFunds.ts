@@ -25,7 +25,7 @@
  * --wallet accepts a role from `config/global.json` `walletKeys` (devWallet, refundWallet, …)
  * or a raw 0x address that must match one of the keys present in `.env`.
  */
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import {
   createPublicClient,
@@ -70,6 +70,7 @@ import {
   type IWalletKeysConfig,
   type WalletMode,
 } from '../utils/walletFundsHelpers'
+import { runMain } from '../deploy/safe/cli-flags'
 
 const walletKeys = globalConfig.walletKeys as IWalletKeysConfig
 
@@ -556,7 +557,7 @@ const main = defineCommand({
  * broadcast without --confirm, which a human supplies after reviewing the report.
  */
 async function runSend(
-  args: Record<string, string | boolean | string[] | undefined>,
+  args: Record<string, string | number | boolean | string[] | undefined>,
   wallet: IResolvedWallet,
   dryRun: boolean
 ): Promise<void> {

@@ -21,11 +21,11 @@
  * is harmless.
  */
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { getAddress, type Account, type Hex } from 'viem'
 
-import { readBooleanFlag } from './cli-flags'
+import { readBooleanFlag, runMain } from './cli-flags'
 import { closeLedgerConnection, getLedgerAccount } from './ledger'
 
 interface ICalibrationTarget {
