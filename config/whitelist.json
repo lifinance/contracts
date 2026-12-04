@@ -6677,7 +6677,7 @@
     "etherlink": [
       {
         "name": "FeeForwarder",
-        "address": "0x8fE403D552aB15A661952D3fc5c6790116B3b027",
+        "address": "0x7dC743E42E98777005198a325F304E31841EAcA4",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6686,6 +6686,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -6797,7 +6801,7 @@
     "flow": [
       {
         "name": "FeeForwarder",
-        "address": "0xA5971Bd73Dbb879aAaA6fEcB95Dc3fD50c2e3C25",
+        "address": "0x14950FBf97A0D7c6D3f86349ba64728e144037dc",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6806,6 +6810,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -9919,7 +9927,7 @@
     "telos": [
       {
         "name": "FeeForwarder",
-        "address": "0xf09DA6d62eA81E6ed5B38d2358B0d61E64f94b15",
+        "address": "0xfB5018f95e97DF75c66604a5998Fa6e6379447E7",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -9928,6 +9936,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
