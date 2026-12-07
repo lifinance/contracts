@@ -9,12 +9,16 @@
  */
 
 import {
+  afterEach,
+  beforeEach,
   describe,
   expect,
   it,
   mock,
+  spyOn,
   // eslint-disable-next-line import/no-unresolved
 } from 'bun:test'
+import { consola } from 'consola'
 import { ObjectId, type Collection } from 'mongodb'
 import {
   encodeAbiParameters,
@@ -29,6 +33,7 @@ import {
   type TransactionReceipt,
 } from 'viem'
 
+import { SAFE_EVENTS_ABI_V1_3_0 } from './config'
 import {
   END_OF_RUN_POLL_MS,
   END_OF_RUN_WAIT_MS,
@@ -36,7 +41,7 @@ import {
   reconcileCoverageKey,
   reconcileRunSubmissions,
   reconcileSubmittedSafeTxs,
-  RECONCILE_LOOKBACK_BLOCKS,
+  RECONCILE_LOG_CHUNK_BLOCKS,
   SUBMITTED_GRACE_MS,
 } from './reconcile'
 import { type ISafeTransaction, type ISafeTxDocument } from './safe-utils'
@@ -204,8 +209,68 @@ function createFakeClient(options: IFakeClientOptions = {}): PublicClient {
       if (options.getLogsError) throw options.getLogsError
       return options.logs ?? []
     },
+    // Every block predates every row, so Sweep B scans a single chunk.
+    async getBlock(): Promise<{ timestamp: bigint }> {
+      return { timestamp: 0n }
+    },
   }
   return api as unknown as PublicClient
+}
+
+/**
+ * Client whose getLogs honours the requested block range and records it, and
+ * whose block N has timestamp N seconds.
+ */
+function createRangedClient(
+  logs: Log[],
+  head: bigint,
+  failures: { getLogsFromCall?: number; getBlock?: boolean } = {}
+): { client: PublicClient; calls: { fromBlock: bigint; toBlock: bigint }[] } {
+  const calls: { fromBlock: bigint; toBlock: bigint }[] = []
+  const api = {
+    async getBlockNumber(): Promise<bigint> {
+      return head
+    },
+    async getLogs(args: { fromBlock: bigint; toBlock: bigint }) {
+      calls.push({ fromBlock: args.fromBlock, toBlock: args.toBlock })
+      if (
+        failures.getLogsFromCall !== undefined &&
+        calls.length >= failures.getLogsFromCall
+      )
+        throw new Error('range too wide')
+      return logs.filter(
+        (log) =>
+          log.blockNumber !== null &&
+          log.blockNumber >= args.fromBlock &&
+          log.blockNumber <= args.toBlock
+      )
+    },
+    async getBlock({ blockNumber }: { blockNumber: bigint }) {
+      if (failures.getBlock) throw new Error('block not found')
+      return { timestamp: blockNumber }
+    },
+  }
+  return { client: api as unknown as PublicClient, calls }
+}
+
+/** Safe v1.4.1 layout: txHash indexed in topics[1], data holds only payment. */
+function makeV141ExecutionLog(
+  eventTopic: Hex,
+  safeTxHash: Hex,
+  txHash: Hex = ('0x' + 'aa'.repeat(32)) as Hex,
+  blockNumber = 999_950n
+): Log {
+  return {
+    address: SAFE_ADDR,
+    topics: [eventTopic, safeTxHash],
+    data: encodeAbiParameters([{ type: 'uint256' }], [0n]),
+    blockNumber,
+    transactionHash: txHash,
+    logIndex: 0,
+    blockHash: ('0x' + 'bb'.repeat(32)) as Hex,
+    transactionIndex: 0,
+    removed: false,
+  } as unknown as Log
 }
 
 function makeExecutionLog(
@@ -812,23 +877,36 @@ describe('reconcileSubmittedSafeTxs — Sweep B resilience', () => {
   })
 
   it('skips back-fill when getLogs fails', async () => {
-    const collection = createFakeCollection([])
+    const collection = createFakeCollection([buildRow({ status: 'pending' })])
     const client = createFakeClient({
       blockNumber: 100n,
       getLogsError: new Error('range too wide'),
     })
-
-    const result = await reconcileSubmittedSafeTxs(
-      collection,
-      client,
-      NETWORK,
-      CHAIN_ID,
-      SAFE_ADDR,
-      1n
+    const warnSpy = spyOn(consola, 'warn').mockImplementation(
+      (() => {}) as never
     )
 
-    expect(result.backfilledExecuted).toBe(0)
-    expect(result.backfilledReverted).toBe(0)
+    try {
+      const result = await reconcileSubmittedSafeTxs(
+        collection,
+        client,
+        NETWORK,
+        CHAIN_ID,
+        SAFE_ADDR,
+        1n
+      )
+
+      expect(result.backfilledExecuted).toBe(0)
+      expect(result.backfilledReverted).toBe(0)
+      expect(collection.rows[0]?.status).toBe('pending')
+      expect(
+        warnSpy.mock.calls.some((call) =>
+          String(call[0]).includes('getLogs failed (range too wide)')
+        )
+      ).toBe(true)
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 
   it('ignores logs without a transactionHash (mempool inclusion artefact)', async () => {
@@ -924,10 +1002,10 @@ describe('reconcileSubmittedSafeTxs — Sweep B resilience', () => {
     expect(result.backfilledExecuted).toBe(0)
   })
 
-  it('clamps fromBlock to 0 when chain head is below the lookback range', async () => {
-    // Block number < lookback → fromBlock should be 0n (not negative).
-    const lowChainHead = RECONCILE_LOOKBACK_BLOCKS - 100n
-    const collection = createFakeCollection([])
+  it('clamps fromBlock to 0 when chain head is below one log chunk', async () => {
+    // Block number < chunk → fromBlock should be 0n (not negative).
+    const lowChainHead = RECONCILE_LOG_CHUNK_BLOCKS - 100n
+    const collection = createFakeCollection([buildRow({ status: 'pending' })])
     let observedFromBlock: bigint | undefined
     const client = {
       async getBlockNumber() {
@@ -955,6 +1033,497 @@ describe('reconcileSubmittedSafeTxs — Sweep B resilience', () => {
     // Sanity check on hash plumbing — uses viem's toHex to verify type round-trip.
     const value = 0x1234n
     expect(toHex(value)).toBe('0x1234')
+  })
+})
+
+describe('reconcileSubmittedSafeTxs — Sweep B Safe event layouts', () => {
+  const lostSafeTxHash =
+    '0x000000000000000000000000000000000000000000000000000000000000c0de' as Hex
+  const execTxHash = ('0x' + '41'.repeat(32)) as Hex
+  const calldata = ('0x' + 'ef'.repeat(36)) as Hex
+  const target = ('0x' + '56'.repeat(20)) as Address
+
+  function lostRow(): ISafeTxDocument {
+    return buildRow({
+      safeTxHash: lostSafeTxHash,
+      status: 'pending',
+      safeTx: {
+        data: {
+          to: target,
+          value: 0n,
+          data: calldata,
+          operation: 0,
+          nonce: 0n,
+        },
+        signatures: new Map(),
+      } as ISafeTransaction,
+    })
+  }
+
+  let warnSpy: ReturnType<typeof spyOn<typeof consola, 'warn'>>
+  beforeEach(() => {
+    warnSpy = spyOn(consola, 'warn').mockImplementation((() => {}) as never)
+  })
+  afterEach(() => {
+    warnSpy.mockRestore()
+  })
+
+  it('back-fills executed from a Safe 1.4.1 ExecutionSuccess log and enqueues the timelock op', async () => {
+    const collection = createFakeCollection([lostRow()])
+    const client = createFakeClient({
+      logs: [
+        makeV141ExecutionLog(
+          EXECUTION_SUCCESS_TOPIC,
+          lostSafeTxHash,
+          execTxHash
+        ),
+      ],
+    })
+    const enqueueSpy = mock(noopEnqueueImpl)
+
+    const result = await reconcileSubmittedSafeTxs(
+      collection,
+      client,
+      NETWORK,
+      CHAIN_ID,
+      SAFE_ADDR,
+      1n,
+      { enqueueTimelockOpFn: enqueueSpy }
+    )
+
+    expect(result.backfilledExecuted).toBe(1)
+    expect(collection.rows[0]?.status).toBe('executed')
+    expect(collection.rows[0]?.executionHash).toBe(execTxHash)
+    expect(enqueueSpy.mock.calls).toEqual([
+      [calldata, target, lostSafeTxHash, execTxHash, CHAIN_ID, NETWORK],
+    ])
+  })
+
+  it('still back-fills executed from a Safe 1.3.0 ExecutionSuccess log', async () => {
+    const collection = createFakeCollection([lostRow()])
+    const client = createFakeClient({
+      logs: [
+        makeExecutionLog(EXECUTION_SUCCESS_TOPIC, lostSafeTxHash, execTxHash),
+      ],
+    })
+    const enqueueSpy = mock(noopEnqueueImpl)
+
+    const result = await reconcileSubmittedSafeTxs(
+      collection,
+      client,
+      NETWORK,
+      CHAIN_ID,
+      SAFE_ADDR,
+      1n,
+      { enqueueTimelockOpFn: enqueueSpy }
+    )
+
+    expect(result.backfilledExecuted).toBe(1)
+    expect(collection.rows[0]?.status).toBe('executed')
+    expect(collection.rows[0]?.executionHash).toBe(execTxHash)
+    expect(enqueueSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('back-fills reverted from a Safe 1.4.1 ExecutionFailure log', async () => {
+    const collection = createFakeCollection([lostRow()])
+    const client = createFakeClient({
+      logs: [
+        makeV141ExecutionLog(
+          EXECUTION_FAILURE_TOPIC,
+          lostSafeTxHash,
+          execTxHash
+        ),
+      ],
+    })
+    const enqueueSpy = mock(noopEnqueueImpl)
+
+    const result = await reconcileSubmittedSafeTxs(
+      collection,
+      client,
+      NETWORK,
+      CHAIN_ID,
+      SAFE_ADDR,
+      1n,
+      { enqueueTimelockOpFn: enqueueSpy }
+    )
+
+    expect(result.backfilledReverted).toBe(1)
+    expect(result.backfilledExecuted).toBe(0)
+    expect(collection.rows[0]?.status).toBe('reverted')
+    expect(collection.rows[0]?.executionHash).toBe(execTxHash)
+    expect(enqueueSpy).not.toHaveBeenCalled()
+  })
+
+  it('negative control: the 1.3.0-only layout back-fills nothing from a 1.4.1 log', async () => {
+    const collection = createFakeCollection([lostRow()])
+    const client = createFakeClient({
+      logs: [
+        makeV141ExecutionLog(
+          EXECUTION_SUCCESS_TOPIC,
+          lostSafeTxHash,
+          execTxHash
+        ),
+      ],
+    })
+
+    const result = await reconcileSubmittedSafeTxs(
+      collection,
+      client,
+      NETWORK,
+      CHAIN_ID,
+      SAFE_ADDR,
+      1n,
+      {
+        enqueueTimelockOpFn: mock(noopEnqueueImpl),
+        safeEventsAbis: [SAFE_EVENTS_ABI_V1_3_0],
+      }
+    )
+
+    expect(result.backfilledExecuted).toBe(0)
+    expect(collection.rows[0]?.status).toBe('pending')
+  })
+
+  it('warns with the network and tx hash when a Safe execution log cannot be decoded', async () => {
+    const collection = createFakeCollection([lostRow()])
+    const badLog = {
+      ...makeExecutionLog(EXECUTION_SUCCESS_TOPIC, lostSafeTxHash, execTxHash),
+      data: '0x',
+    } as Log
+    const client = createFakeClient({ logs: [badLog] })
+
+    const result = await reconcileSubmittedSafeTxs(
+      collection,
+      client,
+      NETWORK,
+      CHAIN_ID,
+      SAFE_ADDR,
+      1n,
+      { enqueueTimelockOpFn: mock(noopEnqueueImpl) }
+    )
+
+    expect(result.backfilledExecuted).toBe(0)
+    const warnings = warnSpy.mock.calls.map((call) => String(call[0]))
+    expect(
+      warnings.some(
+        (line) =>
+          line.includes(`[${NETWORK}]`) &&
+          line.includes(execTxHash) &&
+          line.includes('could not decode')
+      )
+    ).toBe(true)
+  })
+
+  it('finds an execution older than one log chunk but newer than the oldest open row', async () => {
+    const head = 1_000_000n
+    const collection = createFakeCollection([
+      // Block N has timestamp N seconds, so this row dates from block 960_000.
+      { ...lostRow(), timestamp: new Date(960_000 * 1000) },
+    ])
+    const { client, calls } = createRangedClient(
+      [
+        makeV141ExecutionLog(
+          EXECUTION_SUCCESS_TOPIC,
+          lostSafeTxHash,
+          execTxHash,
+          965_000n
+        ),
+      ],
+      head
+    )
+
+    const result = await reconcileSubmittedSafeTxs(
+      collection,
+      client,
+      NETWORK,
+      CHAIN_ID,
+      SAFE_ADDR,
+      1n,
+      { enqueueTimelockOpFn: mock(noopEnqueueImpl) }
+    )
+
+    expect(result.backfilledExecuted).toBe(1)
+    expect(collection.rows[0]?.status).toBe('executed')
+    expect(calls[0]?.toBlock).toBe(head)
+    for (const call of calls)
+      expect(call.toBlock - call.fromBlock + 1n).toBeLessThanOrEqual(
+        RECONCILE_LOG_CHUNK_BLOCKS
+      )
+    // Stops once the nonce gap of 1 is accounted for.
+    expect(calls.at(-1)?.fromBlock).toBe(960_001n)
+  })
+
+  it('stops scanning once a chunk starts before the oldest open row', async () => {
+    const collection = createFakeCollection([
+      { ...lostRow(), timestamp: new Date(960_000 * 1000) },
+    ])
+    const { client, calls } = createRangedClient([], 1_000_000n)
+
+    await reconcileSubmittedSafeTxs(
+      collection,
+      client,
+      NETWORK,
+      CHAIN_ID,
+      SAFE_ADDR,
+      1n,
+      { enqueueTimelockOpFn: mock(noopEnqueueImpl) }
+    )
+
+    expect(calls).toHaveLength(5)
+    expect(calls.at(-1)).toEqual({ fromBlock: 950_001n, toBlock: 960_000n })
+    // Each chunk ends right below the previous one: no gaps, no overlap.
+    for (let i = 1; i < calls.length; i++)
+      expect(calls[i]?.toBlock).toBe((calls[i - 1]?.fromBlock ?? 0n) - 1n)
+  })
+
+  function rowAt(nonce: bigint, timestamp: unknown): ISafeTxDocument {
+    const row = lostRow()
+    return {
+      ...row,
+      safeTxHash: toHex(nonce + 0x100n, { size: 32 }),
+      safeTx: {
+        ...row.safeTx,
+        data: { ...row.safeTx.data, nonce },
+      } as ISafeTransaction,
+      timestamp: timestamp as Date,
+    }
+  }
+
+  function warned(fragment: string): boolean {
+    return warnSpy.mock.calls.some((call) => String(call[0]).includes(fragment))
+  }
+
+  it('scans one chunk when the only old pending row has a nonce already consumed', async () => {
+    const collection = createFakeCollection([
+      buildRow({
+        safeTxHash: toHex(0x200n, { size: 32 }),
+        status: 'executed',
+        safeTx: {
+          ...lostRow().safeTx,
+          data: { ...lostRow().safeTx.data, nonce: 10n },
+        } as ISafeTransaction,
+      }),
+      // Stale: nonce 3 went to another tx long ago, yet the row stays pending.
+      rowAt(3n, new Date(100_000 * 1000)),
+    ])
+    const { client, calls } = createRangedClient([], 1_000_000n)
+
+    await reconcileSubmittedSafeTxs(
+      collection,
+      client,
+      NETWORK,
+      CHAIN_ID,
+      SAFE_ADDR,
+      12n,
+      { enqueueTimelockOpFn: mock(noopEnqueueImpl) }
+    )
+
+    expect(calls).toEqual([{ fromBlock: 990_001n, toBlock: 1_000_000n }])
+  })
+
+  it('ignores a pending row at or above the on-chain nonce as a scan anchor', async () => {
+    const collection = createFakeCollection([
+      rowAt(1n, new Date(100_000 * 1000)),
+    ])
+    const { client, calls } = createRangedClient([], 1_000_000n)
+
+    await reconcileSubmittedSafeTxs(
+      collection,
+      client,
+      NETWORK,
+      CHAIN_ID,
+      SAFE_ADDR,
+      1n,
+      { enqueueTimelockOpFn: mock(noopEnqueueImpl) }
+    )
+
+    expect(calls).toHaveLength(1)
+  })
+
+  it('ignores a pending row with an unreadable nonce as a scan anchor', async () => {
+    for (const nonce of ['not-a-number', { $numberLong: 'x' }]) {
+      const row = rowAt(0n, new Date(100_000 * 1000))
+      ;(row.safeTx.data as { nonce: unknown }).nonce = nonce
+      const collection = createFakeCollection([row])
+      const { client, calls } = createRangedClient([], 1_000_000n)
+
+      await reconcileSubmittedSafeTxs(
+        collection,
+        client,
+        NETWORK,
+        CHAIN_ID,
+        SAFE_ADDR,
+        1n,
+        { enqueueTimelockOpFn: mock(noopEnqueueImpl) }
+      )
+
+      expect(calls).toHaveLength(1)
+    }
+  })
+
+  it('scans one chunk and warns when an anchor row has an unreadable timestamp', async () => {
+    for (const timestamp of [null, 'not-a-date']) {
+      warnSpy.mockClear()
+      const collection = createFakeCollection([rowAt(0n, timestamp)])
+      const { client, calls } = createRangedClient([], 1_000_000n)
+
+      await reconcileSubmittedSafeTxs(
+        collection,
+        client,
+        NETWORK,
+        CHAIN_ID,
+        SAFE_ADDR,
+        1n,
+        { enqueueTimelockOpFn: mock(noopEnqueueImpl) }
+      )
+
+      expect(calls).toHaveLength(1)
+      expect(warned('unreadable timestamp')).toBe(true)
+    }
+  })
+
+  it('stops scanning and warns when getBlock fails after the first chunk', async () => {
+    const collection = createFakeCollection([
+      rowAt(0n, new Date(100_000 * 1000)),
+    ])
+    const { client, calls } = createRangedClient([], 1_000_000n, {
+      getBlock: true,
+    })
+
+    await reconcileSubmittedSafeTxs(
+      collection,
+      client,
+      NETWORK,
+      CHAIN_ID,
+      SAFE_ADDR,
+      1n,
+      { enqueueTimelockOpFn: mock(noopEnqueueImpl) }
+    )
+
+    expect(calls).toHaveLength(1)
+    expect(warned('getBlock(990001) failed (block not found)')).toBe(true)
+    expect(collection.rows[0]?.status).toBe('pending')
+  })
+
+  it('keeps an earlier back-fill when getLogs fails on a later chunk', async () => {
+    const execHash = ('0x' + '61'.repeat(32)) as Hex
+    const first = rowAt(0n, new Date(100_000 * 1000))
+    const collection = createFakeCollection([
+      first,
+      rowAt(1n, new Date(100_000 * 1000)),
+    ])
+    const { client, calls } = createRangedClient(
+      [
+        makeV141ExecutionLog(
+          EXECUTION_SUCCESS_TOPIC,
+          first.safeTxHash as Hex,
+          execHash,
+          995_000n
+        ),
+      ],
+      1_000_000n,
+      { getLogsFromCall: 2 }
+    )
+
+    const result = await reconcileSubmittedSafeTxs(
+      collection,
+      client,
+      NETWORK,
+      CHAIN_ID,
+      SAFE_ADDR,
+      2n,
+      { enqueueTimelockOpFn: mock(noopEnqueueImpl) }
+    )
+
+    expect(calls).toHaveLength(2)
+    expect(result.backfilledExecuted).toBe(1)
+    expect(collection.rows[0]?.status).toBe('executed')
+    expect(collection.rows[0]?.executionHash).toBe(execHash)
+    expect(collection.rows[1]?.status).toBe('pending')
+    expect(warned('getLogs failed (range too wide)')).toBe(true)
+  })
+
+  it('uses a smaller logChunkBlocks as given and caps a larger one at the 10k limit', async () => {
+    for (const [requested, span] of [
+      [1_000n, 1_000n],
+      [50_000n, RECONCILE_LOG_CHUNK_BLOCKS],
+    ] as const) {
+      const collection = createFakeCollection([rowAt(0n, new Date(0))])
+      const { client, calls } = createRangedClient([], 1_000_000n, {
+        getBlock: true,
+      })
+
+      await reconcileSubmittedSafeTxs(
+        collection,
+        client,
+        NETWORK,
+        CHAIN_ID,
+        SAFE_ADDR,
+        1n,
+        {
+          enqueueTimelockOpFn: mock(noopEnqueueImpl),
+          logChunkBlocks: requested,
+        }
+      )
+
+      expect(calls).toEqual([
+        { fromBlock: 1_000_000n - span + 1n, toBlock: 1_000_000n },
+      ])
+    }
+  })
+
+  it('never rewrites rows already executed or reverted', async () => {
+    const executedHash =
+      '0x0000000000000000000000000000000000000000000000000000000000000e01' as Hex
+    const revertedHash =
+      '0x0000000000000000000000000000000000000000000000000000000000000e02' as Hex
+    const originalExec = ('0x' + '01'.repeat(32)) as Hex
+    const originalRevert = ('0x' + '02'.repeat(32)) as Hex
+    const collection = createFakeCollection([
+      buildRow({
+        safeTxHash: executedHash,
+        status: 'executed',
+        executionHash: originalExec,
+      }),
+      buildRow({
+        safeTxHash: revertedHash,
+        status: 'reverted',
+        executionHash: originalRevert,
+      }),
+      lostRow(),
+    ])
+    const client = createFakeClient({
+      logs: [
+        makeV141ExecutionLog(
+          EXECUTION_SUCCESS_TOPIC,
+          executedHash,
+          ('0x' + '91'.repeat(32)) as Hex
+        ),
+        makeV141ExecutionLog(
+          EXECUTION_SUCCESS_TOPIC,
+          revertedHash,
+          ('0x' + '92'.repeat(32)) as Hex
+        ),
+      ],
+    })
+    const enqueueSpy = mock(noopEnqueueImpl)
+
+    const result = await reconcileSubmittedSafeTxs(
+      collection,
+      client,
+      NETWORK,
+      CHAIN_ID,
+      SAFE_ADDR,
+      5n,
+      { enqueueTimelockOpFn: enqueueSpy }
+    )
+
+    expect(result.backfilledExecuted).toBe(0)
+    expect(result.backfilledReverted).toBe(0)
+    expect(collection.rows[0]?.status).toBe('executed')
+    expect(collection.rows[0]?.executionHash).toBe(originalExec)
+    expect(collection.rows[1]?.status).toBe('reverted')
+    expect(collection.rows[1]?.executionHash).toBe(originalRevert)
+    expect(enqueueSpy).not.toHaveBeenCalled()
   })
 })
 
