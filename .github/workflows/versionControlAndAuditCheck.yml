@@ -25,6 +25,9 @@
 # - assigns label "AuditCompleted" if the audit for each relevant modified contract passed all checks
 # - KNOWN LIMITATIONS
 #   - multiple audits can be registered per contract (in a specific version)
+#   - Dependabot PRs with no audit-relevant contracts get no audit label: runs Dependabot triggers
+#     get no repo secrets, so the bot token the label step needs is empty. Dependabot only
+#     updates github-actions and bun, never src/; a contract change on its PR runs the step
 
 name: VersionControlAndAuditVerification
 
@@ -470,7 +473,9 @@ jobs:
             echo "AUDIT_REQUIRED=true" >> "$GITHUB_ENV"
           fi
 
+      # keyed on the PR author, which cannot be spoofed, unlike github.actor (zizmor bot-conditions)
       - name: Assign, update, and verify labels based on check outcome
+        if: ${{ !(github.event.pull_request.user.login == 'dependabot[bot]' && env.AUDIT_REQUIRED != 'true') }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           AUDIT_REQUIRED: ${{ env.AUDIT_REQUIRED }}
