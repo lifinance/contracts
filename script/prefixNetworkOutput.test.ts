@@ -84,6 +84,14 @@ describe('prefixNetworkOutput', () => {
     )
   })
 
+  it('prints an empty bracket pair for an empty network name', () => {
+    const output = withPrefixer(
+      `printf 'one\\ntwo\\n' | prefixNetworkOutput ""`
+    )
+
+    expect(output).toBe('[] one\n[] two\n')
+  })
+
   it('writes nothing for empty input', () => {
     const output = withPrefixer(
       `printf '' | prefixNetworkOutput "mainnet"; echo "rc=$?"`
