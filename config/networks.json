@@ -72,7 +72,7 @@
     "gasZipChainId": 0,
     "isZkEVM": false,
     "targetEvmVersion": "cancun",
-    "create3Factory": ""
+    "create3Factory": "0xE635924c36B9A6ee5D2Cb892A888bDdea56AbbDf"
   },
   "apechain": {
     "name": "apechain",
