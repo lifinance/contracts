@@ -115,6 +115,7 @@
         "Executor": "latest",
         "FeeForwarder": "latest",
         "OutputValidator": "latest",
+        "Permit2Proxy": "latest",
         "ReceiverOIF": "latest",
         "TokenWrapper": "latest"
       }
