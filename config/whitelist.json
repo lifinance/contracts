@@ -5194,7 +5194,7 @@
     {
       "name": "Fynd",
       "key": "fynd",
-      "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/exchanges/fynd.svg",
+      "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/protocols/fynd.svg",
       "webUrl": "https://fynd.xyz",
       "contracts": {
         "mainnet": [
