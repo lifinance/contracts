@@ -82,7 +82,22 @@ The mapping is **strict-by-default**: a renamed or retyped component, or a token
 
 ### Swap-and-bridge: `swapAndStartBridgeTokensVia<Bridge>`
 
-Adds every swap input (`_swapData.[].fromAmount`, formatted against `_swapData.[].sendingAssetId`) as a separate field, with its `requiresDeposit` flag ("Swap Step Taken From Wallet"): `LibAsset.depositAssets` pulls `fromAmount` from the signer for every entry with `requiresDeposit`, not only the first; a step without it spends what an earlier step produced.
+Adds every swap input (`_swapData.[].fromAmount`, formatted against `_swapData.[].sendingAssetId`) with its `requiresDeposit` flag ("Swap Step Taken From Wallet"): `LibAsset.depositAssets` pulls `fromAmount` from the signer for every entry with `requiresDeposit`, not only the first; a step without it spends what an earlier step produced.
+
+The two fields sit in one group with `iteration: bundled`, so a wallet shows each step's input next to its flag. As separate fields they render array by array (every input, then every flag), and with two steps the signer has to count lines to pair them.
+
+```json
+{
+  "iteration": "bundled",
+  "fields": [
+    { "path": "_swapData.[].fromAmount", "label": "Swap Step Input" /* … */ },
+    {
+      "path": "_swapData.[].requiresDeposit",
+      "label": "Swap Step Taken From Wallet" /* … */
+    }
+  ]
+}
+```
 
 ```json
 {
@@ -129,6 +144,7 @@ The `display.formats` entries carried over from the registry descriptor, re-auth
 
 4. **`BridgeData` plumbing fields hidden** (`transactionId`, `bridge` (free-text), `integrator`, `referrer`, `hasSourceSwaps`) — these carry no user-facing decision content. `hasDestinationCall` is hidden too, except on the facets where a destination call replaces the recipient check (see above).
 5. **Swap-data array tail hidden** — for `swapAndStart*` we hide `_swapData.[].callData`, `callTo` and `approveTo` since they're opaque to a non-technical signer. The aggregate effect is captured by `_bridgeData.minAmount`.
+6. **Displayed members of one array are bundled** — templates list plain fields; when the generator writes the proposal, `bundleArrayMembers` puts every run of displayed fields that iterate the same array (`_swapData.[]`, Squid's `sourceCalls.[]`) into an ERC-7730 group with `iteration: bundled`. The group has no `path` and its fields keep their full paths. Hidden fields stay outside it: they render nothing, so they have no order. The registry asks for this shape (ethereum/clear-signing-erc7730-registry#3240).
 
 ## Full proposal — per function
 
@@ -205,7 +221,7 @@ Commit the result here. Existing cases are kept verbatim — they carry real tra
 
 Note what this does **not** do: a descriptor change that alters an **already-covered** format leaves that case's expectation untouched. The generator preserves reviewed expectations rather than guessing at new ones, and it cannot re-render without the reference runner — so that case needs a deliberate pass through the loop above.
 
-`--check --tests` catches the common half of that automatically: for every covered format it compares the descriptor's displayed labels, in order, against the case's `expected.fields[*].label` and fails on a mismatch (a field over an array path, such as `_swapData.[].fromAmount`, renders once per element, so its label may repeat, or be absent for an empty array). It also fails when a version of a `VARIANT_CASES` function has no case for that variant, so a struct change that adds a selector does not silently drop its variant coverage. Both sides are in-repo, so a renamed label fails the PR that renames it rather than the sync after merge. **Value** drift is still unguarded — only the reference runner can say what a field renders to — so a template change that alters a value while keeping its label needs the deliberate pass.
+`--check --tests` catches the common half of that automatically: for every covered format it compares the descriptor's displayed labels, in order, against the case's `expected.fields[*].label` and fails on a mismatch (a field over an array path, such as `_swapData.[].fromAmount`, renders once per element, so its label may repeat, or be absent for an empty array; a bundled group repeats all its labels, in order, once per element, so a case rendered array by array fails). It also fails when a version of a `VARIANT_CASES` function has no case for that variant, so a struct change that adds a selector does not silently drop its variant coverage. Both sides are in-repo, so a renamed label fails the PR that renames it rather than the sync after merge. **Value** drift is still unguarded — only the reference runner can say what a field renders to — so a template change that alters a value while keeping its label needs the deliberate pass.
 
 The registry stores these prettier-formatted at `printWidth: 120`. Prettier keeps an object expanded if its input was, so the generator's indented output must be minified before formatting (`jq -c . file | oxfmt -c <config with printWidth 120> --stdin-filepath file.json`; oxfmt is Prettier-compatible) or the fixture carries a whole-file reformat diff. The sync workflow does this.
 

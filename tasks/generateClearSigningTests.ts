@@ -615,8 +615,28 @@ function isConditional(field: IDescriptorField): boolean {
   return typeof field.visible === 'object'
 }
 
+// ERC-7730 group. With `iteration: bundled` a wallet renders its fields element
+// by element; the proposal uses one for the displayed members of one array.
+interface IDescriptorGroup {
+  iteration?: string
+  fields: IDescriptorField[]
+}
+
+function isGroup(
+  item: IDescriptorField | IDescriptorGroup
+): item is IDescriptorGroup {
+  return 'fields' in item
+}
+
 interface IDescriptorFormat {
-  fields?: IDescriptorField[]
+  fields?: Array<IDescriptorField | IDescriptorGroup>
+}
+
+/** Every field of a format, those of a group in the place of the group. */
+function fieldsOf(format: IDescriptorFormat): IDescriptorField[] {
+  return (format.fields ?? []).flatMap((item) =>
+    isGroup(item) ? item.fields : [item]
+  )
 }
 
 interface IDescriptorFile {
@@ -803,7 +823,7 @@ function nativeValueFor(
 ): bigint {
   if (overrides.value !== undefined) return overrides.value
 
-  const displaysValue = (format.fields ?? []).some(
+  const displaysValue = fieldsOf(format).some(
     (field) =>
       field.path === '@.value' && (field.visible ?? 'always') !== 'never'
   )
@@ -1128,7 +1148,7 @@ function checkVisibleFields(
       buildArg(input, isSwapVariant, BASE_CASE_OVERRIDES[abiItem.name])
     )
 
-    for (const field of format.fields ?? []) {
+    for (const field of fieldsOf(format)) {
       // A conditional field is hidden at its zero value by design; a variant
       // case asserts it where it shows.
       if ((field.visible ?? 'always') === 'never' || isConditional(field))
@@ -1165,9 +1185,13 @@ function checkVisibleFields(
 
 /** The labels a format puts on screen, in the order the descriptor lists them. */
 function displayedLabels(format: IDescriptorFormat): string[] {
-  return (format.fields ?? [])
-    .filter((field) => (field.visible ?? 'always') !== 'never')
+  return fieldsOf(format)
+    .filter(isDisplayed)
     .map((field) => field.label)
+}
+
+function isDisplayed(field: IDescriptorField): boolean {
+  return (field.visible ?? 'always') !== 'never'
 }
 
 /**
@@ -1175,21 +1199,34 @@ function displayedLabels(format: IDescriptorFormat): string[] {
  *
  * A field whose path iterates an array (`_swapData.[].fromAmount`) renders once
  * per element, so its label may repeat, or be absent for an empty array; every
- * other field renders exactly once.
+ * other field renders exactly once. A bundled group renders element by element:
+ * all its labels in order, once per element. The same labels array by array
+ * (every input, then every flag) do not match, so a case rendered before its
+ * fields were bundled fails here.
  */
 function labelsMatch(format: IDescriptorFormat, asserted: string[]): boolean {
-  const displayed = (format.fields ?? []).filter(
-    (field) => (field.visible ?? 'always') !== 'never'
-  )
   let index = 0
-  for (const field of displayed) {
-    if (asserted[index] !== field.label) {
-      if (isConditional(field) || field.path.includes('.[]')) continue
-      return false
+  for (const item of format.fields ?? []) {
+    if (isGroup(item) && item.iteration === 'bundled') {
+      const labels = item.fields.filter(isDisplayed).map((field) => field.label)
+      while (
+        labels.length > 0 &&
+        labels.every((label, offset) => asserted[index + offset] === label)
+      )
+        index += labels.length
+      continue
     }
-    index++
-    if (field.path.includes('.[]'))
-      while (asserted[index] === field.label) index++
+    for (const field of (isGroup(item) ? item.fields : [item]).filter(
+      isDisplayed
+    )) {
+      if (asserted[index] !== field.label) {
+        if (isConditional(field) || field.path.includes('.[]')) continue
+        return false
+      }
+      index++
+      if (field.path.includes('.[]'))
+        while (asserted[index] === field.label) index++
+    }
   }
   return index === asserted.length
 }
