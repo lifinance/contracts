@@ -5190,6 +5190,94 @@
           }
         ]
       }
+    },
+    {
+      "name": "Fynd",
+      "key": "fynd",
+      "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/exchanges/fynd.svg",
+      "webUrl": "https://fynd.xyz",
+      "contracts": {
+        "mainnet": [
+          {
+            "address": "0xe41c726421007e133a59365432fe886a73b45126",
+            "functions": {
+              "0x0c1a0ee7": "singleSwap(uint256,address,address,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)",
+              "0x3c226834": "sequentialSwap(uint256,address,address,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)",
+              "0xfe745a0f": "splitSwap(uint256,address,address,uint256,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)"
+            }
+          }
+        ],
+        "bsc": [
+          {
+            "address": "0xee7ece626064bda1c6afdb8a281afe44eabd3242",
+            "functions": {
+              "0x0c1a0ee7": "singleSwap(uint256,address,address,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)",
+              "0x3c226834": "sequentialSwap(uint256,address,address,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)",
+              "0xfe745a0f": "splitSwap(uint256,address,address,uint256,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)"
+            }
+          }
+        ],
+        "unichain": [
+          {
+            "address": "0x556dff14e4a42259ebce4fa087323c1047e9a55a",
+            "functions": {
+              "0x0c1a0ee7": "singleSwap(uint256,address,address,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)",
+              "0x3c226834": "sequentialSwap(uint256,address,address,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)",
+              "0xfe745a0f": "splitSwap(uint256,address,address,uint256,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)"
+            }
+          }
+        ],
+        "polygon": [
+          {
+            "address": "0x4db0b661dc706f7e09e54273028b22f61f8f94c2",
+            "functions": {
+              "0x0c1a0ee7": "singleSwap(uint256,address,address,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)",
+              "0x3c226834": "sequentialSwap(uint256,address,address,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)",
+              "0xfe745a0f": "splitSwap(uint256,address,address,uint256,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)"
+            }
+          }
+        ],
+        "robinhood": [
+          {
+            "address": "0x6f460540b03651d2ad0ec28f777e4a0480a756a5",
+            "functions": {
+              "0x0c1a0ee7": "singleSwap(uint256,address,address,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)",
+              "0x3c226834": "sequentialSwap(uint256,address,address,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)",
+              "0xfe745a0f": "splitSwap(uint256,address,address,uint256,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)"
+            }
+          }
+        ],
+        "base": [
+          {
+            "address": "0xd374c00614f95492d816b5957e3797ce3f0c445c",
+            "functions": {
+              "0x0c1a0ee7": "singleSwap(uint256,address,address,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)",
+              "0x3c226834": "sequentialSwap(uint256,address,address,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)",
+              "0xfe745a0f": "splitSwap(uint256,address,address,uint256,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)"
+            }
+          }
+        ],
+        "arbitrum": [
+          {
+            "address": "0x1b82e8c16ce8e17535c9b6b8ad107f61b0b192b5",
+            "functions": {
+              "0x0c1a0ee7": "singleSwap(uint256,address,address,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)",
+              "0x3c226834": "sequentialSwap(uint256,address,address,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)",
+              "0xfe745a0f": "splitSwap(uint256,address,address,uint256,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)"
+            }
+          }
+        ],
+        "elysium": [
+          {
+            "address": "0x643577f3b0cb8ce1b1b73c6e872b907acacd2662",
+            "functions": {
+              "0x0c1a0ee7": "singleSwap(uint256,address,address,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)",
+              "0x3c226834": "sequentialSwap(uint256,address,address,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)",
+              "0xfe745a0f": "splitSwap(uint256,address,address,uint256,uint256,uint256,address,(uint32,address,uint256,uint256,bytes),bytes)"
+            }
+          }
+        ]
+      }
     }
   ],
   "PERIPHERY": {
