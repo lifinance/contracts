@@ -5190,6 +5190,158 @@
           }
         ]
       }
+    },
+    {
+      "name": "Naos",
+      "key": "naos",
+      "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/exchanges/naos.svg",
+      "webUrl": "https://naos.trade",
+      "contracts": {
+        "mainnet": [
+          {
+            "address": "0xa5619f0bbb5277babbfdedc6b1ee2cd002fcb5a2",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,Step[],uint256,address,Config)"
+            }
+          }
+        ],
+        "bsc": [
+          {
+            "address": "0x1cf847598079f35a046c0b96492be3033013dd3b",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,Step[],uint256,address,Config)"
+            }
+          }
+        ],
+        "unichain": [
+          {
+            "address": "0xc9112e6fdc7db62d0a0fb015f0057c77248380d8",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,Step[],uint256,address,Config)"
+            }
+          }
+        ],
+        "monad": [
+          {
+            "address": "0x9435580a0e6122336642dbfec3c6dda9c3ad3be3",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,Step[],uint256,address,Config)"
+            }
+          }
+        ],
+        "xlayer": [
+          {
+            "address": "0x9177309cf7b963378943c680f4557b520683653b",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,Step[],uint256,address,Config)"
+            }
+          }
+        ],
+        "stable": [
+          {
+            "address": "0xd4c0163ef89866fd33f3e7bd609b2b6e2e157f6f",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,Step[],uint256,address,Config)"
+            }
+          }
+        ],
+        "hyperevm": [
+          {
+            "address": "0xe7aaf60c07c70de23d5bf899a0b82b787938fb80",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,Step[],uint256,address,Config)"
+            }
+          }
+        ],
+        "abstract": [
+          {
+            "address": "0x7f98c4510ce9434c3ab82be48a4a9899762ed5e4",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,Step[],uint256,address,Config)"
+            }
+          }
+        ],
+        "tempo": [
+          {
+            "address": "0x9435580a0e6122336642dbfec3c6dda9c3ad3be3",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,Step[],uint256,address,Config)"
+            }
+          }
+        ],
+        "megaeth": [
+          {
+            "address": "0x710fa366a96e81f4ae45554039efe4f23975a216",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,Step[],uint256,address,Config)"
+            }
+          }
+        ],
+        "robinhood": [
+          {
+            "address": "0x7591bb218b0b4f2a041dc41fb9f8126c0988ade9",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,Step[],uint256,address,Config)"
+            }
+          }
+        ],
+        "arc": [
+          {
+            "address": "0x3f4b8eced9d2159b60ee64988a66e8ea14e7c0d9",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,Step[],uint256,address,Config)"
+            }
+          }
+        ],
+        "base": [
+          {
+            "address": "0x8d133444d35b12ae72b787e12999fc6f365c7dab",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,Step[],uint256,address,Config)"
+            }
+          }
+        ],
+        "plasma": [
+          {
+            "address": "0x7f98c4510ce9434c3ab82be48a4a9899762ed5e4",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,Step[],uint256,address,Config)"
+            }
+          }
+        ],
+        "arbitrum": [
+          {
+            "address": "0x573e4cebb1b35c61ac3b47335962dad2ffef559b",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,Step[],uint256,address,Config)"
+            }
+          }
+        ],
+        "avalanche": [
+          {
+            "address": "0x9177309cf7b963378943c680f4557b520683653b",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,Step[],uint256,address,Config)"
+            }
+          }
+        ],
+        "ink": [
+          {
+            "address": "0xcc760364ad7d8e37e2a15eb6b2fadd0ce7cd4540",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,Step[],uint256,address,Config)"
+            }
+          }
+        ],
+        "elysium": [
+          {
+            "address": "0x7d88c8decbeb73d570cd163ca9a773d767f26317",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,Step[],uint256,address,Config)"
+            }
+          }
+        ]
+      }
     }
   ],
   "PERIPHERY": {
