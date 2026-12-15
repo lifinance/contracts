@@ -58,7 +58,7 @@ export interface IDeclaredImmutableGetter {
  *
  * Data rather than a TypeScript constant, so the gate stays a function of the repo it is run in
  * — a list compiled into the binary reads as entirely stale anywhere else, including this gate's
- * own tests. It sits beside the gate so the InfoSec protection on
+ * own tests. It sits beside the gate so the `smart-contract-core` review required on
  * `script/deploy/immutables/` already covers it: recording a binding as exempt is a decision
  * about what goes unverified, and needs the same approval as changing the checker.
  *
