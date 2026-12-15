@@ -17,7 +17,7 @@
 
 import { randomBytes } from 'crypto'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { config } from 'dotenv'
 import {
@@ -41,7 +41,7 @@ import cctpConfig from '../../config/cctp.json'
 import networks from '../../config/networks.json'
 import cctpFacetArtifact from '../../out/CCTPFacet.sol/CCTPFacet.json'
 import { EnvironmentEnum, type SupportedChain } from '../common/types'
-import { flagIsOn } from '../deploy/safe/cli-flags'
+import { flagIsOn, runMain } from '../deploy/safe/cli-flags'
 import { fetchWithTimeout } from '../utils/fetchWithTimeout'
 import { redactedError } from '../utils/redactUrls'
 
