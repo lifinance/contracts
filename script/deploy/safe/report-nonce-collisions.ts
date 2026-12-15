@@ -16,11 +16,12 @@
 
 import '../../utils/loadEnv'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { MongoClient } from 'mongodb'
 
 import { assertStoreCredentialsAreEncrypted } from './mongo-store-transport'
+import { runMain } from './cli-flags'
 
 const DEFAULT_DB = 'sc_private'
 const DEFAULT_COLLECTION = 'pendingTransactions'

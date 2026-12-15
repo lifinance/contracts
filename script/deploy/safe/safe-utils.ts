@@ -1918,7 +1918,8 @@ async function ensurePendingProposalIndex(
           intentHash: { $exists: true },
         },
         name: INTENT_INDEX_NAME,
-      }
+      },
+      undefined
     )
   } catch (error: unknown) {
     const code =
@@ -2005,7 +2006,8 @@ const createInFlightNonceIndex = async (
       partialFilterExpression: { status: { $in: ['pending', 'submitted'] } },
       name: IN_FLIGHT_NONCE_INDEX_NAME,
       collation: ADDRESS_COLLATION,
-    }
+    },
+    undefined
   )
 }
 

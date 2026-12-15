@@ -13,10 +13,11 @@
 
 import '../../utils/loadEnv'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import { getParkedTasksCollection, markCancelled } from './parked-tasks'
+import { runMain } from './cli-flags'
 
 const main = defineCommand({
   meta: {

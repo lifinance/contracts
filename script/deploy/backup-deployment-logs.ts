@@ -11,11 +11,12 @@ import { createHash } from 'crypto'
 import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'fs'
 import { dirname, resolve } from 'path'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { MongoClient } from 'mongodb'
 
 import { getEnvVar } from '../utils/utils'
+import { runMain } from './safe/cli-flags'
 
 const DATABASE_NAME = 'contract-deployments'
 

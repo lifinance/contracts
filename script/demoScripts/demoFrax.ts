@@ -41,7 +41,7 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { config } from 'dotenv'
 import {
@@ -66,6 +66,7 @@ import {
   executeTransaction,
   setupEnvironment,
 } from './utils/demoScriptHelpers'
+import { runMain } from '../deploy/safe/cli-flags'
 
 config({ quiet: true })
 

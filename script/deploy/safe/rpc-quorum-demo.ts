@@ -8,7 +8,7 @@
  * endpoints passed on the command line, and reads `config/networks.json`.
  */
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { createPublicClient, http, type Address, type Hex } from 'viem'
 
@@ -22,6 +22,7 @@ import {
   renderRpcQuorum,
   resolveRpcQuorum,
 } from './rpc-quorum'
+import { runMain } from './cli-flags'
 
 /** Two independent public providers, enough for a quorum of two. */
 const DEFAULT_ENDPOINTS = [

@@ -23,7 +23,7 @@
 
 import '../../utils/loadEnv'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import {
@@ -32,6 +32,7 @@ import {
   OPEN_STATUSES,
   type IParkedTask,
 } from './parked-tasks'
+import { runMain } from './cli-flags'
 
 const main = defineCommand({
   meta: {

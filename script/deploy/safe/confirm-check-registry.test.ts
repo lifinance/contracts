@@ -1567,54 +1567,21 @@ describe('rpcQuorumCheckResult', () => {
   })
 })
 
-describe('a chain the simulator does not cover', () => {
-  // The Tron path. Distinct from a simulation that failed on a chain the
-  // simulator does cover: a declared limit is acknowledgeable, an unmade read
-  // is not, and grading them the same way would either block every Tron
-  // rollout or let a failed EVM read pass as reviewed.
-  it('is acknowledgeable rather than unverified', () => {
-    const ledger = runLedger()
-    recordInto(
-      ledger,
-      verdicts({
-        executability: undefined,
-        executabilityOutOfScope: 'tron runs through its own chain executor',
-      })
-    )
+describe('a Tron proposal whose simulation could not run', () => {
+  // Tron is simulated like any EVM network, so an unmade simulation there is
+  // graded the same way: an unverified read, not a declared limit.
+  it('is unverified and blocks, as on an unreachable EVM network', () => {
+    const ledger = createCheckLedger({
+      expectedNetworks: ['tron'],
+      checks: [...CONFIRM_CHECK_DEFINITIONS],
+    })
+    recordInto(ledger, verdicts({ network: 'tron', executability: undefined }))
 
     const row = ledger.results.find(
       (result) => result.checkId === EXECUTABILITY_CHECK_ID
     )
-    expect(row?.status).toBe('needs-ack')
-    expect(row?.anchor).toBe('A-DOCUMENTED')
-    expect(row?.actual).toContain('tron')
-
-    const verdict = summariseLedger(ledger)
-    expect(verdict.hardBlocked).toBe(false)
-    expect(
-      verdict.requiresAcknowledgement.map((result) => result.checkId)
-    ).toContain(EXECUTABILITY_CHECK_ID)
-  })
-
-  // The scope note must never rescue a simulation that genuinely ran and
-  // could not decide — that one is unverified and blocks.
-  it('does not soften a simulation that ran and errored', () => {
-    const ledger = runLedger()
-    recordInto(
-      ledger,
-      verdicts({
-        executability: executabilityVerdict({
-          error: true,
-          errors: ['chain state could not be read'],
-        }),
-        executabilityOutOfScope: 'tron runs through its own chain executor',
-      })
-    )
-
-    expect(
-      ledger.results.find((result) => result.checkId === EXECUTABILITY_CHECK_ID)
-        ?.status
-    ).toBe('error')
+    expect(row?.status).toBe('error')
+    expect(row?.anchor).toBe('A-UNRESOLVED')
     expect(summariseLedger(ledger).hardBlocked).toBe(true)
   })
 })
@@ -1624,55 +1591,6 @@ describe('gate G when no storage-authority read was made', () => {
     ledger.results.find(
       (result) => result.checkId === STORAGE_AUTHORITY_CHECK_ID
     )
-
-  // The Tron path: a chain the gate was never written to read is a declared
-  // limit the signer acknowledges, not an infrastructure failure that blocks.
-  it('acknowledges a chain outside its coverage, naming it', () => {
-    const ledger = runLedger()
-    recordInto(
-      ledger,
-      verdicts({
-        storageAuthority: undefined,
-        storageAuthorityAbsence: {
-          kind: 'out-of-scope',
-          reason:
-            'tron is read through TronWeb, which this gate does not carry',
-          installs: true,
-        },
-      })
-    )
-
-    const row = rowOf(ledger)
-    expect(row?.status).toBe('needs-ack')
-    expect(row?.anchor).toBe('A-DOCUMENTED')
-    expect(row?.actual).toContain('tron')
-
-    const verdict = summariseLedger(ledger)
-    expect(verdict.hardBlocked).toBe(false)
-    expect(
-      verdict.requiresAcknowledgement.map((result) => result.checkId)
-    ).toContain(STORAGE_AUTHORITY_CHECK_ID)
-  })
-
-  // A removal-only or otherwise non-installing proposal on an uncovered chain
-  // has no authority to read, on that chain or any other.
-  it('is not applicable on an uncovered chain when the proposal installs nothing', () => {
-    const ledger = runLedger()
-    recordInto(
-      ledger,
-      verdicts({
-        storageAuthority: undefined,
-        storageAuthorityAbsence: {
-          kind: 'out-of-scope',
-          reason: 'tron is not read',
-          installs: false,
-        },
-      })
-    )
-    const row = rowOf(ledger)
-    expect(row?.status).toBe('not-applicable')
-    expect(row?.actual).toContain('installs no contract')
-  })
 
   // A read that should have happened and did not is unverified and blocks,
   // and the row says what failed rather than that nothing was attempted.
@@ -1763,15 +1681,10 @@ describe('gate G when no storage-authority read was made', () => {
     }
   })
 
-  // The three absences must stay distinguishable from one another and from
-  // the silent absence, which keeps its blocking text.
-  it('grades the three absences and the silent one as four different rows', () => {
+  // The two absences must stay distinguishable from each other and from the
+  // silent absence, which keeps its blocking text.
+  it('grades the two absences and the silent one as three different rows', () => {
     const rows = [
-      {
-        kind: 'out-of-scope' as const,
-        reason: 'tron is not read',
-        installs: true,
-      },
       { kind: 'read-failed' as const, reason: 'timeout' },
       { kind: 'not-scheduled' as const },
       undefined,
@@ -1788,8 +1701,8 @@ describe('gate G when no storage-authority read was made', () => {
       const row = rowOf(ledger)
       return `${row?.status}|${row?.actual}`
     })
-    expect(new Set(rows).size).toBe(4)
-    expect(rows[3]).toContain('no storage-authority read was made')
+    expect(new Set(rows).size).toBe(3)
+    expect(rows[2]).toContain('no storage-authority read was made')
   })
 
   // An absence note never overrides a read that was actually made.
@@ -1798,11 +1711,7 @@ describe('gate G when no storage-authority read was made', () => {
     recordInto(
       ledger,
       verdicts({
-        storageAuthorityAbsence: {
-          kind: 'out-of-scope',
-          reason: 'tron is not read',
-          installs: true,
-        },
+        storageAuthorityAbsence: { kind: 'read-failed', reason: 'timeout' },
       })
     )
     expect(rowOf(ledger)?.status).toBe('pass')
@@ -2058,6 +1967,35 @@ describe('codehashCheckResult', () => {
 
     expect(result.status).toBe('pass')
     expect(result.anchor).toBe('A-AUDIT')
+  })
+
+  it('names a pinned match apart from the attested builds, anchored on main', () => {
+    const attested = codehashGate().targets[0]
+    if (!attested) throw new Error('fixture has a target')
+    const pinnedTarget = {
+      ...attested,
+      address: '0x00000000000000000000000000000000000000f2',
+      matchedLineages: ['pinned: Ledger on mainnet'],
+    }
+
+    const mixed = codehashCheckResult(
+      gate({ targets: [attested, pinnedTarget] }),
+      NETWORK
+    )
+    expect(mixed.status).toBe('pass')
+    expect(mixed.actual).toBe(
+      '1 installed address(es) match an attested build; 1 registered address(es) match a codehash pinned on main'
+    )
+    expect(mixed.anchor).toBe('A-MAIN')
+
+    const pinnedOnly = codehashCheckResult(
+      gate({ targets: [pinnedTarget] }),
+      NETWORK
+    )
+    expect(pinnedOnly.actual).toBe(
+      '1 registered address(es) match a codehash pinned on main'
+    )
+    expect(pinnedOnly.anchor).toBe('A-MAIN')
   })
 
   // The two halves of `madeNoClaim`, which is the whole reason `unopened` is

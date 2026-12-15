@@ -17,7 +17,7 @@ import {
   type ITronDeploymentConfig,
   type TronTvmNetworkName,
 } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import type { IDeploymentResult, SupportedChain } from '../../common/types'
@@ -35,7 +35,12 @@ import {
   displayRegistrationInfo,
   getFacetSelectors,
 } from '../../utils/utils'
-import { flagIsOn, readBooleanFlag } from '../safe/cli-flags'
+import {
+  flagIsOn,
+  readBooleanFlag,
+  refuseAmbiguousFlags,
+  runMain,
+} from '../safe/cli-flags'
 import { assertTicketPresent } from '../safe/proposal-intent'
 import { getContractVersion } from '../shared/getContractVersion'
 import { proposeDiamondCut } from '../shared/propose-diamond-cut'
@@ -58,6 +63,8 @@ import {
 async function deployAndRegisterLayerSwapFacet(options: {
   dryRun?: boolean
   proposeOnly?: boolean
+  skipConfirmation: boolean
+  forceRedeploy: boolean
 }) {
   consola.start('TRON LayerSwapFacet Deployment & Registration')
   const dryRun = options.dryRun ?? false
@@ -154,8 +161,10 @@ async function deployAndRegisterLayerSwapFacet(options: {
 
     const contracts = ['LayerSwapFacet']
 
-    if (!(await confirmDeployment(environment, network, contracts)))
-      process.exit(0)
+    confirmDeployment(environment, network, contracts, {
+      skipConfirmation: options.skipConfirmation,
+      broadcasts: !dryRun && !proposeOnly,
+    })
 
     const deploymentResults: IDeploymentResult[] = []
 
@@ -164,8 +173,11 @@ async function deployAndRegisterLayerSwapFacet(options: {
     const { exists, address, shouldRedeploy } = await checkExistingDeployment(
       network,
       'LayerSwapFacet',
-      dryRun,
-      tronExistingDeploymentMode(proposeOnly, 'LayerSwapFacet', tronWeb)
+      tronExistingDeploymentMode(
+        { proposeOnly, forceRedeploy: options.forceRedeploy },
+        'LayerSwapFacet',
+        tronWeb
+      )
     )
 
     let facetAddress: string
@@ -249,6 +261,7 @@ async function deployAndRegisterLayerSwapFacet(options: {
 }
 
 const main = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'deploy-and-register-layerswap-facet',
     description: 'Deploy and register LayerSwapFacet to Tron Diamond',
@@ -263,6 +276,16 @@ const main = defineCommand({
       description:
         'Skip the deploy and propose the address recorded for the network',
     },
+    skipConfirmation: {
+      type: 'boolean',
+      description:
+        'Confirm a production deploy up front; production refuses to broadcast without it',
+    },
+    forceRedeploy: {
+      type: 'boolean',
+      description:
+        'Deploy even when the recorded address holds this build, e.g. after a constructor argument changed',
+    },
   },
   async run({ args }) {
     await deployAndRegisterLayerSwapFacet({
@@ -270,6 +293,14 @@ const main = defineCommand({
       proposeOnly: readBooleanFlag(process.argv, {
         camel: 'proposeOnly',
         kebab: 'propose-only',
+      }),
+      skipConfirmation: readBooleanFlag(process.argv, {
+        camel: 'skipConfirmation',
+        kebab: 'skip-confirmation',
+      }),
+      forceRedeploy: readBooleanFlag(process.argv, {
+        camel: 'forceRedeploy',
+        kebab: 'force-redeploy',
       }),
     })
   },

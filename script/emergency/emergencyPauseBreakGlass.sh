@@ -20,7 +20,7 @@
 # universalCast / universalSend / universalSendRaw / universalCall / universalCode /
 # sendOrPropose. The emergency pause is incident-critical; coupling it to that churny routing
 # layer is exactly what caused the EXSC-367 Safe-proposal regression. Changes here require
-# Information Security Manager approval (protectSecurityRelevantCode.yml protects script/emergency/).
+# smart-contract-core approval (the main protection ruleset requires it on script/emergency/).
 # "Frozen code, live data": the dispatch logic is frozen, but the network list and diamond
 # addresses are read live from config/networks.json + deployments/* so newly-added prod EVM
 # diamonds are covered automatically. See script/emergency/README.md.

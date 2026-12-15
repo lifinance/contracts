@@ -18,6 +18,7 @@ foundry-zksync/*.tar.gz
 # -----------------------------------------------------------------------------
 coverage*
 typechain/
+/abis/
 diamond.json
 contractsInfo.json
 .gas-snapshot

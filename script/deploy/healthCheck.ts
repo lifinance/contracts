@@ -10,7 +10,7 @@
  * {@link runHealthCheckForNetwork} (returns a result, never exits) so the multi-network
  * runner can fan it out in-process; the CLI wrapper maps that result to an exit code.
  */
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import type { TronWeb } from 'tronweb'
 import { createPublicClient, getAddress, type PublicClient } from 'viem'
@@ -46,6 +46,7 @@ import {
   getTronWallet,
 } from './shared/globalContractLists'
 import { isFacetContract, loadDiamondLog } from './shared/immutableBindings'
+import { runMain } from './safe/cli-flags'
 
 const targetState = targetStateImport as TargetState
 

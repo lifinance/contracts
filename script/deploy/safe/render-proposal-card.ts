@@ -14,7 +14,7 @@ import '../../utils/loadEnv'
 
 import { writeFileSync } from 'fs'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { MongoClient } from 'mongodb'
 
@@ -22,6 +22,7 @@ import { assertStoreCredentialsAreEncrypted } from './mongo-store-transport'
 import { renderProposalCard } from './proposal-card'
 import { selectProposals } from './proposal-selection'
 import type { SafeTxStatus } from './safe-utils'
+import { runMain } from './cli-flags'
 
 const DEFAULT_DB = 'sc_private'
 const DEFAULT_COLLECTION = 'pendingTransactions'

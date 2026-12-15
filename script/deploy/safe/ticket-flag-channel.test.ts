@@ -409,11 +409,11 @@ describe('every route is classified, and each funnel matches its source', () => 
   })
 
   it.each(FUNNELS.filter((funnel) => funnel.flag).map((f) => f.script))(
-    '%s gives the ticket argument no default to swallow the flag with',
+    '%s gives the ticket argument no default',
     (script) => {
-      // A citty argument with a `default` discards what the caller passed and
-      // hands every run the same fabricated value, which parses — so the gate
-      // records a link that leads nowhere on every proposal.
+      // A `default` hands every run that omits --ticket the same fabricated
+      // value, which parses, so the gate records a link that leads nowhere on
+      // every proposal.
       expect(source(script)).not.toMatch(/ticket: \{[^}]*default:/s)
     }
   )

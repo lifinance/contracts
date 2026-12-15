@@ -22,7 +22,7 @@
 import fs from 'fs'
 import path from 'path'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import {
   createPublicClient,
@@ -57,6 +57,7 @@ import {
   loadFraxMappings,
   type IFraxChainIdMapping,
 } from './fraxChainIdMappings'
+import { runMain } from '../deploy/safe/cli-flags'
 
 function castEnv(environment?: string): EnvironmentEnum {
   if (!environment) return EnvironmentEnum.production

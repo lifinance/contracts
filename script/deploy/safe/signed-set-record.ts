@@ -241,7 +241,8 @@ export const ensureSignedSetIndexes = async (
   try {
     await signedSets.createIndex(
       { network: 1, operationId: 1, signer: 1 },
-      { name: SIGNED_SET_KEY_INDEX_NAME }
+      { name: SIGNED_SET_KEY_INDEX_NAME },
+      undefined
     )
   } catch (error: unknown) {
     if (!isUnauthorizedError(error)) throw error

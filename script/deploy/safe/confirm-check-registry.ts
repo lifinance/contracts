@@ -13,7 +13,10 @@
  */
 
 import type { ImmutableVerdictStatus } from '../codehash/immutable-verdict'
-import type { ITargetVerdict } from '../codehash/verify-cut-targets'
+import {
+  isPinnedMatch,
+  type ITargetVerdict,
+} from '../codehash/verify-cut-targets'
 
 import type { ICheckDefinition, ICheckResult } from './check-ledger'
 import type { ICodehashSignGate } from './codehash-sign-gate'
@@ -946,13 +949,24 @@ export const codehashCheckResult = (
       anchor: 'A-LOCAL',
     }
 
+  // A pin is `main`'s word for the bytes, not a rebuild, so it is named and
+  // anchored as such rather than counted among the attested builds.
+  const pinned = gate.targets.filter(isPinnedMatch).length
+  const rebuilt = gate.targets.length - pinned
   return {
     checkId: CODEHASH_CHECK_ID,
     network,
     status: 'pass',
     expected: EVERY_TARGET_ATTESTED,
-    actual: `${gate.targets.length} installed address(es) match an attested build`,
-    anchor: 'A-AUDIT',
+    actual: [
+      ...(rebuilt > 0
+        ? [`${rebuilt} installed address(es) match an attested build`]
+        : []),
+      ...(pinned > 0
+        ? [`${pinned} registered address(es) match a codehash pinned on main`]
+        : []),
+    ].join('; '),
+    anchor: pinned > 0 ? 'A-MAIN' : 'A-AUDIT',
   }
 }
 
@@ -1397,17 +1411,6 @@ export interface IProposalCheckVerdicts {
   peripheryAllowlist: IPeripheryAllowlistVerdict | undefined
   /** Absent when the simulation was never attempted. */
   executability: IExecutabilityVerdict | undefined
-  /**
-   * Why this network is outside the simulator's declared scope, when it is.
-   *
-   * Distinct from an absent verdict on a network the simulator does cover: that
-   * is a read which should have happened and did not, so it is unverified and
-   * blocks. A chain the EVM simulator was never written for — Tron, reached
-   * through its own executor — is a known limit, so the signer is asked to
-   * acknowledge that it was not simulated rather than being refused a signature
-   * the simulator was never going to authorise.
-   */
-  executabilityOutOfScope?: string
   /** Absent when no quorum read was made. */
   rpcQuorum: IRpcQuorumVerdict | undefined
   /**
@@ -1446,10 +1449,9 @@ export interface IProposalCheckVerdicts {
   /**
    * Why `storageAuthority` is absent, when the caller knows.
    *
-   * Three absences that must not grade alike: a chain this gate was never
-   * written to read is a declared limit the signer acknowledges, an
-   * observation that could not be made at all (the envelope would not decode,
-   * no client could be built, the deployment file would not load) is
+   * Two absences that must not grade alike: an observation that could not be
+   * made at all (the envelope would not decode, no client could be built, the
+   * deployment file would not load, a Tron address would not convert) is
    * unverified and blocks with the failure on the row, and calldata that
    * schedules no timelock batch gives the gate nothing to observe — which is
    * nothing to grade only if the codehash gate found nothing installed
@@ -1461,18 +1463,6 @@ export interface IProposalCheckVerdicts {
 }
 
 export type TStorageAuthorityAbsence =
-  | {
-      kind: 'out-of-scope'
-      reason: string
-      /**
-       * Whether the calldata installs anything, read from the calldata itself.
-       * A proposal that installs nothing has no authority to read on any chain
-       * and stands down as not applicable; only one that does install asks the
-       * signer to take the coverage gap on. Not read from the codehash gate,
-       * which on the same chain also compared nothing.
-       */
-      installs: boolean
-    }
   | { kind: 'read-failed'; reason: string }
   | { kind: 'not-scheduled' }
 
@@ -1496,30 +1486,6 @@ const storageAuthorityAbsenceResult = (
   codehash: ICodehashSignGate,
   network: string
 ): ICheckResult => {
-  // `A-DOCUMENTED`, not `A-UNRESOLVED`: the gap is a reviewed statement of
-  // which chains this gate reads (`resolveGateCoverage`), and that is what the
-  // signer is asked to take on. An integrity check's `needs-ack` survives only
-  // on an anchor a human can decide about.
-  if (absence?.kind === 'out-of-scope')
-    return !absence.installs
-      ? {
-          checkId: STORAGE_AUTHORITY_CHECK_ID,
-          network,
-          status: 'not-applicable',
-          expected: EVERY_INSTALLED_CONTRACT_AUTHORISED,
-          actual:
-            'this proposal installs no contract, so there is no authority to read',
-          anchor: 'A-LOCAL',
-        }
-      : {
-          checkId: STORAGE_AUTHORITY_CHECK_ID,
-          network,
-          status: 'needs-ack',
-          expected: EVERY_INSTALLED_CONTRACT_AUTHORISED,
-          actual: absence.reason,
-          anchor: 'A-DOCUMENTED',
-        }
-
   if (absence?.kind === 'read-failed')
     return unresolved(
       STORAGE_AUTHORITY_CHECK_ID,
@@ -1694,22 +1660,12 @@ export const proposalCheckResults = (
     peripheryAllowlistCheckResult(verdicts.peripheryAllowlist, network),
     verdicts.executability
       ? executabilityCheckResult(verdicts.executability, network)
-      : verdicts.executabilityOutOfScope
-        ? {
-            checkId: EXECUTABILITY_CHECK_ID,
-            network,
-            status: 'needs-ack',
-            expected:
-              'every payload simulated against the state it will execute in',
-            actual: verdicts.executabilityOutOfScope,
-            anchor: 'A-DOCUMENTED',
-          }
-        : unresolved(
-            EXECUTABILITY_CHECK_ID,
-            network,
-            'every payload simulated against the state it will execute in',
-            'no simulation was attempted for this proposal'
-          ),
+      : unresolved(
+          EXECUTABILITY_CHECK_ID,
+          network,
+          'every payload simulated against the state it will execute in',
+          'no simulation was attempted for this proposal'
+        ),
     verdicts.rpcQuorum
       ? rpcQuorumCheckResult(verdicts.rpcQuorum, network)
       : {

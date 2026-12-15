@@ -24,8 +24,7 @@ import * as troncastTronWeb from '../utils/tronweb'
 
 /**
  * Obviously fake, and built rather than written so it is not a key-shaped
- * literal. Not all digits: citty coerces a digits-only value to a number, and
- * the command's own key handling expects a string.
+ * literal.
  */
 const FAKE_KEY = 'ab'.repeat(32)
 const SENDER = 'TVQY5uYUJHqPJ3kmpKcQmiRcaEbGvJYVfR'
@@ -645,10 +644,8 @@ describe('a native TRX transfer', () => {
 
 /**
  * The refusal tells the operator to re-run with a higher `--feeLimit`, so the
- * flag has to reach the guard whichever spelling they type. citty resolves the
- * spelling a caller did not type to the argument's `default`, which would make
- * that advice do nothing on the kebab form — on the break-glass path, an
- * operator looping on a refusal during an incident.
+ * flag has to reach the guard whichever spelling they type: this is the
+ * break-glass path, an operator looping on a refusal during an incident.
  */
 describe('the fee limit as citty resolves it', () => {
   it('honours --fee-limit on the way up, so the refusal hint works', async () => {
@@ -677,32 +674,28 @@ describe('the fee limit as citty resolves it', () => {
   })
 
   it('rejects a valueless --fee-limit rather than capping at 1 TRX', async () => {
-    const { exitCode, errors } = await runViaCitty([
-      '--calldata',
-      '0xdeadbeef',
-      '--fee-limit',
-    ])
-
-    expect(exitCode).toBe(1)
+    expect(
+      await runViaCitty(['--calldata', '0xdeadbeef', '--fee-limit']).then(
+        () => 'ran',
+        (e: Error) => e.message
+      )
+    ).toContain('--fee-limit needs a value')
     expect(hits).not.toContain('broadcast')
-    expect(errors.join('\n')).toContain('Invalid --fee-limit')
   })
 
   it('refuses a valueless --feeLimit, which citty resolves to an empty string', async () => {
-    const { exitCode, errors } = await runViaCitty([
-      '--calldata',
-      '0xdeadbeef',
-      '--feeLimit',
-    ])
-
-    expect(exitCode).toBe(1)
+    expect(
+      await runViaCitty(['--calldata', '0xdeadbeef', '--feeLimit']).then(
+        () => 'ran',
+        (e: Error) => e.message
+      )
+    ).toContain('--feeLimit needs a value')
     expect(hits).not.toContain('broadcast')
-    expect(errors.join('\n')).toContain('Invalid --fee-limit')
   })
 
-  it('honours a --dry-run that swallowed the next token as its value', async () => {
-    // citty hands the following argv entry to a kebab boolean. Reading that as
-    // "off" would broadcast a run the operator asked to simulate.
+  it('honours a --dry-run followed by a stray token', async () => {
+    // A boolean never takes the next token as its value. Reading a stray one
+    // as "off" would broadcast a run the operator asked to simulate.
     const { exitCode } = await runViaCitty([
       '--calldata',
       '0xdeadbeef',

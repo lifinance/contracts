@@ -1,5 +1,5 @@
 import '../utils/loadEnv'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { MongoClient } from 'mongodb'
 
@@ -13,6 +13,7 @@ import {
   selectEndpoints,
   type IRpcEndpoint,
 } from './rpcEndpoints'
+import { runMain } from '../deploy/safe/cli-flags'
 
 const main = defineCommand({
   meta: {

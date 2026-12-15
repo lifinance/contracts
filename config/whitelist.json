@@ -1331,6 +1331,21 @@
               "0x188ac35d": "ethUnoswap3(uint256,uint256,uint256,uint256)"
             }
           }
+        ],
+        "robinhood": [
+          {
+            "address": "0x5a705de8982235a7fa45bb83dcacf03a211389c7",
+            "functions": {
+              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
+              "0x07ed2379": "swap(address,(address,address,address,address,uint256,uint256,uint256),bytes)",
+              "0xa76dfc3b": "ethUnoswap(uint256,uint256)",
+              "0x83800a8e": "unoswap(uint256,uint256,uint256,uint256)",
+              "0x8770ba91": "unoswap2(uint256,uint256,uint256,uint256,uint256)",
+              "0x19367472": "unoswap3(uint256,uint256,uint256,uint256,uint256,uint256)",
+              "0x89af926a": "ethUnoswap2(uint256,uint256,uint256)",
+              "0x188ac35d": "ethUnoswap3(uint256,uint256,uint256,uint256)"
+            }
+          }
         ]
       }
     },
@@ -3943,6 +3958,26 @@
             "functions": {
               "0x17c20677": ""
             }
+          },
+          {
+            "address": "0xe75f62548f745b4cc6adf23ae50122e12ca5111e",
+            "functions": {
+              "0x17c20677": "swap(address,(address,address,address,address,uint256,uint256,address[],uint256[],uint256,bytes,uint256,address[],uint256[],bytes),bytes)"
+            }
+          }
+        ],
+        "elysium": [
+          {
+            "address": "0x980b9271a33c4b31214301fae584b18dbb9731ec",
+            "functions": {
+              "0xf970cf64": "swap(address,(address,address,address,address,uint256,uint256,address[],uint256[],uint256,bytes),bytes)"
+            }
+          },
+          {
+            "address": "0x655197a6728039baa0ba6161aa3356c291ca0cd9",
+            "functions": {
+              "0x17c20677": "swap(address,(address,address,address,address,uint256,uint256,address[],uint256[],uint256,bytes,uint256,address[],uint256[],bytes),bytes)"
+            }
           }
         ]
       }
@@ -4985,7 +5020,7 @@
       "contracts": {
         "arbitrum": [
           {
-            "address": "0x008d23ba8B6Ce09528b9Cb1b09849977D660D968",
+            "address": "0xf90EE4B4F069BC5CcD6B97fc7005EE735983a7db",
             "functions": {
               "0x8fb4309b": "executeExactIn((address,address,uint256,uint256,address,uint64,(address,uint16,uint16,bytes32),bytes32),(address,uint256,uint256,bytes),(uint8,address,address,address,uint256,uint16,uint256,bytes,uint256)[])",
               "0x77963966": "executeExactInWithAllowance((address,address,uint256,uint256,address,uint64,(address,uint16,uint16,bytes32),bytes32),(uint8,address,address,address,uint256,uint16,uint256,bytes,uint256)[])"
@@ -4995,6 +5030,13 @@
         "robinhood": [
           {
             "address": "0xC94135b63772b91D79d0A2DaAb2a8801f32359bD",
+            "functions": {
+              "0x8fb4309b": "executeExactIn((address,address,uint256,uint256,address,uint64,(address,uint16,uint16,bytes32),bytes32),(address,uint256,uint256,bytes),(uint8,address,address,address,uint256,uint16,uint256,bytes,uint256)[])",
+              "0x77963966": "executeExactInWithAllowance((address,address,uint256,uint256,address,uint64,(address,uint16,uint16,bytes32),bytes32),(uint8,address,address,address,uint256,uint16,uint256,bytes,uint256)[])"
+            }
+          },
+          {
+            "address": "0x9b86F2a57c693D7c3013992CB4d858F4c3dd32f0",
             "functions": {
               "0x8fb4309b": "executeExactIn((address,address,uint256,uint256,address,uint64,(address,uint16,uint16,bytes32),bytes32),(address,uint256,uint256,bytes),(uint8,address,address,address,uint256,uint16,uint256,bytes,uint256)[])",
               "0x77963966": "executeExactInWithAllowance((address,address,uint256,uint256,address,uint64,(address,uint16,uint16,bytes32),bytes32),(uint8,address,address,address,uint256,uint16,uint256,bytes,uint256)[])"
@@ -5162,6 +5204,158 @@
           }
         ]
       }
+    },
+    {
+      "name": "Naos",
+      "key": "naos",
+      "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/exchanges/naos.svg",
+      "webUrl": "https://naos.trade",
+      "contracts": {
+        "mainnet": [
+          {
+            "address": "0xa5619f0bbb5277babbfdedc6b1ee2cd002fcb5a2",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "bsc": [
+          {
+            "address": "0x1cf847598079f35a046c0b96492be3033013dd3b",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "unichain": [
+          {
+            "address": "0xc9112e6fdc7db62d0a0fb015f0057c77248380d8",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "monad": [
+          {
+            "address": "0x9435580a0e6122336642dbfec3c6dda9c3ad3be3",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "xlayer": [
+          {
+            "address": "0x9177309cf7b963378943c680f4557b520683653b",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "stable": [
+          {
+            "address": "0xd4c0163ef89866fd33f3e7bd609b2b6e2e157f6f",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "hyperevm": [
+          {
+            "address": "0xe7aaf60c07c70de23d5bf899a0b82b787938fb80",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "abstract": [
+          {
+            "address": "0x7f98c4510ce9434c3ab82be48a4a9899762ed5e4",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "tempo": [
+          {
+            "address": "0x9435580a0e6122336642dbfec3c6dda9c3ad3be3",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "megaeth": [
+          {
+            "address": "0x710fa366a96e81f4ae45554039efe4f23975a216",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "robinhood": [
+          {
+            "address": "0x7591bb218b0b4f2a041dc41fb9f8126c0988ade9",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "arc": [
+          {
+            "address": "0x3f4b8eced9d2159b60ee64988a66e8ea14e7c0d9",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "base": [
+          {
+            "address": "0x8d133444d35b12ae72b787e12999fc6f365c7dab",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "plasma": [
+          {
+            "address": "0x7f98c4510ce9434c3ab82be48a4a9899762ed5e4",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "arbitrum": [
+          {
+            "address": "0x573e4cebb1b35c61ac3b47335962dad2ffef559b",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "avalanche": [
+          {
+            "address": "0x9177309cf7b963378943c680f4557b520683653b",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "ink": [
+          {
+            "address": "0xcc760364ad7d8e37e2a15eb6b2fadd0ce7cd4540",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "elysium": [
+          {
+            "address": "0x7d88c8decbeb73d570cd163ca9a773d767f26317",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ]
+      }
     }
   ],
   "PERIPHERY": {
@@ -5281,6 +5475,16 @@
       {
         "name": "Composer",
         "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -5575,6 +5779,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "arbitrumnova": [
@@ -5695,6 +5909,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xBD4773b5520329AAF453be4A075C647547dCFC01",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "arc": [
@@ -5763,6 +5987,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x74237Ec5E359262D0C0720113f2C42777886E18d",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "arctestnet": [
@@ -5801,6 +6035,16 @@
       {
         "name": "Composer",
         "address": "0x57056AD584719BB9bf3ed81aB87D60B8d00F6E92",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x20C2603960F07Fc424A162386c8005CD6dDa1E01",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -5931,6 +6175,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "base": [
@@ -6055,6 +6309,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "basesepolia": [
@@ -6107,6 +6371,16 @@
       {
         "name": "Composer",
         "address": "0x6b6e628696F796b9f94C6a00Bc0CC885C00E1438",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xBD4773b5520329AAF453be4A075C647547dCFC01",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -6215,6 +6489,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xc5de69Dd22eC78fAAd41a8B8EDdf03Dd755Eb84A",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "bsc": [
@@ -6317,6 +6601,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "celo": [
@@ -6413,6 +6707,16 @@
       {
         "name": "Composer",
         "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -6539,12 +6843,22 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x81AE9bf1A8D94d4895255F87941e8bCb2294E405",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "etherlink": [
       {
         "name": "FeeForwarder",
-        "address": "0x8fE403D552aB15A661952D3fc5c6790116B3b027",
+        "address": "0x7dC743E42E98777005198a325F304E31841EAcA4",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6553,6 +6867,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -6664,7 +6982,7 @@
     "flow": [
       {
         "name": "FeeForwarder",
-        "address": "0xA5971Bd73Dbb879aAaA6fEcB95Dc3fD50c2e3C25",
+        "address": "0x14950FBf97A0D7c6D3f86349ba64728e144037dc",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6673,6 +6991,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -6783,6 +7105,16 @@
       {
         "name": "Composer",
         "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -6975,6 +7307,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "hemi": [
@@ -7139,6 +7481,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x40C2ccA373a0AE5d659f191cd808e359c3899911",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "immutablezkevm": [
@@ -7205,6 +7557,16 @@
       {
         "name": "Composer",
         "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -7339,6 +7701,16 @@
       {
         "name": "Composer",
         "address": "0x8D2bD2776338afeb68830F3253aF17CD82141Bb0",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x4FDb6cDe5AE248Eff6054659434A11ceeCa40e33",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -7571,6 +7943,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x5DA8f3C2ca144585C42136810260489Eb02340Fd",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "linea": [
@@ -7667,6 +8049,16 @@
       {
         "name": "Composer",
         "address": "0x4E8C92e5d89d9E0928C7Fe7d02C4D95Fc6946046",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xEA9e6392DBD64771CBE1AcC7b67Be9591b1c2441",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -7775,6 +8167,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "megaeth": [
@@ -7871,6 +8273,16 @@
       {
         "name": "Composer",
         "address": "0x0B2b381654Ad888DA00fc12a1a5A610E6E9D4724",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x22ef0fFd9e3c51d683b082d58AB8B06fd30cb4B6",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -8011,6 +8423,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "monad": [
@@ -8107,6 +8529,16 @@
       {
         "name": "Composer",
         "address": "0x0B2b381654Ad888DA00fc12a1a5A610E6E9D4724",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x22ef0fFd9e3c51d683b082d58AB8B06fd30cb4B6",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -8353,6 +8785,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "optimismsepolia": [
@@ -8405,6 +8847,16 @@
       {
         "name": "Composer",
         "address": "0xb2b914B5409e62b200aADcFe9d9eE0673BB9D4F9",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xa982730dbE0b50f3737e0E21B6160AB831558EDF",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -8493,6 +8945,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x20C2603960F07Fc424A162386c8005CD6dDa1E01",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "plasma": [
@@ -8569,6 +9031,16 @@
       {
         "name": "Composer",
         "address": "0x0B2b381654Ad888DA00fc12a1a5A610E6E9D4724",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x22ef0fFd9e3c51d683b082d58AB8B06fd30cb4B6",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -8671,6 +9143,16 @@
       {
         "name": "Composer",
         "address": "0xD2dd6329C7eA3aCBd1d16A7a0432349Ca122D3a8",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xed5754dC28fa7317f2De7c882B0FcCb9C0BA9591",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -8801,6 +9283,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "robinhood": [
@@ -8867,6 +9359,16 @@
       {
         "name": "Composer",
         "address": "0x5c1423b410c5e20aC3B74cED29E3E903A8Fd89b8",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x3EED2f36230760F2Ec5869aEea90904Ad0cdF0fA",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -9099,6 +9601,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "sei": [
@@ -9213,6 +9725,16 @@
       {
         "name": "Composer",
         "address": "0x029786840E2e8CdECe2f8b44F6Ed0fC6a29f88C1",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x8714cA4416Ec652AeB461B9e498F93b0DB804D94",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -9397,6 +9919,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x4FDb6cDe5AE248Eff6054659434A11ceeCa40e33",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "sonic": [
@@ -9499,6 +10031,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "stable": [
@@ -9566,7 +10108,7 @@
     "telos": [
       {
         "name": "FeeForwarder",
-        "address": "0xf09DA6d62eA81E6ed5B38d2358B0d61E64f94b15",
+        "address": "0xfB5018f95e97DF75c66604a5998Fa6e6379447E7",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -9575,6 +10117,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -9663,12 +10209,22 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x1B654973C94fc0C89b64EE1b59A6eb1C97013028",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "tron": [
       {
         "name": "FeeForwarder",
-        "address": "TNZ3fznhvEssLeovS9Uc7zCLgYjKdNjX9P",
+        "address": "TPHMB8hdvw1eM3XZHWVSsG87PJvg41kXmm",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -9677,6 +10233,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -9817,6 +10377,16 @@
       {
         "name": "Composer",
         "address": "0x8D2bD2776338afeb68830F3253aF17CD82141Bb0",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x4FDb6cDe5AE248Eff6054659434A11ceeCa40e33",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -10079,6 +10649,16 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "xdc": [
@@ -10207,6 +10787,16 @@
       {
         "name": "Composer",
         "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
         "selectors": [
           {
             "selector": "0x00a32e6c",

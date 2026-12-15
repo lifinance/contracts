@@ -342,9 +342,9 @@ export const createPinnedValueReader =
     const { url, fetchOptions } = getTransportConfigFromRpcUrl(endpointUrl)
 
     // One signal for the round trips below, so the budget bounds the read
-    // rather than each attempt within it — viem passes a supplied
-    // `fetchOptions.signal` straight to the request in place of its own
-    // per-attempt one. Merged into `fetchOptions`, never replacing it: that
+    // rather than each attempt within it — viem races a supplied
+    // `fetchOptions.signal` against its own per-attempt timeout, so whichever
+    // fires first ends the request. Merged into `fetchOptions`, never replacing it: that
     // object carries the endpoint's credential and API-key headers.
     //
     // Not `AbortSignal.timeout`, which aborts with a `TimeoutError`: viem's

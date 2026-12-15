@@ -29,7 +29,7 @@
 
 import { randomBytes } from 'crypto'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { config } from 'dotenv'
 import { BigNumber } from 'ethers'
@@ -57,6 +57,7 @@ import {
   getUniswapSwapDataERC20ToERC20,
   setupEnvironment,
 } from './utils/demoScriptHelpers'
+import { runMain } from '../deploy/safe/cli-flags'
 
 config({ quiet: true })
 

@@ -721,9 +721,13 @@ export class IndexManager {
       for (const indexSpec of indexSpecs)
         if (!existingIndexNames.has(indexSpec.name))
           try {
-            await collection.createIndex(indexSpec.key, {
-              name: indexSpec.name,
-            })
+            await collection.createIndex(
+              indexSpec.key,
+              {
+                name: indexSpec.name,
+              },
+              undefined
+            )
             // Use stderr so stdout stays JSON-only when used from bash
             process.stderr.write(`[info] Created index: ${indexSpec.name}\n`)
           } catch (error) {

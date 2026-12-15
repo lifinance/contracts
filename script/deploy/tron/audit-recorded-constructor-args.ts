@@ -16,7 +16,7 @@ import { dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
 
 import { loadForgeArtifact } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import type { EnvironmentEnum } from '../../common/types'
@@ -33,6 +33,7 @@ import {
   assertRecordedArgsMatchAbi,
   constructorInputTypes,
 } from './constructor-args'
+import { runMain } from '../safe/cli-flags'
 
 /** Networks whose records this audit covers unless `--networks` says otherwise. */
 const TRON_NETWORKS = ['tron', 'tronshasta'] as const

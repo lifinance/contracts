@@ -13,7 +13,7 @@
 
 import '../../utils/loadEnv'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { type Collection } from 'mongodb'
 
@@ -30,6 +30,7 @@ import {
   type SafeTxStatus,
   getSafeMongoCollection,
 } from './safe-utils'
+import { runMain } from './cli-flags'
 
 /**
  * The statuses that still occupy a Safe nonce.

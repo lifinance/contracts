@@ -36,9 +36,11 @@ import {
   summariseRpcError,
   type IExecutabilityChainReader,
 } from './executability-collector'
+import { executabilityDefiniteReds } from './definite-red-gate'
 import { evaluateExecutability } from './executability-simulation'
 import {
   TIMELOCK_SCHEDULE_BATCH_ABI,
+  TIMELOCK_SCHEDULE_SELECTOR,
   TIMELOCK_ZERO_PREDECESSOR,
 } from './timelock-abi'
 
@@ -188,6 +190,265 @@ describe('collectExecutabilityInput', () => {
     // thing simulated was `scheduleBatch`, which succeeds whatever it carries.
     expect(verdict.refuses).toBe(true)
     expect(verdict.reason).toContain('scheduled')
+  })
+
+  describe('a batch whose call needs the cut before it', () => {
+    // The added function's eth_call runs before the cut, so it reverts on the
+    // diamond's fallback whatever it would do once the cut has run.
+    const inner = `${SELECTOR}${'00'.repeat(31)}01${'00'.repeat(31)}01` as Hex
+    const proposal = {
+      network: 'arbitrum',
+      safeAddress: SAFE,
+      to: TIMELOCK,
+      data: scheduleBatch([DIAMOND, DIAMOND], [cut(), inner]),
+    }
+    const revertsAlone: Partial<IExecutabilityChainReader> = {
+      staticCall: async (call) =>
+        call.data === inner
+          ? { outcome: 'reverted' as const }
+          : { outcome: 'succeeded' as const },
+    }
+
+    it('simulates the batch in order, as the timelock, and passes it', async () => {
+      const sequences: (readonly IRecordedCall[])[] = []
+      const chain = reader({
+        ...revertsAlone,
+        simulateInOrder: async (calls) => {
+          sequences.push(calls)
+          return {
+            kind: 'simulated',
+            outcomes: calls.map(() => ({ outcome: 'succeeded' as const })),
+          }
+        },
+      })
+
+      const input = await collectExecutabilityInput(proposal, chain)
+      const verdict = evaluateExecutability(input)
+
+      expect(sequences).toEqual([
+        [
+          { from: TIMELOCK, to: DIAMOND, data: cut() },
+          { from: TIMELOCK, to: DIAMOND, data: inner },
+        ],
+      ])
+      expect(verdict.refuses).toBe(false)
+      expect(verdict.error).toBe(false)
+      const call = verdict.calls.find((c) => c.target === DIAMOND && c.inOrder)
+      expect(call?.outcome).toBe('would-execute')
+    })
+
+    it('refuses it when the call reverts in order', async () => {
+      const chain = reader({
+        ...revertsAlone,
+        simulateInOrder: async () => ({
+          kind: 'simulated',
+          outcomes: [
+            { outcome: 'succeeded' as const },
+            { outcome: 'reverted' as const, revertReason: 'revert data 0x01' },
+          ],
+        }),
+      })
+
+      const verdict = evaluateExecutability(
+        await collectExecutabilityInput(proposal, chain)
+      )
+
+      expect(verdict.refuses).toBe(true)
+    })
+
+    it('reports why when the batch cannot be simulated in order', async () => {
+      const chain = reader({
+        ...revertsAlone,
+        simulateInOrder: async () => ({
+          kind: 'unavailable',
+          reason: 'eth_simulateV1 failed: Method not found',
+        }),
+      })
+
+      const verdict = evaluateExecutability(
+        await collectExecutabilityInput(proposal, chain)
+      )
+
+      expect(verdict.refuses).toBe(false)
+      expect(verdict.error).toBe(true)
+      expect(verdict.errors.join(' ')).toContain('Method not found')
+    })
+
+    it('does not simulate in order when nothing reverted alone', async () => {
+      let asked = false
+      const chain = reader({
+        simulateInOrder: async () => {
+          asked = true
+          return { kind: 'unavailable', reason: 'unused' }
+        },
+      })
+
+      await collectExecutabilityInput(proposal, chain)
+
+      expect(asked).toBe(false)
+    })
+
+    it('refuses a nested schedule, which it does not simulate in order', async () => {
+      // An inner operation runs only once it is executed itself, so nothing
+      // orders it after the cut, and its revert still refuses.
+      let asked = false
+      const chain = reader({
+        ...revertsAlone,
+        simulateInOrder: async () => {
+          asked = true
+          return { kind: 'unavailable', reason: 'unused' }
+        },
+      })
+
+      const verdict = evaluateExecutability(
+        await collectExecutabilityInput(
+          {
+            ...proposal,
+            data: scheduleBatch([TIMELOCK], [proposal.data]),
+          },
+          chain
+        )
+      )
+
+      expect(asked).toBe(false)
+      expect(verdict.refuses).toBe(true)
+    })
+
+    it('refuses a batch carrying value, which it does not simulate in order', async () => {
+      // The in-order run sends no value, so it would judge calls the batch
+      // does not make.
+      let asked = false
+      const chain = reader({
+        ...revertsAlone,
+        simulateInOrder: async () => {
+          asked = true
+          return { kind: 'unavailable', reason: 'unused' }
+        },
+      })
+      const data = encodeFunctionData({
+        abi: TIMELOCK_SCHEDULE_BATCH_ABI,
+        functionName: 'scheduleBatch',
+        args: [
+          [DIAMOND, DIAMOND],
+          [1n, 0n],
+          [cut(), inner],
+          TIMELOCK_ZERO_PREDECESSOR,
+          TIMELOCK_ZERO_PREDECESSOR,
+          86400n,
+        ],
+      })
+
+      const verdict = evaluateExecutability(
+        await collectExecutabilityInput({ ...proposal, data }, chain)
+      )
+
+      expect(asked).toBe(false)
+      expect(verdict.refuses).toBe(true)
+    })
+
+    it('refuses a call placed before the cut that adds it', async () => {
+      const chain = reader({
+        ...revertsAlone,
+        simulateInOrder: async () => ({
+          kind: 'unavailable',
+          reason: 'eth_simulateV1 failed: Method not found',
+        }),
+      })
+
+      const verdict = evaluateExecutability(
+        await collectExecutabilityInput(
+          {
+            ...proposal,
+            data: scheduleBatch([DIAMOND, DIAMOND], [inner, cut()]),
+          },
+          chain
+        )
+      )
+
+      expect(verdict.refuses).toBe(true)
+    })
+
+    it('keeps a revert no cut explains, whatever the in-order run says', async () => {
+      const register = encodeFunctionData({
+        abi: REGISTER_ABI,
+        functionName: 'registerPeripheryContract',
+        args: ['FeeCollector', FACET],
+      })
+      const chain = reader({
+        staticCall: async (call) =>
+          call.data === inner || call.data === register
+            ? { outcome: 'reverted' as const }
+            : { outcome: 'succeeded' as const },
+        simulateInOrder: async (calls) => ({
+          kind: 'simulated',
+          outcomes: calls.map(() => ({ outcome: 'succeeded' as const })),
+        }),
+      })
+
+      const verdict = evaluateExecutability(
+        await collectExecutabilityInput(
+          {
+            ...proposal,
+            data: scheduleBatch(
+              [DIAMOND, DIAMOND, DIAMOND],
+              [cut(), register, inner]
+            ),
+          },
+          chain
+        )
+      )
+
+      expect(verdict.refuses).toBe(true)
+    })
+
+    it('does not simulate a batch with a call it could not open', async () => {
+      let asked = false
+      const chain = reader({
+        ...revertsAlone,
+        simulateInOrder: async () => {
+          asked = true
+          return { kind: 'unavailable', reason: 'unused' }
+        },
+      })
+
+      const verdict = evaluateExecutability(
+        await collectExecutabilityInput(
+          {
+            ...proposal,
+            data: scheduleBatch(
+              [DIAMOND, TIMELOCK, DIAMOND],
+              [cut(), `${TIMELOCK_SCHEDULE_SELECTOR}deadbeef` as Hex, inner]
+            ),
+          },
+          chain
+        )
+      )
+
+      expect(asked).toBe(false)
+      expect(verdict.refuses).toBe(true)
+    })
+
+    it('refuses the batch when its cut reverts in order', async () => {
+      const chain = reader({
+        ...revertsAlone,
+        simulateInOrder: async () => ({
+          kind: 'simulated',
+          outcomes: [
+            { outcome: 'reverted' as const },
+            { outcome: 'succeeded' as const },
+          ],
+        }),
+      })
+
+      const verdict = evaluateExecutability(
+        await collectExecutabilityInput(proposal, chain)
+      )
+
+      expect(verdict.refuses).toBe(true)
+      expect(
+        verdict.calls.find((call) => call.path.includes('diamondCut'))?.outcome
+      ).toBe('would-revert')
+    })
   })
 
   it('simulates a direct cut from the Safe', async () => {
@@ -1188,6 +1449,31 @@ describe('revert bodies captured from live nodes', () => {
         data: BURN_REASON,
       },
     ],
+    // Recorded 2026-11-25. java-tron answers a revert on -32000, never 3.
+    [
+      'tron · api.trongrid.io/jsonrpc · TRON/v4.8.2.4 · custom error',
+      {
+        code: -32000,
+        message: 'REVERT opcode executed',
+        data: '0x277d76f8',
+      },
+    ],
+    // A bare `revert()` (a timelock called with an unknown selector) carries
+    // `{}` as data, so only the wording says it reverted.
+    [
+      'tron · api.trongrid.io/jsonrpc · TRON/v4.8.2.4 · bare revert',
+      { code: -32000, message: 'REVERT opcode executed', data: '{}' },
+    ],
+    // java-tron appends the reason after a colon; one a contract chose to word
+    // like throttling is still the contract's revert, not the endpoint's.
+    [
+      'tron · api.trongrid.io/jsonrpc · TRON/v4.8.2.4 · reason after the message',
+      {
+        code: -32000,
+        message: 'REVERT opcode executed: rate limit exceeded',
+        data: '{}',
+      },
+    ],
   ]
 
   // The same reverting calls, refused by the endpoint instead of answered.
@@ -1218,6 +1504,12 @@ describe('revert bodies captured from live nodes', () => {
       'ethereum · eth.llamarpc.com · Cloudflare 525 page',
       525,
       '<!DOCTYPE html><html><head><title>llamarpc.com | 525: SSL handshake failed</title></head></html>',
+    ],
+    // Recorded 2026-11-25 from a keyless client.
+    [
+      'tron · api.trongrid.io/jsonrpc · throttled without an API key',
+      429,
+      '{"Error":"request credit rate exceeded the allowed_credit(300 credits\\/s), and the query server is suspended for 5 s. To obtain higher request quotas and a more stable service, it is recommended to authenticate with an API Key. Please refer to the documentation: https:\\/\\/developers.tron.network\\/reference\\/select-network#how-to-get-an-api-key"}',
     ],
   ]
 
@@ -1280,4 +1572,326 @@ describe('revert bodies captured from live nodes', () => {
         )
       })
     })
+
+  // An owner call that returns nothing: an empty `diamondCut` from the timelock.
+  it('reads tron · api.trongrid.io/jsonrpc · empty result as succeeded', async () => {
+    await serving(
+      200,
+      '{"jsonrpc":"2.0","id":1,"result":"0x"}',
+      async (endpoint) => {
+        expect((await simulate([endpoint])).outcome).toBe('succeeded')
+      }
+    )
+  })
+})
+
+/**
+ * A real Tron proposal, simulated end to end over java-tron-shaped answers.
+ *
+ * The calldata is the `scheduleBatch` the Tron Safe signed at nonce 38 for the
+ * EcoFacet v3.0.0 rollout (EXSC-1282, tx 6f84d460…f9f3): one `diamondCut`
+ * adding two selectors, replacing one and removing two. java-tron serves
+ * `eth_call` with `from` on `/jsonrpc`, answers a revert with `-32000
+ * "REVERT opcode executed"` and has no `eth_simulateV1`.
+ */
+describe('a Tron scheduleBatch simulated through java-tron', () => {
+  const TRON_SAFE = '0x43761F2fB70C8cAbD94707cb34D0a012f5857936' as Address
+  const TRON_TIMELOCK = '0x161f35951702E93ffeE662ED16fb538C283462A5' as Address
+  const TRON_DIAMOND = '0xc6594CD50C39bA5F23538fDC3B8492c95EDb6FE1' as Address
+  const ECO_FACET = '0xe7b7AD30E0771f46DFa5124D5d96a101506178CA' as Address
+  const PREVIOUS_FACET = '0x2222222222222222222222222222222222222222' as Address
+  const ADDED = new Set(['0x05c54990', '0x8352664c'])
+
+  const NONCE_38_SCHEDULE_BATCH = `0x${[
+    '8f2a0bb000000000000000000000000000000000000000000000000000000000000000c000000000',
+    '00000000000000000000000000000000000000000000000000000100000000000000000000000000',
+    '00000000000000000000000000000000000001400000000000000000000000000000000000000000',
+    '000000000000000000000000f9009e2fc296d972aa5b950949e88e496aa8cdb037d90dbeeddd91cf',
+    'a1732b1c0000000000000000000000000000000000000000000000000000000000002a3000000000',
+    '00000000000000000000000000000000000000000000000000000001000000000000000000000000',
+    'c6594cd50c39ba5f23538fdc3b8492c95edb6fe10000000000000000000000000000000000000000',
+    '00000000000000000000000100000000000000000000000000000000000000000000000000000000',
+    '00000000000000000000000000000000000000000000000000000000000000000000000100000000',
+    '00000000000000000000000000000000000000000000000000000020000000000000000000000000',
+    '00000000000000000000000000000000000003241f931c1c00000000000000000000000000000000',
+    '00000000000000000000000000000060000000000000000000000000000000000000000000000000',
+    '00000000000000000000000000000000000000000000000000000000000000000000000000000300',
+    '00000000000000000000000000000000000000000000000000000000000000030000000000000000',
+    '00000000000000000000000000000000000000000000006000000000000000000000000000000000',
+    '00000000000000000000000000000120000000000000000000000000000000000000000000000000',
+    '00000000000001c0000000000000000000000000e7b7ad30e0771f46dfa5124d5d96a101506178ca',
+    '00000000000000000000000000000000000000000000000000000000000000000000000000000000',
+    '00000000000000000000000000000000000000000000006000000000000000000000000000000000',
+    '0000000000000000000000000000000205c549900000000000000000000000000000000000000000',
+    '00000000000000008352664c00000000000000000000000000000000000000000000000000000000',
+    '000000000000000000000000e7b7ad30e0771f46dfa5124d5d96a101506178ca0000000000000000',
+    '00000000000000000000000000000000000000000000000100000000000000000000000000000000',
+    '00000000000000000000000000000060000000000000000000000000000000000000000000000000',
+    '00000000000000010ff754ea00000000000000000000000000000000000000000000000000000000',
+    '00000000000000000000000000000000000000000000000000000000000000000000000000000000',
+    '00000000000000000000000000000000000000000000000200000000000000000000000000000000',
+    '00000000000000000000000000000060000000000000000000000000000000000000000000000000',
+    '0000000000000002bff90b6100000000000000000000000000000000000000000000000000000000',
+    '762aea18000000000000000000000000000000000000000000000000000000000000000000000000',
+    '00000000000000000000000000000000000000000000000000000000000000000000000000000000',
+    '000000000000000000000000',
+  ].join('')}` as Hex
+
+  const OWNER_SELECTOR = '0x8da5cb5b'
+  const FACET_ADDRESS_SELECTOR = '0xcdffacc6'
+  const DIAMOND_CUT_SELECTOR = '0x1f931c1c'
+  const ONLY_CONTRACT_OWNER = {
+    code: -32000,
+    message: 'REVERT opcode executed',
+    data: '0x277d76f8',
+  }
+  const METHOD_NOT_FOUND = { code: -32601, message: 'method not found' }
+  // `FunctionDoesNotExist()`: the diamond's fallback for a selector no facet serves.
+  const FUNCTION_DOES_NOT_EXIST = {
+    code: -32000,
+    message: 'REVERT opcode executed',
+    data: '0xa9ad62f8',
+  }
+
+  const word = (address: Address): Hex =>
+    `0x${address.slice(2).toLowerCase().padStart(64, '0')}`
+
+  /**
+   * Answers the way java-tron does: `eth_call` at `latest`, a revert as a
+   * thrown `-32000`, and no `eth_simulateV1`.
+   */
+  const javaTron = (cutReverts: boolean): PublicClient =>
+    createPublicClient({
+      transport: custom(
+        {
+          request: async ({ method, params }) => {
+            if (method === 'eth_getCode') return '0x6080604052'
+            if (method !== 'eth_call') throw METHOD_NOT_FOUND
+            const [{ data }] = params as [{ data: Hex }]
+            const selector = data.slice(0, 10)
+            if (selector === OWNER_SELECTOR) return word(TRON_TIMELOCK)
+            if (selector === FACET_ADDRESS_SELECTOR)
+              return word(
+                ADDED.has(`0x${data.slice(10, 18)}`)
+                  ? (ZERO_ADDRESS as Address)
+                  : PREVIOUS_FACET
+              )
+            if (ADDED.has(selector)) throw FUNCTION_DOES_NOT_EXIST
+            if (selector === DIAMOND_CUT_SELECTOR && cutReverts)
+              throw ONLY_CONTRACT_OWNER
+            return '0x'
+          },
+        },
+        { retryCount: 0 }
+      ),
+    }) as unknown as PublicClient
+
+  const simulate = async (cutReverts: boolean) => {
+    const client = javaTron(cutReverts)
+    return evaluateExecutability(
+      await collectExecutabilityInput(
+        {
+          network: 'tron',
+          safeAddress: TRON_SAFE,
+          to: TRON_TIMELOCK,
+          data: NONCE_38_SCHEDULE_BATCH,
+        },
+        createExecutabilityChainReader(client)
+      )
+    )
+  }
+
+  it('decodes the cut the rollout carried', () => {
+    expect(NONCE_38_SCHEDULE_BATCH.slice(0, 10)).toBe('0x8f2a0bb0')
+    for (const address of [TRON_DIAMOND, ECO_FACET])
+      expect(NONCE_38_SCHEDULE_BATCH.toLowerCase()).toContain(
+        address.slice(2).toLowerCase()
+      )
+  })
+
+  it('passes when every payload executes', async () => {
+    const verdict = await simulate(false)
+
+    expect(verdict.error).toBe(false)
+    expect(verdict.refuses).toBe(false)
+    expect(verdict.calls.length).toBeGreaterThan(1)
+    expect(executabilityDefiniteReds(verdict)).toEqual([])
+  })
+
+  it('gives a definite red when the cut reverts', async () => {
+    const verdict = await simulate(true)
+
+    expect(verdict.refuses).toBe(true)
+    const reds = executabilityDefiniteReds(verdict)
+    expect(reds.length).toBeGreaterThan(0)
+    expect(reds.every((red) => red.gate === 'I')).toBe(true)
+  })
+
+  // A call to a function the same batch adds reverts on its own, and java-tron
+  // cannot run the batch in order, so the call is left undecided rather than
+  // refused or cleared.
+  it('leaves a call the batch adds undecided, with no definite red', async () => {
+    const [added] = ADDED
+    const addCut = encodeFunctionData({
+      abi: DIAMOND_CUT_ABI,
+      functionName: 'diamondCut',
+      args: [
+        [
+          {
+            facetAddress: ECO_FACET,
+            action: 0,
+            functionSelectors: [added as Hex],
+          },
+        ],
+        ZERO_ADDRESS as Address,
+        '0x' as Hex,
+      ],
+    })
+    const setter = `${added}${'00'.repeat(31)}01` as Hex
+
+    const verdict = evaluateExecutability(
+      await collectExecutabilityInput(
+        {
+          network: 'tron',
+          safeAddress: TRON_SAFE,
+          to: TRON_TIMELOCK,
+          data: scheduleBatch([TRON_DIAMOND, TRON_DIAMOND], [addCut, setter]),
+        },
+        createExecutabilityChainReader(javaTron(false))
+      )
+    )
+
+    expect(verdict.error).toBe(true)
+    expect(verdict.refuses).toBe(false)
+    expect(
+      verdict.findings.some(
+        (finding) => finding.code === 'composed-call-not-simulated'
+      )
+    ).toBe(true)
+    expect(executabilityDefiniteReds(verdict)).toEqual([])
+  })
+})
+
+describe('createExecutabilityChainReader simulateInOrder', () => {
+  const simulatorThat = (behaviour: () => Promise<unknown>): PublicClient =>
+    ({ simulateBlocks: behaviour }) as unknown as PublicClient
+  const unused = simulatorThat(async () => [])
+  const calls = [
+    { from: TIMELOCK, to: DIAMOND, data: '0x01' as Hex },
+    { from: TIMELOCK, to: DIAMOND, data: '0x02' as Hex },
+  ]
+
+  it('maps each call to its own outcome', async () => {
+    const reader = createExecutabilityChainReader(unused, [
+      simulatorThat(async () => [
+        {
+          calls: [
+            { status: 'success', data: '0x' },
+            { status: 'failure', data: '0xdeadbeef' },
+          ],
+        },
+      ]),
+    ])
+
+    expect(await reader.simulateInOrder?.(calls)).toEqual({
+      kind: 'simulated',
+      outcomes: [
+        { outcome: 'succeeded' },
+        { outcome: 'reverted', revertReason: 'revert data 0xdeadbeef' },
+      ],
+    })
+  })
+
+  it('fails over to the next endpoint when one cannot simulate', async () => {
+    const reader = createExecutabilityChainReader(unused, [
+      simulatorThat(async () => {
+        throw new Error('Method not found')
+      }),
+      simulatorThat(async () => [
+        {
+          calls: [
+            { status: 'success', data: '0x' },
+            { status: 'success', data: '0x' },
+          ],
+        },
+      ]),
+    ])
+
+    expect((await reader.simulateInOrder?.(calls))?.kind).toBe('simulated')
+  })
+
+  it('takes a revert from any endpoint over another endpoint’s success', async () => {
+    const reader = createExecutabilityChainReader(unused, [
+      simulatorThat(async () => [
+        {
+          calls: [
+            { status: 'success', data: '0x' },
+            { status: 'success', data: '0x' },
+          ],
+        },
+      ]),
+      simulatorThat(async () => [
+        {
+          calls: [
+            { status: 'success', data: '0x' },
+            { status: 'failure', data: '0xdeadbeef' },
+          ],
+        },
+      ]),
+    ])
+
+    const result = await reader.simulateInOrder?.(calls)
+
+    expect(
+      result?.kind === 'simulated' ? result.outcomes[1]?.outcome : undefined
+    ).toBe('reverted')
+  })
+
+  it('does not count a failure without revert data as a revert', async () => {
+    // Out of gas under the node's own cap comes back the same way.
+    const reader = createExecutabilityChainReader(unused, [
+      simulatorThat(async () => [
+        {
+          calls: [
+            { status: 'failure', data: '0x' },
+            { status: 'success', data: '0x' },
+          ],
+        },
+      ]),
+    ])
+
+    const result = await reader.simulateInOrder?.(calls)
+
+    expect(result?.kind === 'unavailable' ? result.reason : '').toContain(
+      'failed without revert data'
+    )
+  })
+
+  it('does not pair outcomes when the node returns fewer than it was sent', async () => {
+    const reader = createExecutabilityChainReader(unused, [
+      simulatorThat(async () => [
+        { calls: [{ status: 'success', data: '0x' }] },
+      ]),
+    ])
+
+    const result = await reader.simulateInOrder?.(calls)
+
+    expect(result?.kind === 'unavailable' ? result.reason : '').toContain(
+      '1 results for 2 calls'
+    )
+  })
+
+  it('says why when no endpoint can simulate in order', async () => {
+    const reader = createExecutabilityChainReader(unused, [
+      simulatorThat(async () => {
+        throw new Error('the method eth_simulateV1 does not exist')
+      }),
+    ])
+
+    const result = await reader.simulateInOrder?.(calls)
+
+    expect(result?.kind === 'unavailable' ? result.reason : '').toContain(
+      'eth_simulateV1 does not exist'
+    )
+  })
 })

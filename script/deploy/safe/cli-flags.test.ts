@@ -1,3 +1,7 @@
+import { execFileSync } from 'child_process'
+import { readFileSync } from 'fs'
+import { join } from 'path'
+
 import {
   describe,
   expect,
@@ -10,7 +14,10 @@ import {
   flagIsOn,
   readBooleanFlag,
   readOptOutFlag,
+  readRepeatedValueFlag,
   readValueFlag,
+  refuseAmbiguousFlags,
+  runMain,
 } from './cli-flags'
 
 const LEDGER_LIVE = { camel: 'ledgerLive', kebab: 'ledger-live' } as const
@@ -189,22 +196,22 @@ describe('readValueFlag — the negated spelling is not a form of the flag', () 
 
 /**
  * `flagIsOn` exists for a command body that only sees `args`. These run the
- * real parser over the two argument shapes that matter, because the failure it
- * guards against — a `--dry-run` that resolves to `false` and broadcasts — is
- * invisible to a test that builds `args` by hand.
+ * real parser, because the failure it guards against — a `--dry-run` that
+ * resolves to `false` and broadcasts — is invisible to a test that builds
+ * `args` by hand.
  */
-describe('flagIsOn, against citty as it actually resolves flags', () => {
-  /** Resolves `dryRun` the way a command body would see it. */
-  const resolve = async (
+const resolveWith =
+  (key: string, type: 'boolean' | 'string') =>
+  async (
     declaration: Record<string, unknown>,
     ...argv: string[]
   ): Promise<unknown> => {
     let seen: unknown
     await runCommand(
       defineCommand({
-        args: { dryRun: { type: 'boolean', ...declaration } },
+        args: { [key]: { type, ...declaration } },
         run: ({ args }) => {
-          seen = args.dryRun
+          seen = (args as Record<string, unknown>)[key]
         },
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       }) as any,
@@ -212,6 +219,9 @@ describe('flagIsOn, against citty as it actually resolves flags', () => {
     )
     return seen
   }
+
+describe('flagIsOn, against citty as it actually resolves flags', () => {
+  const resolve = resolveWith('dryRun', 'boolean')
 
   it('is on for both spellings when the argument declares no default', async () => {
     expect(flagIsOn(await resolve({}, '--dryRun'))).toBe(true)
@@ -223,115 +233,45 @@ describe('flagIsOn, against citty as it actually resolves flags', () => {
     expect(flagIsOn(await resolve({}))).toBe(false)
     expect(flagIsOn(await resolve({}, '--dry-run=false'))).toBe(false)
     expect(flagIsOn(await resolve({}, '--dryRun=false'))).toBe(false)
+    expect(flagIsOn(await resolve({}, '--no-dry-run'))).toBe(false)
   })
 
-  it('is on when a bare kebab flag swallowed the next token as its value', async () => {
-    // citty hands the following argv entry to a kebab boolean. Reading that as
-    // "off" would broadcast a run the operator asked to simulate.
-    expect(flagIsOn(await resolve({}, '--dry-run', 'extra'))).toBe(true)
+  it('stays on when a bare flag is followed by another token', async () => {
+    expect(await resolve({}, '--dry-run', 'extra')).toBe(true)
+    expect(await resolve({}, '--dry-run', '0')).toBe(true)
+    expect(await resolve({}, '--dryRun', 'no')).toBe(true)
   })
 
-  it('is on when the swallowed token was numeric, so arrived as a number', async () => {
-    // The token is numeric-parsed rather than kept as a string, so a reader
-    // that tests for `typeof === 'string'` calls this off and broadcasts.
-    expect(await resolve({}, '--dry-run', '5')).toBe(5)
-    expect(flagIsOn(await resolve({}, '--dry-run', '5'))).toBe(true)
-    // 0 is the case a truthiness test also gets wrong.
-    expect(await resolve({}, '--dry-run', '0')).toBe(0)
-    expect(flagIsOn(await resolve({}, '--dry-run', '0'))).toBe(true)
+  it('lets a repeat through as the last value, which refuseAmbiguousFlags exists to stop', async () => {
+    expect(await resolve({}, '--dry-run=true', '--dry-run=false')).toBe(false)
   })
 
-  it('refuses a flag passed twice rather than picking a winner', async () => {
-    // citty collapses repeats into an array. Reducing one would have to choose,
-    // and the safe choice flips per flag: on for --dry-run, off for
-    // --allowOverride. Both directions are refused, so neither can be wrong.
-    expect(await resolve({}, '--dry-run', '--dry-run')).toEqual([true, true])
+  it('still refuses an array, should a parser ever hand one over', () => {
     expect(() => flagIsOn([true, true])).toThrow(/given more than once/)
-    expect(await resolve({}, '--dry-run=false', '--dry-run=false')).toEqual([
-      'false',
-      'false',
-    ])
-    expect(() => flagIsOn(['false', 'false'])).toThrow(/given more than once/)
     expect(() => flagIsOn(['true', 'false'])).toThrow(/given more than once/)
   })
 
-  it('is unaffected when the two spellings are mixed, which citty does not collapse', async () => {
-    // Different keys, so no array and nothing ambiguous to refuse.
-    expect(await resolve({}, '--dryRun', '--dry-run')).toBe(true)
-  })
-
-  it('is off for a repeated negation, which citty collapses to a plain false', async () => {
-    // The `--no-` branch assigns rather than concatenating, so this never
-    // becomes an array and needs no refusal.
-    expect(await resolve({}, '--no-dry-run', '--no-dry-run')).toBe(false)
-    expect(flagIsOn(await resolve({}, '--no-dry-run', '--no-dry-run'))).toBe(
-      false
-    )
-  })
-
-  it('resolves an unreadable value to on, which is why on must be the safe direction', async () => {
-    // Deliberate, not an oversight: for --dry-run, on is the fail-safe answer.
-    // The same reading is fail-dangerous for a flag that widens the run's
-    // reach, and those go through readBooleanFlag instead — see
-    // strict-flag-placement.test.ts.
-    //
-    // Driven through the parser rather than asserted on literals: `0` only ever
-    // reaches this function via the kebab spelling, because mri coerces the
-    // declared spelling's value to a boolean. A literal would assert a shape
-    // whose reachability it does not show.
-    expect(await resolve({}, '--dry-run', '0')).toBe(0)
-    expect(flagIsOn(await resolve({}, '--dry-run', '0'))).toBe(true)
-    expect(await resolve({}, '--dry-run', 'no')).toBe('no')
-    expect(flagIsOn(await resolve({}, '--dry-run', 'no'))).toBe(true)
-    // The declared spelling never produces it, which is why the kebab one is
-    // the case that matters:
-    expect(await resolve({}, '--dryRun', '0')).toBe(true)
+  it('resolves an unreadable value to on, which is why on must be the safe direction', () => {
+    // Fail-safe for --dry-run, fail-dangerous for a flag that widens the run's
+    // reach; those go through readBooleanFlag instead.
+    expect(flagIsOn(0)).toBe(true)
+    expect(flagIsOn('no')).toBe(true)
   })
 
   it("reads '' as off, for a value argument passed through this reader", () => {
-    // Unreachable for a `type: 'boolean'` argument; asserted directly so the
-    // clause is not left as untested code.
     expect(flagIsOn('')).toBe(false)
     expect(flagIsOn('', { whenAbsent: true })).toBe(false)
   })
 
-  it('cannot rescue a declaration that carries a default', async () => {
-    // This is why the declaration must omit `default`: citty resolves the
-    // spelling the caller did not type to it, and `args.dryRun` never sees the
-    // kebab value at all.
-    expect(await resolve({ default: false }, '--dry-run')).toBe(false)
-    expect(flagIsOn(await resolve({ default: false }, '--dry-run'))).toBe(false)
-    expect(flagIsOn(await resolve({ default: false }, '--dryRun'))).toBe(true)
+  it('honours a declared default in either spelling', async () => {
+    expect(await resolve({ default: false }, '--dry-run')).toBe(true)
+    expect(await resolve({ default: false }, '--dryRun')).toBe(true)
+    expect(await resolve({ default: false })).toBe(false)
   })
 })
 
-/**
- * A flag that is on unless switched off cannot express its fallback as a citty
- * `default` either, so `whenAbsent` carries it. `--no-use-cache` is the shape
- * that was broken in practice: the declaration's `default: true` sat on the key
- * the body read, and the negation the description told operators to type landed
- * on the other one.
- */
 describe('flagIsOn whenAbsent, against citty as it actually resolves flags', () => {
-  /** Resolves `useCache` the way a command body would see it. */
-  const resolve = async (
-    declaration: Record<string, unknown>,
-    ...argv: string[]
-  ): Promise<unknown> => {
-    let seen: unknown
-    await runCommand(
-      defineCommand({
-        args: { useCache: { type: 'boolean', ...declaration } },
-        run: ({ args }) => {
-          seen = args.useCache
-        },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      }) as any,
-      { rawArgs: argv }
-    )
-    return seen
-  }
-
+  const resolve = resolveWith('useCache', 'boolean')
   const on = async (...argv: string[]) =>
     flagIsOn(await resolve({}, ...argv), { whenAbsent: true })
 
@@ -350,54 +290,49 @@ describe('flagIsOn whenAbsent, against citty as it actually resolves flags', () 
   it('is on when passed bare, in either spelling', async () => {
     expect(await on('--use-cache')).toBe(true)
     expect(await on('--useCache')).toBe(true)
-  })
-
-  it('stays on for a swallowed numeric token', async () => {
-    expect(await on('--use-cache', '5')).toBe(true)
     expect(await on('--use-cache', '0')).toBe(true)
   })
 
-  it('refuses a repeat here too, where ON is the unsafe direction', async () => {
-    // `--allowOverride=false` twice used to read as on, i.e. permit the write.
-    expect(await resolve({}, '--use-cache=false', '--use-cache=false')).toEqual(
-      ['false', 'false']
-    )
-    expect(() => flagIsOn(['false', 'false'], { whenAbsent: true })).toThrow(
-      /given more than once/
-    )
-  })
-
-  it('cannot be switched off at all once the declaration carries the default', async () => {
-    // The defect this replaces: `default: true` occupies `useCache`, so the
-    // kebab negation never reaches the body and the cache stays on.
-    const declared = { default: true }
-    expect(
-      flagIsOn(await resolve(declared, '--no-use-cache'), { whenAbsent: true })
-    ).toBe(true)
-    // Same operator intent, spelled the way the declaration happens to want:
-    expect(
-      flagIsOn(await resolve(declared, '--no-useCache'), { whenAbsent: true })
-    ).toBe(false)
+  it('can be switched off in either spelling when the declaration carries the default', async () => {
+    expect(await resolve({ default: true }, '--no-use-cache')).toBe(false)
+    expect(await resolve({ default: true }, '--no-useCache')).toBe(false)
   })
 })
 
-/**
- * Step 3 of the same pattern: a value argument's fallback also belongs in the
- * body, for the same reason and with a worse failure — the value the operator
- * passed is not merely ignored, it is replaced by the default.
- */
 describe('a value argument, against citty as it actually resolves flags', () => {
-  /** Resolves `delaySeconds` the way a command body would see it. */
-  const resolve = async (
-    declaration: Record<string, unknown>,
-    ...argv: string[]
-  ): Promise<unknown> => {
-    let seen: unknown
+  const resolve = resolveWith('delaySeconds', 'string')
+
+  it('arrives as a string in either spelling', async () => {
+    expect(await resolve({}, '--delaySeconds', '99')).toBe('99')
+    expect(await resolve({}, '--delay-seconds', '99')).toBe('99')
+    expect(await resolve({}, '--delay-seconds=99')).toBe('99')
+    expect(await resolve({}, '--delay-seconds', '0')).toBe('0')
+  })
+
+  it('is undefined when absent', async () => {
+    expect(await resolve({})).toBeUndefined()
+  })
+
+  it('lets the passed value beat a declared default in either spelling', async () => {
+    expect(await resolve({ default: '5' }, '--delay-seconds', '99')).toBe('99')
+    expect(await resolve({ default: '5' }, '--delaySeconds', '99')).toBe('99')
+    expect(await resolve({ default: '5' })).toBe('5')
+  })
+})
+
+describe('refuseAmbiguousFlags', () => {
+  const run = async (repeatable: string[], ...argv: string[]) => {
+    let seen: Record<string, unknown> | undefined
     await runCommand(
       defineCommand({
-        args: { delaySeconds: { type: 'string', ...declaration } },
+        args: {
+          dryRun: { type: 'boolean' },
+          to: { type: 'string' },
+          target: { type: 'positional', required: false },
+        },
+        plugins: [refuseAmbiguousFlags(repeatable)],
         run: ({ args }) => {
-          seen = args.delaySeconds
+          seen = args as Record<string, unknown>
         },
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       }) as any,
@@ -406,36 +341,284 @@ describe('a value argument, against citty as it actually resolves flags', () => 
     return seen
   }
 
-  it('reaches the body in either spelling when the declaration omits the default', async () => {
-    expect(await resolve({}, '--delaySeconds', '99')).toBe('99')
-    // Only the declared spelling is registered with the raw parser as a string,
-    // so a numeric-looking value arrives as a number under the other one. It is
-    // the same value, but a body that calls a string method on it throws —
-    // which is why these fallbacks are written `String(args.x ?? DEFAULT)`.
-    expect(await resolve({}, '--delay-seconds', '99')).toBe(99)
-    expect(await resolve({}, '--delay-seconds=99')).toBe(99)
-    expect(await resolve({}, '--delay-seconds', 'later')).toBe('later')
+  it('passes a single occurrence through to the command', async () => {
+    expect((await run([], '--dry-run', '--to', '0xA'))?.dryRun).toBe(true)
   })
 
-  it('is undefined when absent, so the body applies `?? DEFAULT`', async () => {
-    expect(await resolve({})).toBeUndefined()
+  it('refuses a declared flag given twice, in any spelling, before run()', async () => {
+    const refusal = (...argv: string[]) =>
+      run([], ...argv).then(
+        () => 'ran',
+        (e: Error) => e.message
+      )
+    expect(await refusal('--dry-run', '--dry-run')).toMatch(
+      /--dryRun was given more than once/
+    )
+    expect(await refusal('--dryRun', '--dry-run=false')).toMatch(
+      /more than once/
+    )
+    expect(await refusal('--to', '0xA', '--to=0xB')).toMatch(
+      /--to was given more than once/
+    )
   })
 
-  it('is discarded for the kebab spelling once the declaration carries a default', async () => {
-    expect(await resolve({ default: '5' }, '--delay-seconds', '99')).toBe('5')
-    expect(await resolve({ default: '5' }, '--delaySeconds', '99')).toBe('99')
+  it('leaves a flag listed as repeatable to the command', async () => {
+    expect((await run(['to'], '--to', '0xA', '--to', '0xB'))?.to).toBe('0xB')
   })
 
-  it('arrives as a falsy 0, so a body must test presence and not truthiness', async () => {
-    // `if (args.delaySeconds)` would drop an explicit `--delay-seconds 0` and
-    // fall back to the default; the fallback has to be keyed on `undefined`.
-    expect(await resolve({}, '--delay-seconds', '0')).toBe(0)
-    expect(await resolve({}, '--delaySeconds', '0')).toBe('0')
+  it('does not count a positional', async () => {
+    expect((await run([], 'mainnet'))?.target).toBe('mainnet')
+  })
+})
+
+describe('refuseAmbiguousFlags, on the shapes citty 0.2 misreads', () => {
+  const refusal = async (
+    args: Record<string, unknown>,
+    ...argv: string[]
+  ): Promise<string> => {
+    try {
+      await runCommand(
+        defineCommand({
+          args,
+          plugins: [refuseAmbiguousFlags()],
+          run: () => undefined,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        } as any) as any,
+        { rawArgs: argv }
+      )
+      return 'ran'
+    } catch (e) {
+      return (e as Error).message
+    }
+  }
+  const KEBAB = { 'dry-run': { type: 'boolean' } }
+  const ALIASED = { network: { type: 'string', alias: 'n' } }
+  const TICKET = { ticket: { type: 'string' }, dryRun: { type: 'boolean' } }
+  const APPLY = { apply: { type: 'boolean' } }
+
+  it('counts every spelling of a kebab-declared flag', async () => {
+    expect(await refusal(KEBAB, '--dryRun', '--dry-run=false')).toMatch(
+      /more than once/
+    )
+    expect(await refusal(KEBAB, '--dry-run', '--no-dryRun')).toMatch(
+      /more than once/
+    )
+    expect(await refusal(KEBAB, '--dry-run')).toBe('ran')
   })
 
-  it('keeps a non-numeric value a string under either spelling', async () => {
-    expect(await resolve({}, '--delay-seconds', 'later')).toBe('later')
-    expect(await resolve({}, '--delaySeconds', 'later')).toBe('later')
+  it('counts a short alias alongside the long flag', async () => {
+    expect(await refusal(ALIASED, '-n', 'a', '--network', 'b')).toMatch(
+      /more than once/
+    )
+    expect(await refusal(ALIASED, '--n', 'a', '--network', 'b')).toMatch(
+      /more than once/
+    )
+    expect(await refusal(ALIASED, '-n', 'a')).toBe('ran')
+    expect(await refusal(ALIASED, '--n', 'a')).toBe('ran')
+  })
+
+  it('refuses a value flag that would swallow the next flag', async () => {
+    expect(await refusal(TICKET, '--ticket', '--dry-run')).toMatch(
+      /needs a value/
+    )
+    expect(await refusal(TICKET, '--ticket', 'EXSC-1', '--dry-run')).toBe('ran')
+  })
+
+  it('refuses a value flag with no value at all, which citty reads as empty', async () => {
+    expect(await refusal(TICKET, '--dry-run', '--ticket')).toMatch(
+      /needs a value/
+    )
+    expect(await refusal(TICKET, '--ticket=')).toMatch(/needs a value/)
+    expect(await refusal(TICKET, '--ticket', '')).toMatch(/needs a value/)
+    expect(await refusal(TICKET, '--ticket', '', '--dry-run')).toMatch(
+      /needs a value/
+    )
+    expect(await refusal(TICKET, '--ticket', 'EXSC-1', '--dry-run')).toBe('ran')
+    expect(await refusal(TICKET, '--ticket=EXSC-1', '--dry-run')).toBe('ran')
+  })
+
+  it('accepts a value that ends in =, such as a padded key in a URL', async () => {
+    expect(
+      await refusal(TICKET, '--ticket=https://rpc.invalid/?key=YWJjZA==')
+    ).toBe('ran')
+    expect(await refusal(TICKET, '--ticket', 'YWJjZA==')).toBe('ran')
+  })
+
+  it('never repeats the token it refused, which can be a key', async () => {
+    const message = await refusal(TICKET, '--ticket', '--privateKey=0xsecret')
+    expect(message).toMatch(/needs a value/)
+    expect(message).not.toContain('0xsecret')
+    expect(
+      await refusal({ apply: { type: 'boolean' } }, '--apply=0xsecret')
+    ).not.toContain('0xsecret')
+  })
+
+  it('refuses a value flag followed by --, which citty takes as its value', async () => {
+    expect(
+      await refusal(
+        TICKET,
+        '--ticket',
+        '--',
+        '--ticket',
+        'EXSC-1',
+        '--dryRun',
+        '--dryRun=false'
+      )
+    ).toMatch(/needs a value/)
+    expect(await refusal(TICKET, '--ticket', 'EXSC-1', '--', '--x')).toBe('ran')
+  })
+
+  it('lets a value flag take a negative number or a bare dash', async () => {
+    const AMOUNT = { amount: { type: 'string' } }
+    expect(await refusal(AMOUNT, '--amount', '-5')).toBe('ran')
+    expect(await refusal(AMOUNT, '--amount', '-')).toBe('ran')
+  })
+
+  it('refuses a boolean followed by a separate true/false literal', async () => {
+    expect(await refusal(APPLY, '--apply', 'false')).toMatch(
+      /takes no separate value/
+    )
+    expect(await refusal(APPLY, '--apply=false')).toBe('ran')
+    expect(await refusal(APPLY, '--no-apply')).toBe('ran')
+  })
+
+  it('refuses a literal after a negated boolean', async () => {
+    expect(await refusal(APPLY, '--no-apply', 'false')).toMatch(
+      /takes no separate value/
+    )
+  })
+
+  it('refuses an attached boolean value citty would read as on', async () => {
+    for (const entry of [
+      '--apply=0',
+      '--apply=no',
+      '--apply=off',
+      '--apply=FALSE',
+    ])
+      expect(await refusal(APPLY, entry)).toMatch(/only an exact 'false'/)
+    expect(await refusal(APPLY, '--no-apply=true')).toMatch(
+      /only an exact 'false'/
+    )
+    expect(await refusal(APPLY, '--apply=true')).toBe('ran')
+  })
+
+  it('never advises a form citty reads as on', async () => {
+    const message = await refusal(APPLY, '--apply', '0')
+    expect(message).not.toMatch(/--apply=0/)
+    expect(message).toMatch(/--no-apply/)
+  })
+
+  it('refuses a literal after a boolean when the command takes positionals', async () => {
+    const WITH_TARGET = {
+      ...APPLY,
+      target: { type: 'positional', required: false },
+    } as const
+    expect(await refusal(WITH_TARGET, '--apply', 'false')).toMatch(
+      /put it before --apply/
+    )
+    expect(await refusal(WITH_TARGET, 'false', '--apply')).toBe('ran')
+  })
+})
+
+describe('runMain', () => {
+  const argv = process.argv
+  const withArgv = async (rawArgs: string[], fn: () => Promise<void>) => {
+    process.argv = ['bun', 'script', ...rawArgs]
+    const exit = process.exit
+    const errors: unknown[] = []
+    const consoleError = console.error
+    // citty's runMain reports a failure and exits instead of throwing.
+    process.exit = ((code?: number) => {
+      throw new Error(`exit ${code}`)
+    }) as typeof process.exit
+    console.error = (...a: unknown[]) => errors.push(a)
+    try {
+      await fn()
+    } catch {
+      // exit captured above
+    } finally {
+      process.argv = argv
+      process.exit = exit
+      console.error = consoleError
+    }
+    return errors
+  }
+
+  it('adds the guard to a subcommand that has none', async () => {
+    let ran = false
+    const cmd = defineCommand({
+      subCommands: {
+        go: () =>
+          defineCommand({
+            args: { ticket: { type: 'string' }, dryRun: { type: 'boolean' } },
+            run: () => {
+              ran = true
+            },
+          }),
+      },
+    })
+    await withArgv(['go', '--ticket', '--dry-run'], () => runMain(cmd))
+    expect(ran).toBe(false)
+  })
+
+  it('keeps an explicit guard and its repeatable list instead of adding a second', async () => {
+    let to: unknown
+    const cmd = defineCommand({
+      args: { to: { type: 'string' } },
+      plugins: [refuseAmbiguousFlags(['to'])],
+      run: ({ args }) => {
+        to = args.to
+      },
+    })
+    await withArgv(['--to', '0xA', '--to', '0xB'], () => runMain(cmd))
+    expect(to).toBe('0xB')
+    expect(cmd.plugins).toHaveLength(1)
+  })
+})
+
+describe('every CLI takes runMain from cli-flags', () => {
+  it('no script imports runMain from citty directly', () => {
+    const root = execFileSync('git', ['rev-parse', '--show-toplevel'], {
+      encoding: 'utf8',
+    }).trim()
+    const files = execFileSync(
+      'git',
+      ['ls-files', '--', 'script/*.ts', 'tasks/*.ts'],
+      { cwd: root, encoding: 'utf8' }
+    )
+      .split('\n')
+      .filter((f) => f && !f.endsWith('script/deploy/safe/cli-flags.ts'))
+    expect(files.length).toBeGreaterThan(50)
+    const direct = files.filter((f) =>
+      /import\s*\{[^}]*\brunMain\b[^}]*\}\s*from\s*'citty'/.test(
+        readFileSync(join(root, f), 'utf8')
+      )
+    )
+    expect(direct).toEqual([])
+  })
+})
+
+describe('readRepeatedValueFlag', () => {
+  const TO = { camel: 'to', kebab: 'to' }
+  const read = (...argv: string[]) => readRepeatedValueFlag(argv, TO)
+
+  it('returns every occurrence in order, both forms', () => {
+    expect(read('--to', '0xA', '--to=0xB', '--other', 'x')).toEqual([
+      '0xA',
+      '0xB',
+    ])
+  })
+
+  it('is empty when absent', () => {
+    expect(read('--other', 'x')).toEqual([])
+  })
+
+  it('refuses an occurrence without a value', () => {
+    expect(() => read('--to', '0xA', '--to')).toThrow(/needs a value/)
+  })
+
+  it('refuses the negated spelling', () => {
+    expect(() => read('--no-to')).toThrow(/is not a form of/)
   })
 })
 
@@ -462,7 +645,7 @@ describe('readOptOutFlag', () => {
 
   const optedOut = (...argv: string[]): boolean => readOptOutFlag(argv, PROPOSE)
 
-  it('reads the kebab spelling mri rewrites into a negation', async () => {
+  it('reads the kebab spelling citty parses as a negation', async () => {
     // The shape that made this necessary: citty hands the command
     // `{ propose: false }`, so an argument declared as `noPropose` never sees
     // `--no-propose` and the run proposes anyway.
@@ -472,7 +655,7 @@ describe('readOptOutFlag', () => {
     expect(optedOut('--no-propose')).toBe(true)
   })
 
-  it('reads the camel spelling, which mri leaves alone', () => {
+  it('reads the camel spelling, which citty leaves alone', () => {
     expect(optedOut('--noPropose')).toBe(true)
     expect(optedOut('--noPropose=true')).toBe(true)
     expect(optedOut('--noPropose=false')).toBe(false)

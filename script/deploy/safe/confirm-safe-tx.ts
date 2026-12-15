@@ -10,7 +10,7 @@ import {
   formatAddressForNetworkCliDisplay,
   isTronNetworkKey,
 } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import '../../utils/loadEnv'
 import { type Collection } from 'mongodb'
@@ -26,14 +26,12 @@ import {
 import globalConfig from '../../../config/global.json'
 import networksData from '../../../config/networks.json'
 import { EnvironmentEnum, type SupportedChain } from '../../common/types'
-import { getDeployments } from '../../utils/deploymentHelpers'
+import { normalizeRpcUrlForNetwork } from '../../mongoDb/rpcEndpoints'
+import { getDeploymentRecord } from '../../utils/deploymentHelpers'
 import { normalizeAddressForNetwork } from '../../utils/normalizeAddressStringForViem'
 import { redactUrls } from '../../utils/redactUrls'
 import { getRPCEnvVarName } from '../../utils/utils'
-import {
-  buildExplorerAddressUrl,
-  getFallbackTransportForChain,
-} from '../../utils/viemScriptHelpers'
+import { buildExplorerAddressUrl } from '../../utils/viemScriptHelpers'
 import { createDefaultCache } from '../shared/deployment-cache'
 import { getGitCommit, sanitizeProvenanceText } from '../shared/git-provenance'
 import { createTronAddressSpellings } from '../shared/tron-address-spellings'
@@ -60,7 +58,7 @@ import {
   type ICheckLedger,
   type ICheckResult,
 } from './check-ledger'
-import { readBooleanFlag, readValueFlag } from './cli-flags'
+import { readBooleanFlag, readValueFlag, runMain } from './cli-flags'
 import {
   gateInputFor,
   proposalKeyOf,
@@ -70,6 +68,7 @@ import {
   type ICodehashSignGate,
 } from './codehash-sign-gate'
 import {
+  createPinnedCodehashSource,
   createSignTimeCodehashDeps,
   type ISignTimeCodehashDeps,
 } from './codehash-sign-gate-deps'
@@ -156,11 +155,7 @@ import {
   renderTargetStateRefusal,
   type ITargetStateVerdict,
 } from './pinned-target-state'
-import {
-  observeCalldata,
-  resolveGateCoverage,
-  viemGateReaders,
-} from './prebroadcast-gate'
+import { viemGateReaders } from './prebroadcast-gate'
 import { asPrintable, printableField, trustedMarkup } from './printable-field'
 import { buildReadOnlyClient } from './read-only-safe-client'
 import {
@@ -175,11 +170,7 @@ import {
   type IExecutionSummaryEntry,
   type IRunSubmissionRecord,
 } from './run-submission-summary'
-import {
-  collectDiamondCutTargets,
-  collectedInstallsSomething,
-  getTargetName,
-} from './safe-decode-utils'
+import { getTargetName } from './safe-decode-utils'
 import {
   buildCalldataTarget,
   buildSafeTxDetailLines,
@@ -252,13 +243,13 @@ import {
   signerTodos,
   viewDefinitions,
 } from './signer-zones'
-import { createSigningFunnels } from './signing-funnels'
 import {
-  computeOperationIdBatch,
-  decodeScheduleBatch,
-  enqueueTimelockOpIfApplicable,
-  isScheduleBatchCalldata,
-} from './timelock-queue'
+  observeSignTimeSet,
+  type IObservedSet,
+  type TSetObservation,
+} from './sign-time-authority-observation'
+import { createSigningFunnels } from './signing-funnels'
+import { enqueueTimelockOpIfApplicable } from './timelock-queue'
 
 // One set of sign-time codehash dependencies per run: they hold a MongoDB
 // connection and a rebuild cache, and a rebuild repeated per network would
@@ -395,6 +386,7 @@ const readPinnedTargetState = createPinnedTargetStateReader({
   anchor: pinnedAnchor,
 })
 const readPinnedBlob = createPinnedBlobReader({ anchor: pinnedAnchor })
+const pinnedCodehashFor = createPinnedCodehashSource(readPinnedBlob)
 
 // Networks the run tried to process. A network can be attempted and still
 // contribute no outcome (not an owner, ownership read failed, nothing
@@ -470,8 +462,7 @@ const processTxs = async (
   prepared: IConfirmSafeTxNetworkContext
 ) => {
   // Read from argv rather than from the parsed args, for the reason
-  // `cli-flags.ts` documents: citty hands `--raw=false` back as the string
-  // 'false'. Absent means off, which is the shorter block.
+  // `cli-flags.ts` documents. Absent means off, which is the shorter block.
   const showRawCalldata = readBooleanFlag(process.argv, {
     camel: 'raw',
     kebab: 'raw',
@@ -580,23 +571,6 @@ const processTxs = async (
     await recordSignedSet(txDoc, signedTx)
   }
 
-  /**
-   * What one proposal's calldata declares, read once and kept.
-   *
-   * Split out of `recordSignedSet` because gate G has to be graded before the
-   * signer is asked to sign. A row recorded after the signature can describe
-   * what was signed; it can no longer refuse it. The persistence half still
-   * runs after signing and reads this cache rather than the chain again.
-   *
-   * An absent set carries why it is absent — the calldata was not a schedule
-   * batch, the chain is outside the gate's coverage, or the observation could
-   * not be made — and the ledger grades each of those on its own terms; only a
-   * chain the reader covers whose observation failed still blocks.
-   */
-  interface IObservedSet {
-    operationId: Hex
-    observed: Awaited<ReturnType<typeof observeCalldata>>
-  }
   // Survives a prefetch discard, unlike every other verdict in the bundle.
   //
   // When the anchor moves, `computeProposalEvidence` re-runs and every gate is
@@ -614,89 +588,50 @@ const processTxs = async (
   const observedSets = new Map<string, IObservedSet>()
 
   /**
-   * What one attempt to read the sign-time set produced: the observation, or
-   * why there is none. The three absences reach the ledger as different rows,
-   * so they are named here rather than collapsed into `undefined`.
+   * What one proposal's calldata declares, read once and kept.
+   *
+   * Split out of `recordSignedSet` because gate G has to be graded before the
+   * signer is asked to sign. A row recorded after the signature can describe
+   * what was signed; it can no longer refuse it. The persistence half still
+   * runs after signing and reads this cache rather than the chain again.
+   *
+   * An absent set carries why it is absent — the calldata was not a schedule
+   * batch, or the observation could not be made — and the ledger grades each
+   * on its own terms; a failed observation blocks.
    */
-  type TSetObservation =
-    | { kind: 'observed'; observation: IObservedSet }
-    | { kind: 'absent'; absence: TStorageAuthorityAbsence }
-
   async function observeSetForProposal(
     safeTxHash: string,
     callData: Hex | undefined,
     // Defaults to the terminal; the prefetch passes a deferred console so a
     // line about the next proposal cannot print under this one.
-    log: {
-      info: (message: string) => void
-      warn: (message: string) => void
-    } = consola
+    log: { warn: (message: string) => void } = consola
   ): Promise<TSetObservation> {
     const cached = observedSets.get(safeTxHash)
     if (cached) return { kind: 'observed', observation: cached }
 
-    if (!callData || !isScheduleBatchCalldata(callData))
-      return { kind: 'absent', absence: { kind: 'not-scheduled' } }
-
-    if (resolveGateCoverage(networkKey) === 'uncovered-tron') {
-      const reason = `${network} is read through TronWeb, which the storage-authority reader does not carry, so the contracts this proposal installs were not observed`
-      log.info(`Sign-time set not read: ${reason}`)
-      return {
-        kind: 'absent',
-        absence: {
-          kind: 'out-of-scope',
-          reason,
-          installs: collectedInstallsSomething(
-            collectDiamondCutTargets(callData)
-          ),
-        },
-      }
-    }
-
-    try {
-      const params = decodeScheduleBatch(callData)
-      const operationId = computeOperationIdBatch(
-        params.targets,
-        params.values,
-        params.payloads,
-        params.predecessor,
-        params.salt
-      )
+    const read = await observeSignTimeSet(networkKey, callData, {
       // Without an `--rpcUrl` override this is not a public endpoint: the
       // chain object is built from the network's configured RPC env var,
       // which `getViemChainForNetworkName` throws without, so the record is
       // always the run's own view.
-      const publicClient = buildReadOnlyClient(networkKey, rpcUrl)
-      const pinned = await readPinnedBlob(`deployments/${networkKey}.json`)
-      const observed = await observeCalldata(
-        {
-          operationId,
-          targets: params.targets,
-          payloads: params.payloads,
-        },
-        {
-          ...viemGateReaders(publicClient),
-          deployments: (await getDeployments(
-            networkKey as SupportedChain,
-            EnvironmentEnum.production
-          )) as unknown as Record<string, unknown>,
-          ...(pinned.ok ? { pinnedDeployments: pinned.value } : {}),
-          globalConfig: globalConfig as unknown as Record<string, unknown>,
-        }
-      )
+      readers: () =>
+        viemGateReaders(buildReadOnlyClient(networkKey, rpcUrl), networkKey),
+      loadDeployments: () =>
+        getDeploymentRecord(
+          networkKey as SupportedChain,
+          EnvironmentEnum.production
+        ),
+      readPinnedDeployments: () =>
+        readPinnedBlob(`deployments/${networkKey}.json`),
+      globalConfig: globalConfig as unknown as Record<string, unknown>,
+    })
 
-      const observedSet: IObservedSet = { operationId, observed }
-      observedSets.set(safeTxHash, observedSet)
-      return { kind: 'observed', observation: observedSet }
-    } catch (error) {
-      const reason = redactUrls(
-        error instanceof Error ? error.message : String(error)
-      )
+    if (read.kind === 'observed') observedSets.set(safeTxHash, read.observation)
+    else if (read.absence.kind === 'read-failed')
       log.warn(
-        `Could not read the sign-time set; gate G has nothing to grade and will block: ${reason}`
+        `Could not read the sign-time set; gate G has nothing to grade and will block: ${read.absence.reason}`
       )
-      return { kind: 'absent', absence: { kind: 'read-failed', reason } }
-    }
+    return read
   }
 
   /**
@@ -956,13 +891,6 @@ const processTxs = async (
   const endpoints = chain.rpcUrls.default.http
   const primaryEndpoint = rpcUrl ?? endpoints[0]
 
-  // Two different reasons not to simulate, graded differently below. Tron is
-  // reached through its own executor rather than `eth_call`, so the EVM
-  // simulator does not cover it at all — a declared limit, recorded as an
-  // acknowledgement. A network it does cover but has no endpoint for is a
-  // read that should have happened and did not, which stays unverified.
-  const evmSimulatable = !isTronNetworkKey(network) && Boolean(primaryEndpoint)
-
   /**
    * One proposal's chain-read evidence: every verdict that costs a read, and
    * nothing that depends on what the signer does.
@@ -1053,9 +981,8 @@ const processTxs = async (
    * signer is looking at.
    *
    * That holds for what this function says, not for what the shared helpers it
-   * calls say — `getFallbackTransportForChain` and `SafeClient`'s own read
-   * errors write to the console directly, and they have call sites that are not
-   * this run.
+   * calls say — `SafeClient`'s own read errors write to the console directly,
+   * and it has call sites that are not this run.
    */
   async function computeProposalEvidence(
     tx: IAugmentedSafeTxDocument
@@ -1145,6 +1072,7 @@ const processTxs = async (
           network,
           safe,
           safeTx: tx.safeTransaction,
+          pinnedCodehashFor,
         })
       )
     } catch (error) {
@@ -1161,8 +1089,10 @@ const processTxs = async (
 
     mark('integrity asserts')
 
+    // Tron included: the simulation is plain `eth_call` with a `from`, which
+    // java-tron serves on its `/jsonrpc` endpoint.
     let executability: IExecutabilityVerdict | undefined
-    if (evmSimulatable && primaryEndpoint)
+    if (primaryEndpoint)
       try {
         // Every endpoint the chain has, in priority order, rather than the
         // primary alone: one throttled provider must not be the reason a
@@ -1170,29 +1100,31 @@ const processTxs = async (
         // below record `error`, which blocks — the signer investigates rather
         // than signing on a simulation nobody made.
         //
-        // The override is kept outside the chain transport's own construction,
-        // which throws when every configured endpoint is unusable: built inline
-        // that throw would discard a `--rpcUrl` that works, in exactly the case
-        // an override exists for.
-        const overrideEndpoints = rpcUrl ? [rpcUrl] : []
+        // Every transport here takes the sign-time retry budget rather than
+        // the endpoint's own profile, the diamond reads included: TronGrid's
+        // deploy-time profile spends about ten minutes on one throttled read,
+        // with the signer waiting on the prompt. The same config also carries
+        // an endpoint's credentials, without which a `--rpcUrl` holding them is
+        // queried unauthenticated and its 401 recorded as unreadable state.
+        const signTimeHttp = (endpointUrl: string): Transport => {
+          const { url, fetchOptions, retryCount, retryDelay } =
+            getSignTimeTransportConfig(endpointUrl)
+          return http(url, {
+            ...(fetchOptions ? { fetchOptions } : {}),
+            retryCount,
+            retryDelay,
+          })
+        }
 
-        // Resolved before the chain transport, so the fallback message below
-        // can say what is actually left. Through the same transport config as
-        // the simulators further down, for the same reason: a `--rpcUrl`
-        // carrying credentials is queried unauthenticated when it is handed to
-        // `http()` bare, and the 401 that comes back is recorded as chain state
-        // that could not be read.
+        // A TronGrid override names the host, as the chain config does; the
+        // JSON-RPC route is added the same way it is for the configured ones.
+        const overrideEndpoints = rpcUrl
+          ? [normalizeRpcUrlForNetwork(network, rpcUrl)]
+          : []
+
         const overrideTransports = overrideEndpoints.flatMap((endpointUrl) => {
           try {
-            const { url, fetchOptions, retryCount, retryDelay } =
-              getSignTimeTransportConfig(endpointUrl)
-            return [
-              http(url, {
-                ...(fetchOptions ? { fetchOptions } : {}),
-                retryCount,
-                retryDelay,
-              }),
-            ]
+            return [signTimeHttp(endpointUrl)]
           } catch (error) {
             log.warn(
               `    Executability: the supplied --rpcUrl cannot be used on ${network} — ${redactUrls(
@@ -1203,22 +1135,29 @@ const processTxs = async (
           }
         })
 
-        let chainTransport: Transport | undefined
-        try {
-          chainTransport = getFallbackTransportForChain(chain)
-        } catch (error) {
-          if (overrideTransports.length === 0) throw error
-          log.warn(
-            `    Executability: no endpoint from the chain config is usable on ${network}; simulating through the supplied override alone — ${redactUrls(
+        const rejections: string[] = []
+        const chainTransports = endpoints.flatMap((endpointUrl) => {
+          try {
+            return [signTimeHttp(endpointUrl)]
+          } catch (error) {
+            // An endpoint this chain cannot use, which the remaining ones are
+            // there to cover.
+            rejections.push(
               error instanceof Error ? error.message : String(error)
-            )}`
+            )
+            return []
+          }
+        })
+        if (rejections.length > 0)
+          log.warn(
+            `    Executability: ignoring ${rejections.length} unusable RPC endpoint(s) on ${network}${
+              chainTransports.length === 0 && overrideTransports.length > 0
+                ? '; simulating through the supplied override alone'
+                : ''
+            } — ${redactUrls(rejections.join('; '))}`
           )
-        }
 
-        const transports = [
-          ...overrideTransports,
-          ...(chainTransport ? [chainTransport] : []),
-        ]
+        const transports = [...overrideTransports, ...chainTransports]
         const [onlyTransport] = transports
         if (!onlyTransport)
           throw new Error(
@@ -1233,31 +1172,19 @@ const processTxs = async (
         // One client per endpoint for the simulation itself. A fallback
         // transport decides revert-versus-unreachable by the node's wording, so
         // the payload's own answer has to be read endpoint by endpoint instead.
-        //
-        // Built through the same transport config the rest of the run uses, not
-        // from the bare URL: that is where an endpoint's auth headers and retry
-        // policy come from, and a simulator missing them fails to authenticate
-        // on every endpoint — which this gate would then read as a proposal
-        // nobody could simulate rather than as its own misconfiguration.
+        // An endpoint whose transport could not be built is dropped rather
+        // than simulated against, so its own unusability is never reported as
+        // the proposal's verdict.
         const simulators = [...overrideEndpoints, ...endpoints].flatMap(
           (endpointUrl) => {
             try {
-              const { url, fetchOptions, retryCount, retryDelay } =
-                getSignTimeTransportConfig(endpointUrl)
               return [
                 createPublicClient({
                   chain,
-                  transport: http(url, {
-                    ...(fetchOptions ? { fetchOptions } : {}),
-                    retryCount,
-                    retryDelay,
-                  }),
+                  transport: signTimeHttp(endpointUrl),
                 }),
               ]
             } catch {
-              // An endpoint this chain cannot use, which the remaining ones are
-              // there to cover. Dropped rather than simulated against, so its
-              // own unusability is never reported as the proposal's verdict.
               return []
             }
           }
@@ -1828,14 +1755,6 @@ const processTxs = async (
       targetState,
       peripheryAllowlist,
       executability,
-      // Only a chain the simulator was never written for is out of scope. An
-      // EVM network it does cover but could not reach is a read that should
-      // have happened and did not, so it is left to record as unverified.
-      ...(isTronNetworkKey(network)
-        ? {
-            executabilityOutOfScope: `${network} is executed through its own chain executor, which the EVM simulator does not cover`,
-          }
-        : {}),
       rpcQuorum,
     })
     // From the same entries, simulation, quorum read and codehash gate the rows
@@ -2256,8 +2175,6 @@ const main = defineCommand({
       description: 'Custom derivation path for Ledger (overrides ledgerLive)',
       required: false,
     },
-    // No `default`: the value is read from argv by `readBooleanFlag`, and a
-    // citty default would shadow what the caller actually passed.
     raw: {
       type: 'boolean',
       description:
@@ -2276,10 +2193,8 @@ const main = defineCommand({
       { camel: 'ledger', kebab: 'ledger' },
       { whenAbsent: true }
     )
-    // Resolved once and read everywhere below. Two sources disagreed: citty
-    // parses `--ledger-live=false` to the string 'false', which is truthy, so
-    // the console announced a Ledger Live derivation while the client derived
-    // from the default path.
+    // Resolved once and read everywhere below, so the console and the client
+    // cannot disagree on which derivation path signs.
     const useLedgerLive = readBooleanFlag(process.argv, {
       camel: 'ledgerLive',
       kebab: 'ledger-live',

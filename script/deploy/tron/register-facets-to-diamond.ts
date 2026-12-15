@@ -10,7 +10,7 @@ import {
   tronAddressToHex,
   type TronTvmNetworkName,
 } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import { EnvironmentEnum, type SupportedChain } from '../../common/types'
@@ -18,7 +18,7 @@ import { getPrivateKeyForEnvironment } from '../../demoScripts/utils/demoScriptH
 import { isEntrypoint } from '../../utils/is-entrypoint'
 import { redactUrls } from '../../utils/redactUrls'
 import { getEnvironment, updateDiamondJsonBatch } from '../../utils/utils'
-import { flagIsOn } from '../safe/cli-flags'
+import { flagIsOn, refuseAmbiguousFlags, runMain } from '../safe/cli-flags'
 
 import { buildForgeArtifactsOrThrow } from './assertTronToolchain.js'
 import { TRON_DIAMOND_FACET_GROUPS } from './constants.js'
@@ -631,14 +631,12 @@ async function registerFacetsToDiamond(
 
 // CLI handling
 const main = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'register-facets-to-diamond',
     description: 'Register facets to the Tron Diamond contract',
   },
   args: {
-    // No citty `default`: for a multi-word argument citty resolves the
-    // spelling the caller did NOT type to the default, so `--dry-run` left
-    // `args.dryRun` at `false` and registered facets for real.
     dryRun: {
       type: 'boolean',
       description: 'Run in dry-run mode without sending transactions',

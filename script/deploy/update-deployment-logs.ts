@@ -10,7 +10,7 @@ import { readFileSync } from 'fs'
 import path from 'path'
 import { createInterface } from 'readline'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import {
   type Collection,
@@ -37,6 +37,7 @@ import {
 } from './shared/mongo-log-utils'
 import { codehashFromArgs } from './shared/record-codehash'
 import { resolveRecordsToFlag } from './shared/resolve-records-to-flag'
+import { runMain } from './safe/cli-flags'
 
 // Interface for index specifications with old names
 interface IIndexSpec {
@@ -168,9 +169,13 @@ class DeploymentLogManager {
         // Create the new index if it doesn't exist
         if (!existingIndexNames.has(indexSpec.name))
           try {
-            await this.collection.createIndex(indexSpec.key, {
-              name: indexSpec.name,
-            })
+            await this.collection.createIndex(
+              indexSpec.key,
+              {
+                name: indexSpec.name,
+              },
+              undefined
+            )
             consola.info(`Created index: ${indexSpec.name}`)
           } catch (error: any) {
             // If it fails due to duplicate key pattern, that's okay
@@ -703,10 +708,8 @@ const addCommand = defineCommand({
     dryRun: {
       type: 'boolean',
       // Every sibling flag here is kebab-cased, so `--dry-run` is the spelling a
-      // caller reaches for. Both the alias and the absent `default` are needed:
-      // citty resolves a kebab spelling through its own fallback only for an arg
-      // that carries no default, and a `--dry-run` silently read as `false`
-      // would make a dry run a real write.
+      // caller reaches for, and a `--dry-run` silently read as `false` would
+      // make a dry run a real write.
       alias: 'dry-run',
       description:
         'Print the upsert that would be applied, without connecting to MongoDB',

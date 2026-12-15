@@ -544,7 +544,7 @@ function batchQueryMongoDeployments() {
     local BATCH_RESULT
     local EXIT_CODE
     # Queries are passed via stdin to avoid argv length limits for large batches.
-    # NOTE: must use --queries=- (equals form); citty parses a bare "-" after a flag as empty
+    # NOTE: must use --queries=- (equals form); citty does not take a bare "-" as the flag's value
     BATCH_RESULT=$(echo "$QUERIES_JSON" | bunx tsx script/deploy/query-deployment-logs.ts batch \
       --env="$ENVIRONMENT" \
       --queries=- 2>/dev/null)
@@ -2170,21 +2170,21 @@ function verifyContractOnExplorer() {
       VERIFY_CMD+=("--verifier" "sourcify")
     elif [[ "$VERIFICATION_TYPE" = "etherscan" ]]; then
       # Use etherscan verifier (foundry.toml may also set verifier = "etherscan" for this network)
-      if [ -z "${!API_KEY}" ]; then
+      if [ -z "${!API_KEY:-}" ]; then
         echo "Error: Could not find API key for network $NETWORK (environment variable $API_KEY is empty or not set)"
         return 1
       fi
-      VERIFY_CMD+=("--verifier" "etherscan" "--etherscan-api-key" "${!API_KEY}")
+      VERIFY_CMD+=("--verifier" "etherscan" "--etherscan-api-key" "${!API_KEY:-}")
     elif [[ "$VERIFICATION_TYPE" = "custom" ]]; then
       # Custom verifier requires --verifier-api-key instead of --etherscan-api-key
       VERIFY_CMD+=("--verifier" "custom")
       if [[ "$API_KEY" != "NO_ETHERSCAN_API_KEY_REQUIRED" ]]; then
         # make sure API key is not empty (check the actual value, not the variable name)
-        if [ -z "${!API_KEY}" ]; then
+        if [ -z "${!API_KEY:-}" ]; then
           echo "Error: Could not find API key for network $NETWORK (environment variable $API_KEY is empty or not set)"
           return 1
         fi
-        VERIFY_CMD+=("--verifier-api-key" "${!API_KEY}")
+        VERIFY_CMD+=("--verifier-api-key" "${!API_KEY:-}")
       fi
     elif [[ "$VERIFICATION_TYPE" = "oklink" ]]; then
       # forge does not read `verifier` from foundry.toml; without this flag it falls back to Sourcify
@@ -2194,18 +2194,18 @@ function verifyContractOnExplorer() {
         return 1
       fi
       if [ -n "${!API_KEY:-}" ]; then
-        VERIFY_CMD+=("--verifier-api-key" "${!API_KEY}")
+        VERIFY_CMD+=("--verifier-api-key" "${!API_KEY:-}")
       fi
     elif [ "$API_KEY" = "MAINNET_ETHERSCAN_API_KEY" ]; then
-      VERIFY_CMD+=("--verifier" "etherscan" "--etherscan-api-key" "${!API_KEY}")
+      VERIFY_CMD+=("--verifier" "etherscan" "--etherscan-api-key" "${!API_KEY:-}")
     elif [ "$API_KEY" != "NO_ETHERSCAN_API_KEY_REQUIRED" ]; then
       # make sure API key is not empty (check the actual value, not the variable name)
-      if [ -z "${!API_KEY}" ]; then
+      if [ -z "${!API_KEY:-}" ]; then
         echo "Error: Could not find API key for network $NETWORK (environment variable $API_KEY is empty or not set)"
         return 1
       fi
       # Custom etherscan-compatible API key
-      VERIFY_CMD+=("--verifier" "etherscan" "--etherscan-api-key" "${!API_KEY}")
+      VERIFY_CMD+=("--verifier" "etherscan" "--etherscan-api-key" "${!API_KEY:-}")
     fi
   fi
 

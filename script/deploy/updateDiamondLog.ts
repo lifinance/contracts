@@ -1,9 +1,9 @@
 import fs from 'fs'
 import path from 'path'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 
-import { readBooleanFlag } from './safe/cli-flags'
+import { readBooleanFlag, runMain } from './safe/cli-flags'
 
 export interface IDiamondFile {
   [diamond: string]: {

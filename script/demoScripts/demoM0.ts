@@ -91,7 +91,7 @@
  */
 import { randomBytes } from 'crypto'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { config } from 'dotenv'
 import { BigNumber } from 'ethers'
@@ -133,6 +133,7 @@ import {
   zeroPadAddressToBytes32,
 } from './utils/demoScriptHelpers'
 import { deriveSolanaAddress } from './utils/solanaAddress'
+import { runMain } from '../deploy/safe/cli-flags'
 
 config({ quiet: true })
 

@@ -11,7 +11,7 @@
  * owners + threshold against the expected configuration.
  */
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import '../../utils/loadEnv'
 import type { Collection } from 'mongodb'
@@ -28,7 +28,7 @@ import networksData from '../../../config/networks.json'
 import { getViemChainForNetworkName } from '../../utils/viemScriptHelpers'
 import { SAFE_THRESHOLD } from '../shared/constants'
 
-import { readBooleanFlag } from './cli-flags'
+import { readBooleanFlag, runMain } from './cli-flags'
 import type { ILedgerAccountResult } from './ledger'
 import { assertTicketPresent } from './proposal-intent'
 import { proposeSafeTx } from './propose-safe-tx'

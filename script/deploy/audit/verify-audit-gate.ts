@@ -13,7 +13,7 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import { readContractVersion } from '../shared/contract-version'
@@ -37,6 +37,7 @@ import {
   ensureCommitAvailable,
   isAncestor,
 } from './git-source-reader'
+import { runMain } from '../safe/cli-flags'
 
 const EXIT_FAIL = 1
 const EXIT_ERROR = 2
@@ -130,10 +131,6 @@ const main = defineCommand({
       type: 'string',
       description: 'File holding the contract paths (contracts_for_audit.txt)',
     },
-    // No `default` here on purpose. citty shadows a multi-word arg's camelCase
-    // key with its default value, so `--audit-log X` would parse into
-    // `args['audit-log']` while `args.auditLog` still read the default — the
-    // flag would be silently ignored. Single-word args are unaffected.
     auditLog: {
       type: 'string',
       description: 'Path to the audit log (default: audit/auditLog.json)',
@@ -147,8 +144,6 @@ const main = defineCommand({
       type: 'string',
       description: 'PR title — logged only; the gate has no title exemption',
     },
-    // Same reason as `auditLog` above: no `default`, so the camelCase key cannot
-    // shadow what the caller passed. Absent reads as false.
     failOnDrift: {
       type: 'boolean',
       description:

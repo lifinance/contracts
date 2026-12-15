@@ -35,6 +35,15 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "arbitrum": [
@@ -73,11 +82,29 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "arbitrumsepolia": [
     {
       "address": "0x6b6e628696F796b9f94C6a00Bc0CC885C00E1438",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
+    },
+    {
+      "address": "0xBD4773b5520329AAF453be4A075C647547dCFC01",
       "functionSelectors": [
         {
           "selector": "0x00a32e6c",
@@ -104,11 +131,29 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x74237Ec5E359262D0C0720113f2C42777886E18d",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "arctestnet": [
     {
       "address": "0x57056AD584719BB9bf3ed81aB87D60B8d00F6E92",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
+    },
+    {
+      "address": "0x20C2603960F07Fc424A162386c8005CD6dDa1E01",
       "functionSelectors": [
         {
           "selector": "0x00a32e6c",
@@ -153,6 +198,15 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "base": [
@@ -191,11 +245,29 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "basesepolia": [
     {
       "address": "0x6b6e628696F796b9f94C6a00Bc0CC885C00E1438",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
+    },
+    {
+      "address": "0xBD4773b5520329AAF453be4A075C647547dCFC01",
       "functionSelectors": [
         {
           "selector": "0x00a32e6c",
@@ -240,6 +312,15 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0xc5de69Dd22eC78fAAd41a8B8EDdf03Dd755Eb84A",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "bsc": [
@@ -272,6 +353,15 @@
     },
     {
       "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
+    },
+    {
+      "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
       "functionSelectors": [
         {
           "selector": "0x00a32e6c",
@@ -316,6 +406,15 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "elysium": [
@@ -327,11 +426,29 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x81AE9bf1A8D94d4895255F87941e8bCb2294E405",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "fraxtal": [
     {
       "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
+    },
+    {
+      "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
       "functionSelectors": [
         {
           "selector": "0x00a32e6c",
@@ -376,6 +493,15 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "hyperevm": [
@@ -414,6 +540,15 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x40C2ccA373a0AE5d659f191cd808e359c3899911",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "immutablezkevm": [
@@ -425,11 +560,29 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "ink": [
     {
       "address": "0x8D2bD2776338afeb68830F3253aF17CD82141Bb0",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
+    },
+    {
+      "address": "0x4FDb6cDe5AE248Eff6054659434A11ceeCa40e33",
       "functionSelectors": [
         {
           "selector": "0x00a32e6c",
@@ -474,6 +627,15 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x5DA8f3C2ca144585C42136810260489Eb02340Fd",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "linea": [
@@ -506,6 +668,15 @@
     },
     {
       "address": "0x4E8C92e5d89d9E0928C7Fe7d02C4D95Fc6946046",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
+    },
+    {
+      "address": "0xEA9e6392DBD64771CBE1AcC7b67Be9591b1c2441",
       "functionSelectors": [
         {
           "selector": "0x00a32e6c",
@@ -550,6 +721,15 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "megaeth": [
@@ -588,11 +768,29 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x22ef0fFd9e3c51d683b082d58AB8B06fd30cb4B6",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "mode": [
     {
       "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
+    },
+    {
+      "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
       "functionSelectors": [
         {
           "selector": "0x00a32e6c",
@@ -637,6 +835,15 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x22ef0fFd9e3c51d683b082d58AB8B06fd30cb4B6",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "optimism": [
@@ -675,11 +882,29 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "optimismsepolia": [
     {
       "address": "0xb2b914B5409e62b200aADcFe9d9eE0673BB9D4F9",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
+    },
+    {
+      "address": "0xa982730dbE0b50f3737e0E21B6160AB831558EDF",
       "functionSelectors": [
         {
           "selector": "0x00a32e6c",
@@ -706,6 +931,15 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x20C2603960F07Fc424A162386c8005CD6dDa1E01",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "plasma": [
@@ -720,6 +954,15 @@
     },
     {
       "address": "0x0B2b381654Ad888DA00fc12a1a5A610E6E9D4724",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
+    },
+    {
+      "address": "0x22ef0fFd9e3c51d683b082d58AB8B06fd30cb4B6",
       "functionSelectors": [
         {
           "selector": "0x00a32e6c",
@@ -764,6 +1007,15 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0xed5754dC28fa7317f2De7c882B0FcCb9C0BA9591",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "polygon": [
@@ -802,11 +1054,29 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "robinhood": [
     {
       "address": "0x5c1423b410c5e20aC3B74cED29E3E903A8Fd89b8",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
+    },
+    {
+      "address": "0x3EED2f36230760F2Ec5869aEea90904Ad0cdF0fA",
       "functionSelectors": [
         {
           "selector": "0x00a32e6c",
@@ -851,11 +1121,29 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "sepolia": [
     {
       "address": "0x029786840E2e8CdECe2f8b44F6Ed0fC6a29f88C1",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
+    },
+    {
+      "address": "0x8714cA4416Ec652AeB461B9e498F93b0DB804D94",
       "functionSelectors": [
         {
           "selector": "0x00a32e6c",
@@ -900,6 +1188,15 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x4FDb6cDe5AE248Eff6054659434A11ceeCa40e33",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "sonic": [
@@ -938,11 +1235,29 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "tempo": [
     {
       "address": "0x55AE7BEbE2f4E0dB752C9770347854E12BD3225a",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
+    },
+    {
+      "address": "0x1B654973C94fc0C89b64EE1b59A6eb1C97013028",
       "functionSelectors": [
         {
           "selector": "0x00a32e6c",
@@ -987,6 +1302,15 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x4FDb6cDe5AE248Eff6054659434A11ceeCa40e33",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "worldchain": [
@@ -1025,11 +1349,29 @@
           "signature": "runVM((uint8,bytes32)[],(bytes[]))"
         }
       ]
+    },
+    {
+      "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
     }
   ],
   "xlayer": [
     {
       "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+      "functionSelectors": [
+        {
+          "selector": "0x00a32e6c",
+          "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+        }
+      ]
+    },
+    {
+      "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
       "functionSelectors": [
         {
           "selector": "0x00a32e6c",

@@ -11,7 +11,7 @@
  * 2 recoverable misconfig (missing MONGODB_URI).
  */
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import '../../utils/loadEnv'
 
@@ -22,6 +22,7 @@ import {
   type IParkedTask,
   type ParkedTaskStatus,
 } from './parked-tasks'
+import { runMain } from './cli-flags'
 
 const VALID_STATUSES = [
   'queued',

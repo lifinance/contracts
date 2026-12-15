@@ -8,7 +8,7 @@
 import '../../utils/loadEnv'
 
 import { isTronNetworkKey } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import type { Collection, UpdateFilter } from 'mongodb'
 import type { Address, Hex, PublicClient } from 'viem'
@@ -24,7 +24,10 @@ import {
 } from '../../common/types'
 import { setupEnvironment } from '../../demoScripts/utils/demoScriptHelpers'
 import { sleep } from '../../utils/delay'
-import { getDeployments } from '../../utils/deploymentHelpers'
+import {
+  getDeploymentRecord,
+  getDeployments,
+} from '../../utils/deploymentHelpers'
 import { normalizeAddressForNetwork } from '../../utils/normalizeAddressStringForViem'
 import { redactUrls } from '../../utils/redactUrls'
 import {
@@ -33,8 +36,14 @@ import {
   type INetworkResult,
   type IProcessingStats,
 } from '../../utils/slack-notifier'
+import { REPO_CONTRACTS } from '../shared/repo-identity'
 
-import { flagIsOn, readBooleanFlag } from './cli-flags'
+import {
+  flagIsOn,
+  readBooleanFlag,
+  refuseAmbiguousFlags,
+  runMain,
+} from './cli-flags'
 import { NOT_ON_CHAIN_REASON } from './confirm-timelock-execution'
 import {
   buildRemovalSnapshotFromPayloads,
@@ -54,14 +63,15 @@ import {
 import {
   buildGateGapAlert,
   buildShadowRefusalAlert,
+  createPinnedDeploymentsReader,
   isPreBroadcastGateEnforcing,
   PRE_BROADCAST_GATE_ENFORCE_ENV,
-  resolveGateCoverage,
   runPreBroadcastGate,
   unverifiedGateOutcome,
   viemGateReaders,
   viemScheduledAtReader,
 } from './prebroadcast-gate'
+import { createPinnedBlobReader, PINNED_REF } from './pinned-target-state'
 import { formatTimelockScheduleBatch } from './safe-decode-utils'
 import { fetchSignedSetRecord } from './signed-set-record'
 import {
@@ -93,6 +103,13 @@ import {
   createExecutorRpc,
   type IChainEndpoints,
 } from './timelock-rebroadcast'
+import { gateAddressInputsForNetwork } from './tron-gate-addresses'
+
+// One fetch of `origin/main` for the whole run, however many networks it
+// executes on, and every network's expectation read from that one commit.
+const readPinnedDeployments = createPinnedDeploymentsReader(
+  createPinnedBlobReader()
+)
 
 // TimelockController ABI for the functions we need
 const TIMELOCK_ABI = parseAbi([
@@ -130,6 +147,7 @@ interface ITimelockOperation {
 
 // Define the command
 const cmd = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'execute-pending-timelock-tx',
     description:
@@ -1820,13 +1838,6 @@ async function enforcePreBroadcastGateOrAbort(
     await slackNotifier?.sendNotificationWithRetry({ text: message })
   }
 
-  if (resolveGateCoverage(networkName) === 'uncovered-tron') {
-    const gap = `the gate does not cover this chain — no authority verdict was produced for ${operation.id} (EXSC-954)`
-    consola.warn(`${networkPrefix} ⚠️  Pre-broadcast integrity gate: ${gap}`)
-    await alertGap([gap])
-    return 'ok'
-  }
-
   const alertShadowRefusal = async (
     disposition: string,
     findings: readonly string[]
@@ -1845,10 +1856,10 @@ async function enforcePreBroadcastGateOrAbort(
     if (!isDryRun) await notifyFailure(publishableGuardError(error))
   }
 
-  // Shadow mode reports what could not be checked and clears the operation,
-  // exactly as the uncovered-chain path does; see {@link unverifiedGateOutcome}
-  // for why a throw must not refuse here. A throw out of an alert is caught at
-  // the call site rather than relied upon not to happen.
+  // Shadow mode reports what could not be checked and clears the operation;
+  // see {@link unverifiedGateOutcome} for why a throw must not refuse here.
+  // A throw out of an alert is caught at the call site rather than relied upon
+  // not to happen.
   const abortUnverified = async (
     gap: string,
     error: unknown
@@ -1871,10 +1882,10 @@ async function enforcePreBroadcastGateOrAbort(
 
   let deployments: Record<string, unknown>
   try {
-    deployments = (await getDeployments(
+    deployments = await getDeploymentRecord(
       networkName as SupportedChain,
       EnvironmentEnum.production
-    )) as unknown as Record<string, unknown>
+    )
   } catch (error) {
     return abortUnverified(
       'the deployment record could not be read, so no verdict was produced',
@@ -1901,6 +1912,18 @@ async function enforcePreBroadcastGateOrAbort(
   // with nobody told, which is worse than either verdict.
   let result: Awaited<ReturnType<typeof runPreBroadcastGate>>
   try {
+    // Never filled from the branch's own `deployments` on a failed read: the
+    // pinned side exists so a proposer cannot write the value their operation
+    // is judged against. Left out, the expectations it sources hold instead.
+    const pinned = await readPinnedDeployments(networkName)
+    if (!pinned.ok)
+      consola.warn(
+        `${networkPrefix} ⚠️  Pre-broadcast gate: deployments/${networkName}.json could not be read at ${PINNED_REF} (${pinned.reason}), so the diamond owner cannot be judged.${
+          pinned.reason === 'remote-unexpected'
+            ? ` Run from a clone whose origin is ${REPO_CONTRACTS}.`
+            : ''
+        }`
+      )
     result = await runPreBroadcastGate(
       {
         operationId: operation.id,
@@ -1908,9 +1931,15 @@ async function enforcePreBroadcastGateOrAbort(
         payloads: operation.payloads,
       },
       {
-        ...viemGateReaders(publicClient),
-        deployments,
-        globalConfig: globalConfig as unknown as Record<string, unknown>,
+        ...viemGateReaders(publicClient, networkName),
+        // On Tron a base58 address that fails to convert throws here, so the
+        // operation goes through `abortUnverified` rather than being graded
+        // against a smaller address set.
+        ...gateAddressInputsForNetwork(networkName, {
+          deployments,
+          ...(pinned.ok ? { pinnedDeployments: pinned.value } : {}),
+          globalConfig: globalConfig as unknown as Record<string, unknown>,
+        }),
         signTimeRecord,
         readScheduledAt: viemScheduledAtReader(
           publicClient,
