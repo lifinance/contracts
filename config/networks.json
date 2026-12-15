@@ -37,24 +37,6 @@
     "targetEvmVersion": "cancun",
     "create3Factory": "0x8a08535E676c51c24DAf6Ae548BE394B38591EAC"
   },
-  "abstract": {
-    "name": "abstract",
-    "chainId": 2741,
-    "nativeAddress": "0x0000000000000000000000000000000000000000",
-    "nativeCurrency": "ETH",
-    "wrappedNativeAddress": "0x3439153EB7AF838Ad19d56E1571FBD09333C2809",
-    "status": "active",
-    "type": "mainnet",
-    "rpcUrl": "https://api.mainnet.abs.xyz",
-    "verificationType": "zksync",
-    "explorerUrl": "https://abscan.org",
-    "explorerApiUrl": "https://api.etherscan.io/v2/api?chainid=2741",
-    "multicallAddress": "0xAa4De41dba0Ca5dCBb288b7cC6b708F3aaC759E7",
-    "safeAddress": "0xdb877C7834091BFdb25A62242A20bD6C70aE259a",
-    "gasZipChainId": 110,
-    "isZkEVM": true,
-    "targetEvmVersion": "n/a"
-  },
   "apechain": {
     "name": "apechain",
     "chainId": 33139,
