@@ -1112,7 +1112,7 @@ contract CCTPFacetTest is TestBaseFacet {
         vm.expectEmit(true, true, true, true, _facetTestContractAddress);
         emit CCTPChainIdToDomainIdUnset(8453);
 
-        cctpFacet.unsetCCTPChainIdToDomainId(8453);
+        cctpFacet.unsetCCTPChainIdToDomainId(_chainIds(8453));
 
         vm.expectRevert(
             abi.encodeWithSelector(UnsupportedChainId.selector, 8453)
@@ -1123,12 +1123,53 @@ contract CCTPFacetTest is TestBaseFacet {
         vm.stopPrank();
     }
 
+    function test_CanUnsetMultipleChainIdsToDomainIds() public {
+        uint256[] memory chainIds = new uint256[](2);
+        chainIds[0] = 8453;
+        chainIds[1] = 137;
+
+        vm.startPrank(USER_DIAMOND_OWNER);
+
+        vm.expectEmit(true, true, true, true, _facetTestContractAddress);
+        emit CCTPChainIdToDomainIdUnset(8453);
+        vm.expectEmit(true, true, true, true, _facetTestContractAddress);
+        emit CCTPChainIdToDomainIdUnset(137);
+
+        cctpFacet.unsetCCTPChainIdToDomainId(chainIds);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(UnsupportedChainId.selector, 8453)
+        );
+
+        cctpFacet.getCCTPChainIdToDomainId(8453);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(UnsupportedChainId.selector, 137)
+        );
+
+        cctpFacet.getCCTPChainIdToDomainId(137);
+
+        assertEq(cctpFacet.getCCTPChainIdToDomainId(1), 0);
+
+        vm.stopPrank();
+    }
+
+    function testRevert_UnsetChainIdToDomainIdWithEmptyArray() public {
+        vm.startPrank(USER_DIAMOND_OWNER);
+
+        vm.expectRevert(InvalidConfig.selector);
+
+        cctpFacet.unsetCCTPChainIdToDomainId(new uint256[](0));
+
+        vm.stopPrank();
+    }
+
     function testRevert_UnsetChainIdToDomainIdFromNotOwner() public {
         vm.startPrank(USER_SENDER);
 
         vm.expectRevert(OnlyContractOwner.selector);
 
-        cctpFacet.unsetCCTPChainIdToDomainId(8453);
+        cctpFacet.unsetCCTPChainIdToDomainId(_chainIds(8453));
 
         vm.stopPrank();
     }
@@ -1141,14 +1182,14 @@ contract CCTPFacetTest is TestBaseFacet {
 
         vm.expectRevert(NotInitialized.selector);
 
-        uninitializedFacet.unsetCCTPChainIdToDomainId(8453);
+        uninitializedFacet.unsetCCTPChainIdToDomainId(_chainIds(8453));
 
         vm.stopPrank();
     }
 
     function testRevert_BridgeToUnsetChainId() public {
         vm.prank(USER_DIAMOND_OWNER);
-        cctpFacet.unsetCCTPChainIdToDomainId(8453);
+        cctpFacet.unsetCCTPChainIdToDomainId(_chainIds(8453));
 
         vm.startPrank(USER_SENDER);
 
@@ -1217,7 +1258,16 @@ contract CCTPFacetTest is TestBaseFacet {
     // Helpers
     // ---------------------------------------------------------------------
 
-    /// @dev The mappings of config/cctp.json plus Stellar
+    function _chainIds(uint256 _chainId)
+        internal
+        pure
+        returns (uint256[] memory chainIds)
+    {
+        chainIds = new uint256[](1);
+        chainIds[0] = _chainId;
+    }
+
+    /// @dev A subset of config/cctp.json plus Stellar
     function _defaultChainIdConfigs()
         internal
         pure

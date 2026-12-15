@@ -102,8 +102,8 @@ Stellar (`LIFI_CHAIN_ID_STELLAR`, CCTP domain `27`) is non-EVM. The recipient tr
   - Sets the max USDC approval for `TokenMessengerV2` and writes the chain ID → CCTP domain mappings from `config/cctp.json` (owner-only). Called by the update script when the facet is cut in.
 - `function setCCTPChainIdToDomainId(ChainIdConfig[] calldata _chainIdConfigs)`
   - Adds or updates mappings after initialization (owner-only). Like `initCCTP`, it never removes a mapping.
-- `function unsetCCTPChainIdToDomainId(uint256 _chainId)`
-  - Removes a mapping (owner-only).
+- `function unsetCCTPChainIdToDomainId(uint256[] calldata _chainIds)`
+  - Removes the mappings for the given chain IDs (owner-only). Reverts with `InvalidConfig` on an empty array.
 
 ## CCTP Specific Parameters
 

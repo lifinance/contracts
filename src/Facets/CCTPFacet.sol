@@ -198,6 +198,7 @@ contract CCTPFacet is
         Storage storage sm = getStorage();
 
         for (uint256 i = 0; i < _chainIdConfigs.length; ) {
+            // +1 keeps domain 0 apart from an unset entry (see Storage)
             sm.cctpDomainIds[_chainIdConfigs[i].chainId] =
                 _chainIdConfigs[i].domainId +
                 1;
@@ -229,6 +230,7 @@ contract CCTPFacet is
             uint256 chainId = _chainIdConfigs[i].chainId;
             uint32 domainId = _chainIdConfigs[i].domainId;
 
+            // +1 keeps domain 0 apart from an unset entry (see Storage)
             sm.cctpDomainIds[chainId] = domainId + 1;
             emit CCTPChainIdToDomainIdSet(chainId, domainId);
 
@@ -238,9 +240,12 @@ contract CCTPFacet is
         }
     }
 
-    /// @notice Removes the CCTP domain ID mapping for a given chain ID
-    /// @param _chainId LI.FI chain ID
-    function unsetCCTPChainIdToDomainId(uint256 _chainId) external {
+    /// @notice Removes the CCTP domain ID mapping for one or more chain IDs
+    /// @param _chainIds LI.FI chain IDs
+    function unsetCCTPChainIdToDomainId(
+        uint256[] calldata _chainIds
+    ) external {
+        if (_chainIds.length == 0) revert InvalidConfig();
         LibDiamond.enforceIsContractOwner();
         Storage storage sm = getStorage();
 
@@ -248,9 +253,14 @@ contract CCTPFacet is
             revert NotInitialized();
         }
 
-        delete sm.cctpDomainIds[_chainId];
+        for (uint256 i = 0; i < _chainIds.length; ) {
+            delete sm.cctpDomainIds[_chainIds[i]];
+            emit CCTPChainIdToDomainIdUnset(_chainIds[i]);
 
-        emit CCTPChainIdToDomainIdUnset(_chainId);
+            unchecked {
+                ++i;
+            }
+        }
     }
 
     /// @notice Gets the CCTP domain ID for a given chain ID
