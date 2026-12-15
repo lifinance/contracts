@@ -84,7 +84,6 @@ Actions run is a failure not caused by the diff (step 3).
 - **Pass**: `SUCCESS` / `SKIPPED` / `NEUTRAL`. Anything not pass, in progress or ignored blocks.
 - **Ignored**: every `audit-*` check (red until the audit is filed), and checks whose
   `event` is `pull_request_review` (they run once a reviewer acts).
-- **Human gate**: `protect-critical-code`. Report its state; never try to fix it.
 - `version-control` is not exempt: a missing contract version bump is a real failure.
 
 ### 3. Fix blocking checks
@@ -178,7 +177,7 @@ Report what failed, what was tried and the PR link when:
 
 ```text
 <PR URL> — clean | stopped: <reason> | rollout, not marked ready (draft | ready)
-CI:          N passing, ignored: audit-* (expected before audit), protect-critical-code: <state>
+CI:          N passing, ignored: audit-* (expected before audit)
 CodeRabbit:  reviewed — T threads (F fixed, R replied) | not reviewed (rate limited | paused)
 Aikido:      I ignored, F fixed, M manual review | clean scan | not run (rollout)
 Olympix:     D dismissed (each with reason), F fixed | no alerts | not run (no src/**/*.sol)
