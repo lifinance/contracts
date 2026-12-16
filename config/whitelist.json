@@ -5241,6 +5241,12 @@
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
+          },
+          {
+            "address": "0x80656aa3142a935c25f730ea82de114ef4a57479",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
           }
         ],
         "xlayer": [
