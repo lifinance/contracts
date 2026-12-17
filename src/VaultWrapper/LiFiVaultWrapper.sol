@@ -808,10 +808,13 @@ contract LiFiVaultWrapper is
     ///      as a single total with no per-wallet bookkeeping, so they will be paid to the NEW
     ///      receiver set at the next `distributeFees`, not the outgoing one. Call `distributeFees`
     ///      before rotating receivers if the outgoing wallets should receive their earned share.
+    ///      `nonReentrant` because `distributeFees` reads the receiver set from storage between
+    ///      transfers: a payout hook that shrank it mid-loop would revert the whole
+    ///      distribution and hold LI.FI's payout hostage.
     /// @param _receivers The new payout wallets + bps split (1..50, non-zero, summing to 100%).
     function setIntegratorFeeReceivers(
         FeeReceiver[] calldata _receivers
-    ) external onlyOwner {
+    ) external onlyOwner nonReentrant {
         _setIntegratorFeeReceivers(_receivers);
     }
 

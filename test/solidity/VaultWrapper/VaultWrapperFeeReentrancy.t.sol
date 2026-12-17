@@ -73,6 +73,22 @@ contract ReenteringFeeOwner is IReenterHook {
     }
 }
 
+/// @notice The wrapper `owner` AND an integrator fee receiver. When paid, it shrinks the
+///         receiver set to itself, which would leave the payout loop indexing past the end.
+contract ReenteringReceiverRotator is IReenterHook {
+    LiFiVaultWrapper private wrapper;
+
+    function configure(LiFiVaultWrapper _wrapper) external {
+        wrapper = _wrapper;
+    }
+
+    function onTokensReceived() external override {
+        FeeReceiver[] memory receivers = new FeeReceiver[](1);
+        receivers[0] = FeeReceiver({ wallet: address(this), bps: 10_000 });
+        wrapper.setIntegratorFeeReceivers(receivers);
+    }
+}
+
 /// @notice Regression for the #2092 review finding 6: `distributeFees` rewrites the fee
 ///         counters after the payout transfers, so a fee booked reentrantly during a
 ///         transfer hook would be erased. `setFeeRate` is the only `_accrueFees` caller
@@ -117,23 +133,31 @@ contract VaultWrapperFeeReentrancyTest is Test {
 
         // The reentering hook contract is both the vault owner and the sole integrator fee
         // receiver, so paying it its asset-side share fires the hook mid-distribution.
-        uint16[4] memory rates = [uint16(0), 0, DEP_RATE, WD_RATE];
         FeeReceiver[] memory receivers = new FeeReceiver[](1);
         receivers[0] = FeeReceiver({ wallet: address(ownerHook), bps: 10_000 });
+        wrapper = _deployWrapper(address(ownerHook), receivers, 0);
+    }
+
+    function _deployWrapper(
+        address _admin,
+        FeeReceiver[] memory _receivers,
+        uint256 _nonce
+    ) internal returns (LiFiVaultWrapper) {
+        uint16[4] memory rates = [uint16(0), 0, DEP_RATE, WD_RATE];
 
         vm.prank(onboarder);
-        wrapper = LiFiVaultWrapper(
+        return LiFiVaultWrapper(
             factory.deploy(
                 DeployParams({
                     namespace: bytes32("Coinbase"),
-                    vaultWrapperAdmin: address(ownerHook),
+                    vaultWrapperAdmin: _admin,
                     adapter: address(adapter),
                     underlying: address(underlying),
-                    nonce: 0,
+                    nonce: _nonce,
                     fees: FeeConfig({ rateBps: rates }),
                     integratorShareBps: [SPLIT, SPLIT, SPLIT, SPLIT],
                     accessGate: address(0),
-                    receivers: receivers
+                    receivers: _receivers
                 })
             )
         );
@@ -161,6 +185,40 @@ contract VaultWrapperFeeReentrancyTest is Test {
         // LI.FI's recipient has no hook, so its side pays out normally and is not held hostage.
         assertEq(asset.balanceOf(lifiRecipient), lifiPart);
         assertEq(wrapper.lifiFeeAssets(), 0);
+    }
+
+    function test_ReceiverSetCannotBeReenteredFromDistributionHook() public {
+        ReenteringReceiverRotator rotator = new ReenteringReceiverRotator();
+        address first = makeAddr("firstReceiver");
+        address last = makeAddr("lastReceiver");
+        FeeReceiver[] memory receivers = new FeeReceiver[](3);
+        receivers[0] = FeeReceiver({ wallet: first, bps: 5_000 });
+        receivers[1] = FeeReceiver({ wallet: address(rotator), bps: 3_000 });
+        receivers[2] = FeeReceiver({ wallet: last, bps: 2_000 });
+        wrapper = _deployWrapper(address(rotator), receivers, 1);
+        rotator.configure(wrapper);
+        asset.setHookTarget(address(rotator));
+        _deposit(alice, DEPOSIT);
+        uint256 integratorPart = wrapper.integratorFeeAssets();
+        uint256 lifiPart = wrapper.lifiFeeAssets();
+
+        wrapper.distributeFees(); // must not revert
+
+        // Only the reentering wallet's own share is retained; everyone else is paid.
+        assertEq(asset.balanceOf(address(rotator)), 0);
+        assertEq(
+            wrapper.integratorFeeAssets(), (integratorPart * 3_000) / 10_000
+        );
+        // The first receiver absorbs the rounding remainder.
+        assertEq(
+            asset.balanceOf(first),
+            integratorPart - (integratorPart * 3_000) / 10_000
+                - (integratorPart * 2_000) / 10_000
+        );
+        assertEq(asset.balanceOf(last), (integratorPart * 2_000) / 10_000);
+        assertEq(asset.balanceOf(lifiRecipient), lifiPart);
+        (address wallet,) = wrapper.integratorFeeReceivers(2);
+        assertEq(wallet, last);
     }
 
     function _deposit(address _from, uint256 _amount) internal {
