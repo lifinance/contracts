@@ -71,6 +71,17 @@ contract HostileUnderlying is MockERC4626 {
     }
 }
 
+/// @notice Yield source whose `symbol()` consumes all the gas it is given.
+contract GasBurningSymbolVault is MockERC4626Underlying {
+    constructor(address _asset) MockERC4626Underlying(_asset) { }
+
+    function symbol() external pure returns (string memory) {
+        assembly {
+            invalid()
+        }
+    }
+}
+
 /// @notice Minimal ERC-4626-shaped yield source that can be configured to accept fewer
 ///         assets than requested on deposit, or return fewer on withdraw, to exercise the
 ///         wrapper's adapter-shortfall guards.
@@ -349,7 +360,7 @@ contract LiFiVaultWrapperTest is Test {
         MockERC4626 noSymbolUnderlying =
             new MockERC4626(noSymbolAsset, "Yield", "yNS");
 
-        LiFiVaultWrapper w = _deployWrapperOver(address(noSymbolUnderlying));
+        LiFiVaultWrapper w = _newWrapper(address(noSymbolUnderlying));
 
         assertEq(w.name(), "LI.FI Earn VW via yNS");
         assertEq(w.symbol(), "lfVW");
@@ -359,8 +370,8 @@ contract LiFiVaultWrapperTest is Test {
         MockERC4626 sparkVault = new MockERC4626(asset, "Spark", "sparkTKN");
         MockERC4626 fluidVault = new MockERC4626(asset, "Fluid", "fTKN");
 
-        LiFiVaultWrapper viaSpark = _deployWrapperOver(address(sparkVault));
-        LiFiVaultWrapper viaFluid = _deployWrapperOver(address(fluidVault));
+        LiFiVaultWrapper viaSpark = _newWrapper(address(sparkVault));
+        LiFiVaultWrapper viaFluid = _newWrapper(address(fluidVault));
 
         assertEq(viaSpark.name(), "LI.FI Earn TKN via sparkTKN");
         assertEq(viaFluid.name(), "LI.FI Earn TKN via fTKN");
@@ -373,15 +384,58 @@ contract LiFiVaultWrapperTest is Test {
         MockERC4626Underlying noSymbolFnVault =
             new MockERC4626Underlying(address(asset));
 
-        LiFiVaultWrapper emptySymbol =
-            _deployWrapperOver(address(emptySymbolVault));
-        LiFiVaultWrapper noSymbolFn =
-            _deployWrapperOver(address(noSymbolFnVault));
+        LiFiVaultWrapper emptySymbol = _newWrapper(address(emptySymbolVault));
+        LiFiVaultWrapper noSymbolFn = _newWrapper(address(noSymbolFnVault));
 
         assertEq(emptySymbol.name(), "LI.FI Earn TKN");
         assertEq(emptySymbol.symbol(), "lfTKN");
         assertEq(noSymbolFn.name(), "LI.FI Earn TKN");
         assertEq(noSymbolFn.symbol(), "lfTKN");
+    }
+
+    function test_NameTruncatesOversizedUnderlyingSymbol() public {
+        address vault = address(new MockERC4626Underlying(address(asset)));
+        bytes memory oversized = new bytes(5000);
+        for (uint256 i; i < oversized.length; ++i) {
+            oversized[i] = "A";
+        }
+        vm.mockCall(
+            vault,
+            abi.encodeWithSignature("symbol()"),
+            abi.encode(string(oversized))
+        );
+
+        LiFiVaultWrapper w = _newWrapper(vault);
+
+        assertEq(
+            bytes(w.name()).length, bytes("LI.FI Earn TKN via ").length + 1000
+        );
+        assertEq(w.symbol(), "lfTKN");
+    }
+
+    function test_NameOmitsYieldSourceWhenUnderlyingSymbolBurnsAllGas()
+        public
+    {
+        address vault = address(new GasBurningSymbolVault(address(asset)));
+
+        LiFiVaultWrapper w = _newWrapper(vault);
+
+        assertEq(w.name(), "LI.FI Earn TKN");
+        assertEq(w.symbol(), "lfTKN");
+    }
+
+    function test_NameReadsBytes32UnderlyingSymbol() public {
+        address vault = address(new MockERC4626Underlying(address(asset)));
+        vm.mockCall(
+            vault,
+            abi.encodeWithSignature("symbol()"),
+            abi.encode(bytes32("MKR"))
+        );
+
+        LiFiVaultWrapper w = _newWrapper(vault);
+
+        assertEq(w.name(), "LI.FI Earn TKN via MKR");
+        assertEq(w.symbol(), "lfTKN");
     }
 
     /// Deposit / pass-through ///
@@ -653,29 +707,6 @@ contract LiFiVaultWrapperTest is Test {
 
     function _splits8000() internal pure returns (uint16[4] memory) {
         return [uint16(8000), 8000, 8000, 8000];
-    }
-
-    function _deployWrapperOver(address _underlying)
-        internal
-        returns (LiFiVaultWrapper)
-    {
-        FeeConfig memory fees;
-        bytes memory initCall = abi.encodeCall(
-            LiFiVaultWrapper.initialize,
-            (
-                _underlying,
-                address(adapter),
-                vaultAdmin,
-                _splits8000(),
-                fees,
-                defaultReceivers(),
-                address(0)
-            )
-        );
-
-        return LiFiVaultWrapper(
-            address(new BeaconProxy(address(beacon), initCall))
-        );
     }
 
     function _newWrapper(address _underlying)
