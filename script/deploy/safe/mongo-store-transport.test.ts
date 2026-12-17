@@ -5,8 +5,10 @@ import {
   describe,
   expect,
   it,
+  spyOn,
   // eslint-disable-next-line import/no-unresolved
 } from 'bun:test'
+import { MongoClient } from 'mongodb'
 
 import {
   assertStoreCredentialsAreEncrypted,
@@ -299,11 +301,21 @@ describe('connectToSafeStore', () => {
     expect(message).not.toContain(USER)
   })
 
-  it('gives the VPN guidance when the store is unreachable', async () => {
-    expect(await failureFor('mongodb://127.0.0.1:1/')).toMatch(
-      /AWS Client VPN.*SC_MONGODB_URI.*ECONNREFUSED/
+  it('gives the VPN guidance and closes the client when the store is unreachable', async () => {
+    const connect = spyOn(MongoClient.prototype, 'connect').mockRejectedValue(
+      new Error('connect ECONNREFUSED')
     )
-  }, 20_000) // 20 seconds: server selection alone waits 10
+    const close = spyOn(MongoClient.prototype, 'close').mockResolvedValue()
+    try {
+      expect(await failureFor('mongodb://127.0.0.1:27017/')).toMatch(
+        /AWS Client VPN.*SC_MONGODB_URI.*ECONNREFUSED/
+      )
+      expect(close).toHaveBeenCalledTimes(1)
+    } finally {
+      connect.mockRestore()
+      close.mockRestore()
+    }
+  })
 })
 
 /**

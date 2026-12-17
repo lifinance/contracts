@@ -140,8 +140,9 @@ SC_MONGODB_URI="mongodb+srv://<user>:<pass>@<cluster-host>/"
 
 `mongodb+srv://` turns TLS on by default; don't add `tls=false`, the Safe scripts
 refuse it. Drop `directConnection=true` too if it is left over from the tunnel
-URI; `mongodb+srv://` does not support it. A literal `@`, `/`, `?` or `#` in the
-password has to be percent-encoded.
+URI; `mongodb+srv://` does not support it. Percent-encode any character in the
+password that is not a letter, digit, `-`, `_`, `.` or `~`: `@`, `/`, `?` and `#`
+break the URI, and `$` (`%24`) is expanded when a deploy script sources `.env`.
 
 #### 3. Check the connection
 
