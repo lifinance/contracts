@@ -2,10 +2,19 @@
 pragma solidity ^0.8.29;
 
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
-import { ILiFiVaultWrapper } from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapper.sol";
-import { LibVaultWrapperMath } from "lifi/VaultWrapper/libraries/LibVaultWrapperMath.sol";
-import { FeeType, FeeConfig } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { VaultWrapperFeeTestBase } from "test/solidity/VaultWrapper/VaultWrapperFeeTestBase.sol";
+import {
+    ILiFiVaultWrapper
+} from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapper.sol";
+import {
+    LibVaultWrapperMath
+} from "lifi/VaultWrapper/libraries/LibVaultWrapperMath.sol";
+import {
+    FeeType,
+    FeeConfig
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    VaultWrapperFeeTestBase
+} from "test/solidity/VaultWrapper/VaultWrapperFeeTestBase.sol";
 
 /// @notice Tests for the performance fee (EXSC-556): high-water-mark dilution charged on
 ///         share-price gains only, watermark ratcheting after crystallization, preview
@@ -33,10 +42,8 @@ contract LiFiVaultWrapperPerformanceFeeTest is VaultWrapperFeeTestBase {
 
         _simulateYield(200e18); // PPS ~1.2
 
-        uint256 expectedShares = _expectedPerf(
-            wrapper.totalSupply(),
-            wrapper.totalAssets()
-        );
+        uint256 expectedShares =
+            _expectedPerf(wrapper.totalSupply(), wrapper.totalAssets());
         assertGt(expectedShares, 0);
 
         _crystallize();
@@ -119,9 +126,7 @@ contract LiFiVaultWrapperPerformanceFeeTest is VaultWrapperFeeTestBase {
         uint256 assets = wrapper.totalAssets();
         uint256 expectedShares = _expectedPerf(supply, assets);
         uint256 expectedHwm = LibVaultWrapperMath.pricePerShare(
-            supply + expectedShares,
-            assets,
-            wrapper.shareDecimalsOffset()
+            supply + expectedShares, assets, wrapper.shareDecimalsOffset()
         );
 
         _crystallize();
@@ -208,9 +213,7 @@ contract LiFiVaultWrapperPerformanceFeeTest is VaultWrapperFeeTestBase {
         uint256 supply = wrapper.totalSupply();
         uint256 assets = wrapper.totalAssets();
         uint256 mgmtFeeAssets = LibVaultWrapperMath.managementFeeAssets({
-            _totalAssets: assets,
-            _rateBps: MGMT_RATE,
-            _elapsed: YEAR
+            _totalAssets: assets, _rateBps: MGMT_RATE, _elapsed: YEAR
         });
         uint256 mgmtShares = LibVaultWrapperMath.dilutionShares({
             _feeAssets: mgmtFeeAssets,
@@ -362,10 +365,8 @@ contract LiFiVaultWrapperPerformanceFeeTest is VaultWrapperFeeTestBase {
         _deposit(alice, DEPOSIT);
         _simulateYield(200e18);
 
-        uint256 expectedShares = _expectedPerf(
-            wrapper.totalSupply(),
-            wrapper.totalAssets()
-        );
+        uint256 expectedShares =
+            _expectedPerf(wrapper.totalSupply(), wrapper.totalAssets());
         assertGt(expectedShares, 0);
 
         // Turning the fee off prices the pending gain at the OLD rate first.
@@ -405,16 +406,13 @@ contract LiFiVaultWrapperPerformanceFeeTest is VaultWrapperFeeTestBase {
         uint16[4] memory rates = [PERF_RATE, 0, 0, 0];
         // Performance split differs from every other type's share (all zero here).
         wrapper = _newWrapperWithSplits(
-            FeeConfig({ rateBps: rates }),
-            [uint16(4500), 0, 0, 0]
+            FeeConfig({ rateBps: rates }), [uint16(4500), 0, 0, 0]
         );
         _deposit(alice, DEPOSIT);
         _simulateYield(200e18);
 
-        uint256 expectedShares = _expectedPerf(
-            wrapper.totalSupply(),
-            wrapper.totalAssets()
-        );
+        uint256 expectedShares =
+            _expectedPerf(wrapper.totalSupply(), wrapper.totalAssets());
 
         _crystallize();
 
@@ -488,29 +486,26 @@ contract LiFiVaultWrapperPerformanceFeeTest is VaultWrapperFeeTestBase {
         underlying.deposit(_assets, address(wrapper));
     }
 
-    function _newWrapperPerfOnly(
-        uint16 _rate
-    ) internal returns (LiFiVaultWrapper) {
+    function _newWrapperPerfOnly(uint16 _rate)
+        internal
+        returns (LiFiVaultWrapper)
+    {
         uint16[4] memory rates = [_rate, 0, 0, 0];
 
-        return
-            _newWrapperWithSplits(
-                FeeConfig({ rateBps: rates }),
-                [SPLIT, SPLIT, SPLIT, SPLIT]
-            );
+        return _newWrapperWithSplits(
+            FeeConfig({ rateBps: rates }), [SPLIT, SPLIT, SPLIT, SPLIT]
+        );
     }
 
-    function _newWrapperPerfAndMgmt(
-        uint16 _perf,
-        uint16 _mgmt
-    ) internal returns (LiFiVaultWrapper) {
+    function _newWrapperPerfAndMgmt(uint16 _perf, uint16 _mgmt)
+        internal
+        returns (LiFiVaultWrapper)
+    {
         uint16[4] memory rates = [_perf, _mgmt, 0, 0];
 
-        return
-            _newWrapperWithSplits(
-                FeeConfig({ rateBps: rates }),
-                [SPLIT, SPLIT, SPLIT, SPLIT]
-            );
+        return _newWrapperWithSplits(
+            FeeConfig({ rateBps: rates }), [SPLIT, SPLIT, SPLIT, SPLIT]
+        );
     }
 
     /// @dev Stands up the full factory stack and deploys an instance so `setFeeRate`
@@ -521,10 +516,11 @@ contract LiFiVaultWrapperPerformanceFeeTest is VaultWrapperFeeTestBase {
 
     /// @dev Replicates the pending performance fee for a given state against the
     ///      wrapper's stored watermark, mirroring `_pendingPerformanceFee`.
-    function _expectedPerf(
-        uint256 _supply,
-        uint256 _assets
-    ) internal view returns (uint256) {
+    function _expectedPerf(uint256 _supply, uint256 _assets)
+        internal
+        view
+        returns (uint256)
+    {
         uint256 feeAssets = LibVaultWrapperMath.performanceFeeAssets({
             _totalAssets: _assets,
             _totalSupply: _supply,
@@ -533,32 +529,27 @@ contract LiFiVaultWrapperPerformanceFeeTest is VaultWrapperFeeTestBase {
             _decimalsOffset: wrapper.shareDecimalsOffset()
         });
 
-        return
-            LibVaultWrapperMath.dilutionShares({
-                _feeAssets: feeAssets,
-                _totalSupply: _supply,
-                _totalAssets: _assets,
-                _decimalsOffset: wrapper.shareDecimalsOffset()
-            });
+        return LibVaultWrapperMath.dilutionShares({
+            _feeAssets: feeAssets,
+            _totalSupply: _supply,
+            _totalAssets: _assets,
+            _decimalsOffset: wrapper.shareDecimalsOffset()
+        });
     }
 
     function _pps() internal view returns (uint256) {
-        return
-            LibVaultWrapperMath.pricePerShare(
-                wrapper.totalSupply(),
-                wrapper.totalAssets(),
-                wrapper.shareDecimalsOffset()
-            );
+        return LibVaultWrapperMath.pricePerShare(
+            wrapper.totalSupply(),
+            wrapper.totalAssets(),
+            wrapper.shareDecimalsOffset()
+        );
     }
 
     /// @dev The empty-vault (par) price-per-share, which scales with the offset:
     ///      1:1 in asset terms but divided by 10 ** offset in raw share terms.
     function _parPps() internal view returns (uint256) {
-        return
-            LibVaultWrapperMath.pricePerShare(
-                0,
-                0,
-                wrapper.shareDecimalsOffset()
-            );
+        return LibVaultWrapperMath.pricePerShare(
+            0, 0, wrapper.shareDecimalsOffset()
+        );
     }
 }

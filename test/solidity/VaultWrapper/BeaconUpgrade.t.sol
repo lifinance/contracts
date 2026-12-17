@@ -2,22 +2,36 @@
 pragma solidity ^0.8.29;
 
 import { Test } from "forge-std/Test.sol";
-import { UpgradeableBeacon } from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
-import { TransparentUpgradeableProxy } from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
+import {
+    UpgradeableBeacon
+} from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
+import {
+    TransparentUpgradeableProxy
+} from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
 import { Ownable } from "@openzeppelin/contracts/access/Ownable.sol";
-import { LiFiVaultWrapperFactory } from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
+import {
+    LiFiVaultWrapperFactory
+} from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
 import { ERC4626Adapter } from "lifi/VaultWrapper/adapters/ERC4626Adapter.sol";
 import { MockERC4626Underlying } from "./mocks/MockERC4626Underlying.sol";
 import { MockERC20 } from "solmate/test/utils/mocks/MockERC20.sol";
-import { DeployParams, FeeConfig, FactoryInitParams } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { defaultReceivers } from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
+import {
+    DeployParams,
+    FeeConfig,
+    FactoryInitParams
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    defaultReceivers
+} from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
 
 /// @notice Upgrade target proving a beacon upgrade is observable through clones:
 ///         inherits LiFiVaultWrapper (identical storage + interface) and adds a
 ///         version() selector absent from V1.
 contract MockVaultWrapperV2 is LiFiVaultWrapper {
-    constructor(address _expectedFactory) LiFiVaultWrapper(_expectedFactory) {}
+    constructor(address _expectedFactory)
+        LiFiVaultWrapper(_expectedFactory)
+    { }
 
     function version() external pure returns (uint256) {
         return 2;
@@ -45,8 +59,7 @@ contract BeaconUpgradeTest is Test {
         // the factory logic: implV1 (n), implV2 (n+1), beacon (n+2), proxy (n+3).
         LiFiVaultWrapperFactory logic = new LiFiVaultWrapperFactory();
         address predictedProxy = vm.computeCreateAddress(
-            address(this),
-            vm.getNonce(address(this)) + 3
+            address(this), vm.getNonce(address(this)) + 3
         );
         implV1 = new LiFiVaultWrapper(predictedProxy);
         implV2 = new MockVaultWrapperV2(predictedProxy);
@@ -59,16 +72,12 @@ contract BeaconUpgradeTest is Test {
         initParams.lifiFeeRecipient = lifiRecipient;
         initParams.defaultIntegratorShareBps = 8000;
 
-        bytes memory initData = abi.encodeCall(
-            LiFiVaultWrapperFactory.initialize,
-            (initParams)
-        );
+        bytes memory initData =
+            abi.encodeCall(LiFiVaultWrapperFactory.initialize, (initParams));
         factory = LiFiVaultWrapperFactory(
             address(
                 new TransparentUpgradeableProxy(
-                    address(logic),
-                    owner,
-                    initData
+                    address(logic), owner, initData
                 )
             )
         );
@@ -132,8 +141,7 @@ contract BeaconUpgradeTest is Test {
         vm.prank(attacker);
         vm.expectRevert(
             abi.encodeWithSelector(
-                Ownable.OwnableUnauthorizedAccount.selector,
-                attacker
+                Ownable.OwnableUnauthorizedAccount.selector, attacker
             )
         );
         beacon.upgradeTo(address(implV2));
@@ -147,8 +155,7 @@ contract BeaconUpgradeTest is Test {
         vm.prank(owner);
         vm.expectRevert(
             abi.encodeWithSelector(
-                UpgradeableBeacon.BeaconInvalidImplementation.selector,
-                eoa
+                UpgradeableBeacon.BeaconInvalidImplementation.selector, eoa
             )
         );
         beacon.upgradeTo(eoa);

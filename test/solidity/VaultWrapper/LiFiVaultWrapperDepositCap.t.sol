@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: LGPL-3.0-only
 pragma solidity ^0.8.29;
 
-import { ERC4626Upgradeable } from "@openzeppelin/contracts-upgradeable/token/ERC20/extensions/ERC4626Upgradeable.sol";
+import {
+    ERC4626Upgradeable
+} from "@openzeppelin/contracts-upgradeable/token/ERC20/extensions/ERC4626Upgradeable.sol";
 import { MockERC20 } from "solmate/test/utils/mocks/MockERC20.sol";
-import { FeeConfig, DeployParams, FeeReceiver } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { VaultWrapperFactoryStackBase } from "test/solidity/VaultWrapper/VaultWrapperFactoryStackBase.sol";
-import { MockDepositCappedERC4626 } from "test/solidity/VaultWrapper/mocks/MockDepositCappedERC4626.sol";
+import {
+    FeeConfig,
+    DeployParams,
+    FeeReceiver
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    VaultWrapperFactoryStackBase
+} from "test/solidity/VaultWrapper/VaultWrapperFactoryStackBase.sol";
+import {
+    MockDepositCappedERC4626
+} from "test/solidity/VaultWrapper/mocks/MockDepositCappedERC4626.sol";
 
 /// @notice Entry-side mirror of LiFiVaultWrapperLiquidityTest: proves `maxDeposit`/`maxMint`
 ///         fold the yield source's inflow cap so a caller that respects the reported max
@@ -40,18 +50,17 @@ contract LiFiVaultWrapperDepositCapTest is VaultWrapperFactoryStackBase {
         FeeReceiver[] memory receivers = new FeeReceiver[](1);
         receivers[0] = FeeReceiver({ wallet: integrator, bps: 10000 });
 
-        return
-            DeployParams({
-                namespace: bytes32("LI.FI-Earn"),
-                vaultWrapperAdmin: vaultAdmin,
-                adapter: address(adapter),
-                underlying: address(source),
-                nonce: 0,
-                fees: FeeConfig({ rateBps: [uint16(0), 0, 0, 0] }),
-                integratorShareBps: [uint16(8000), 8000, 8000, 8000],
-                accessGate: address(0),
-                receivers: receivers
-            });
+        return DeployParams({
+            namespace: bytes32("LI.FI-Earn"),
+            vaultWrapperAdmin: vaultAdmin,
+            adapter: address(adapter),
+            underlying: address(source),
+            nonce: 0,
+            fees: FeeConfig({ rateBps: [uint16(0), 0, 0, 0] }),
+            integratorShareBps: [uint16(8000), 8000, 8000, 8000],
+            accessGate: address(0),
+            receivers: receivers
+        });
     }
 
     function test_MaxDepositUnlimitedWhenSourceUncapped() public view {

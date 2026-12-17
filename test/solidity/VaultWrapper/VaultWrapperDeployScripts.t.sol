@@ -2,18 +2,35 @@
 pragma solidity ^0.8.29;
 
 import { Test } from "forge-std/Test.sol";
-import { TimelockController } from "@openzeppelin/contracts/governance/TimelockController.sol";
-import { UpgradeableBeacon } from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
+import {
+    TimelockController
+} from "@openzeppelin/contracts/governance/TimelockController.sol";
+import {
+    UpgradeableBeacon
+} from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
 import { CREATE3Factory } from "create3-factory/CREATE3Factory.sol";
 import { ICREATE3Factory } from "create3-factory/ICREATE3Factory.sol";
-import { LiFiVaultWrapperFactory } from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
+import {
+    LiFiVaultWrapperFactory
+} from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
 import { ERC4626Adapter } from "lifi/VaultWrapper/adapters/ERC4626Adapter.sol";
-import { FeeType, FeeBounds } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { DeployLiFiVaultWrapperFactory } from "../../../script/deploy/vaultWrapper/DeployLiFiVaultWrapperFactory.s.sol";
-import { UpdateVaultWrapperConfig } from "../../../script/deploy/vaultWrapper/UpdateVaultWrapperConfig.s.sol";
-import { ProxyAdmin } from "@openzeppelin/contracts/proxy/transparent/ProxyAdmin.sol";
-import { VaultWrapperFactoryDeployer } from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
+import {
+    FeeType,
+    FeeBounds
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    DeployLiFiVaultWrapperFactory
+} from "../../../script/deploy/vaultWrapper/DeployLiFiVaultWrapperFactory.s.sol";
+import {
+    UpdateVaultWrapperConfig
+} from "../../../script/deploy/vaultWrapper/UpdateVaultWrapperConfig.s.sol";
+import {
+    ProxyAdmin
+} from "@openzeppelin/contracts/proxy/transparent/ProxyAdmin.sol";
+import {
+    VaultWrapperFactoryDeployer
+} from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
 
 /// @title VaultWrapperDeployScriptsTest
 /// @author LI.FI (https://li.fi)
@@ -48,9 +65,7 @@ contract VaultWrapperDeployScriptsTest is Test {
         configScript = new UpdateVaultWrapperConfig();
 
         (factory, timelock, beacon, impl, adapter) = deployScript.deploySystem(
-            _config(multisig),
-            deployerPk,
-            "vw-test"
+            _config(multisig), deployerPk, "vw-test"
         );
     }
 
@@ -88,11 +103,7 @@ contract VaultWrapperDeployScriptsTest is Test {
             UpgradeableBeacon beacon2,
             LiFiVaultWrapper impl2,
             ERC4626Adapter adapter2
-        ) = deployScript.deploySystem(
-                _config(multisig),
-                deployerPk,
-                "vw-test"
-            );
+        ) = deployScript.deploySystem(_config(multisig), deployerPk, "vw-test");
 
         assertEq(address(factory2), address(factory));
         assertEq(address(timelock2), address(timelock));
@@ -111,9 +122,8 @@ contract VaultWrapperDeployScriptsTest is Test {
         // Re-running under the same salt after changing a role resolves the STALE
         // factory (CREATE3 salt excludes constructor args), so _verifyWiring must
         // catch that the live wiring no longer matches the corrected config.
-        DeployLiFiVaultWrapperFactory.DeployConfig memory changed = _config(
-            multisig
-        );
+        DeployLiFiVaultWrapperFactory.DeployConfig memory changed =
+            _config(multisig);
         changed.emergencyPauser = makeAddr("newPauser");
 
         vm.expectRevert(
@@ -133,19 +143,15 @@ contract VaultWrapperDeployScriptsTest is Test {
         assertTrue(factory.allowedUnderlying(underlying));
         assertEq(factory.defaultIntegratorShareBps(), TEST_SPLIT_BPS);
 
-        (uint16 perfMin, uint16 perfMax) = factory.feeBounds(
-            FeeType.Performance
-        );
+        (uint16 perfMin, uint16 perfMax) =
+            factory.feeBounds(FeeType.Performance);
         assertEq(perfMin, 0);
         assertEq(perfMax, 5000);
     }
 
     function test_ConfigBatch_IsEmptyRightAfterDeploy() public view {
-        UpdateVaultWrapperConfig.Batch memory batch = configScript.buildBatch(
-            factory,
-            address(adapter),
-            _desired()
-        );
+        UpdateVaultWrapperConfig.Batch memory batch =
+            configScript.buildBatch(factory, address(adapter), _desired());
 
         assertEq(batch.targets.length, 0);
     }
@@ -159,11 +165,8 @@ contract VaultWrapperDeployScriptsTest is Test {
         desired.allowedUnderlyings[0] = underlying;
         desired.allowedUnderlyings[1] = newUnderlying;
 
-        UpdateVaultWrapperConfig.Batch memory batch = configScript.buildBatch(
-            factory,
-            address(adapter),
-            desired
-        );
+        UpdateVaultWrapperConfig.Batch memory batch =
+            configScript.buildBatch(factory, address(adapter), desired);
 
         assertEq(batch.targets.length, 1);
         assertEq(batch.delay, MIN_DELAY);
@@ -190,11 +193,8 @@ contract VaultWrapperDeployScriptsTest is Test {
 
         assertTrue(factory.allowedUnderlying(newUnderlying));
 
-        UpdateVaultWrapperConfig.Batch memory rerun = configScript.buildBatch(
-            factory,
-            address(adapter),
-            desired
-        );
+        UpdateVaultWrapperConfig.Batch memory rerun =
+            configScript.buildBatch(factory, address(adapter), desired);
 
         assertEq(rerun.targets.length, 0);
     }
@@ -207,8 +207,7 @@ contract VaultWrapperDeployScriptsTest is Test {
     function testRevert_CheckBpsOnTruncatingValue() public {
         vm.expectRevert(
             abi.encodeWithSelector(
-                UpdateVaultWrapperConfig.BpsOutOfRange.selector,
-                uint256(65536)
+                UpdateVaultWrapperConfig.BpsOutOfRange.selector, uint256(65536)
             )
         );
 
@@ -218,17 +217,14 @@ contract VaultWrapperDeployScriptsTest is Test {
     function testRevert_CheckBpsAboveMax() public {
         vm.expectRevert(
             abi.encodeWithSelector(
-                UpdateVaultWrapperConfig.BpsOutOfRange.selector,
-                uint256(10000)
+                UpdateVaultWrapperConfig.BpsOutOfRange.selector, uint256(10000)
             )
         );
 
         configScript.checkBps(10000, 9999);
     }
 
-    function _config(
-        address _multisig
-    )
+    function _config(address _multisig)
         internal
         view
         returns (DeployLiFiVaultWrapperFactory.DeployConfig memory cfg)

@@ -5,9 +5,16 @@ import { MockERC20 } from "solmate/test/utils/mocks/MockERC20.sol";
 import { MockERC4626 } from "solmate/test/utils/mocks/MockERC4626.sol";
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
 import { ERC4626Adapter } from "lifi/VaultWrapper/adapters/ERC4626Adapter.sol";
-import { LibVaultWrapperMath } from "lifi/VaultWrapper/libraries/LibVaultWrapperMath.sol";
-import { FeeType, FeeConfig } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { VaultWrapperFeeTestBase } from "test/solidity/VaultWrapper/VaultWrapperFeeTestBase.sol";
+import {
+    LibVaultWrapperMath
+} from "lifi/VaultWrapper/libraries/LibVaultWrapperMath.sol";
+import {
+    FeeType,
+    FeeConfig
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    VaultWrapperFeeTestBase
+} from "test/solidity/VaultWrapper/VaultWrapperFeeTestBase.sol";
 
 /// @notice Regression tests for two performance-fee watermark defects: (1) a pre-seed
 ///         donation to the empty wrapper being booked as gain against the first depositor,
@@ -17,16 +24,15 @@ import { VaultWrapperFeeTestBase } from "test/solidity/VaultWrapper/VaultWrapper
 contract PerfFeeDonationWatermarkTest is VaultWrapperFeeTestBase {
     uint16 internal constant PERF_RATE = 2000; // 20% of gains
 
-    function _newWrapperPerfOnly(
-        uint16 _rate
-    ) internal returns (LiFiVaultWrapper) {
+    function _newWrapperPerfOnly(uint16 _rate)
+        internal
+        returns (LiFiVaultWrapper)
+    {
         uint16[4] memory rates = [_rate, 0, 0, 0];
 
-        return
-            _newWrapperWithSplits(
-                FeeConfig({ rateBps: rates }),
-                [SPLIT, SPLIT, SPLIT, SPLIT]
-            );
+        return _newWrapperWithSplits(
+            FeeConfig({ rateBps: rates }), [SPLIT, SPLIT, SPLIT, SPLIT]
+        );
     }
 
     /// @dev Principal-free accrual trigger that keeps the fee counters intact:
@@ -47,12 +53,9 @@ contract PerfFeeDonationWatermarkTest is VaultWrapperFeeTestBase {
     }
 
     function _parPps() internal view returns (uint256) {
-        return
-            LibVaultWrapperMath.pricePerShare(
-                0,
-                0,
-                wrapper.shareDecimalsOffset()
-            );
+        return LibVaultWrapperMath.pricePerShare(
+            0, 0, wrapper.shareDecimalsOffset()
+        );
     }
 
     function test_DonationToEmptyWrapperNotChargedToFirstDepositor() public {
@@ -76,9 +79,7 @@ contract PerfFeeDonationWatermarkTest is VaultWrapperFeeTestBase {
 
         // Alice keeps essentially her full principal (only sub-wei virtual-offset rounding
         // dust) — never the ~20% haircut the pre-fix watermark produced.
-        uint256 aliceAssets = wrapper.convertToAssets(
-            wrapper.balanceOf(alice)
-        );
+        uint256 aliceAssets = wrapper.convertToAssets(wrapper.balanceOf(alice));
         assertGe(aliceAssets, (DEPOSIT * 9999) / 10_000);
     }
 
@@ -105,9 +106,7 @@ contract PerfFeeDonationWatermarkTest is VaultWrapperFeeTestBase {
 
         assertEq(_accruedFeeShares(), 0);
 
-        uint256 aliceAssets = wrapper.convertToAssets(
-            wrapper.balanceOf(alice)
-        );
+        uint256 aliceAssets = wrapper.convertToAssets(wrapper.balanceOf(alice));
         assertGe(aliceAssets, (DEPOSIT * 9999) / 10_000);
     }
 

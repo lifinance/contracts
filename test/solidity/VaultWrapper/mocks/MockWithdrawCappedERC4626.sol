@@ -16,28 +16,29 @@ contract MockWithdrawCappedERC4626 is MockERC4626 {
 
     uint256 public withdrawCap;
 
-    constructor(
-        ERC20 _asset,
-        string memory _name,
-        string memory _symbol
-    ) MockERC4626(_asset, _name, _symbol) {}
+    constructor(ERC20 _asset, string memory _name, string memory _symbol)
+        MockERC4626(_asset, _name, _symbol)
+    { }
 
     function setWithdrawCap(uint256 _assets) external {
         withdrawCap = _assets;
     }
 
-    function maxWithdraw(
-        address owner
-    ) public view override returns (uint256) {
+    function maxWithdraw(address owner)
+        public
+        view
+        override
+        returns (uint256)
+    {
         uint256 own = convertToAssets(balanceOf[owner]);
         return own < withdrawCap ? own : withdrawCap;
     }
 
-    function withdraw(
-        uint256 assets,
-        address receiver,
-        address owner
-    ) public override returns (uint256) {
+    function withdraw(uint256 assets, address receiver, address owner)
+        public
+        override
+        returns (uint256)
+    {
         if (assets > maxWithdraw(owner)) revert WithdrawExceedsCap();
 
         return super.withdraw(assets, receiver, owner);

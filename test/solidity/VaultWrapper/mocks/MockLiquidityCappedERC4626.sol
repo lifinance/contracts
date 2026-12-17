@@ -17,19 +17,20 @@ contract MockLiquidityCappedERC4626 is MockERC4626 {
 
     uint256 public withdrawableAssets;
 
-    constructor(
-        ERC20 _asset,
-        string memory _name,
-        string memory _symbol
-    ) MockERC4626(_asset, _name, _symbol) {}
+    constructor(ERC20 _asset, string memory _name, string memory _symbol)
+        MockERC4626(_asset, _name, _symbol)
+    { }
 
     function setWithdrawable(uint256 _assets) external {
         withdrawableAssets = _assets;
     }
 
-    function maxWithdraw(
-        address owner
-    ) public view override returns (uint256) {
+    function maxWithdraw(address owner)
+        public
+        view
+        override
+        returns (uint256)
+    {
         uint256 own = convertToAssets(balanceOf[owner]);
         return own < withdrawableAssets ? own : withdrawableAssets;
     }
@@ -40,22 +41,26 @@ contract MockLiquidityCappedERC4626 is MockERC4626 {
         return own < capShares ? own : capShares;
     }
 
-    function withdraw(
-        uint256 assets,
-        address receiver,
-        address owner
-    ) public override returns (uint256) {
-        if (assets > maxWithdraw(owner)) revert WithdrawExceedsLiquidity();
+    function withdraw(uint256 assets, address receiver, address owner)
+        public
+        override
+        returns (uint256)
+    {
+        if (assets > maxWithdraw(owner)) {
+            revert WithdrawExceedsLiquidity();
+        }
 
         return super.withdraw(assets, receiver, owner);
     }
 
-    function redeem(
-        uint256 shares,
-        address receiver,
-        address owner
-    ) public override returns (uint256) {
-        if (shares > maxRedeem(owner)) revert WithdrawExceedsLiquidity();
+    function redeem(uint256 shares, address receiver, address owner)
+        public
+        override
+        returns (uint256)
+    {
+        if (shares > maxRedeem(owner)) {
+            revert WithdrawExceedsLiquidity();
+        }
 
         return super.redeem(shares, receiver, owner);
     }

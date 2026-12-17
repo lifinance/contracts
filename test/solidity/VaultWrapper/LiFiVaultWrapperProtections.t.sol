@@ -1,13 +1,22 @@
 // SPDX-License-Identifier: LGPL-3.0-only
 pragma solidity ^0.8.29;
 
-import { BeaconProxy } from "@openzeppelin/contracts/proxy/beacon/BeaconProxy.sol";
+import {
+    BeaconProxy
+} from "@openzeppelin/contracts/proxy/beacon/BeaconProxy.sol";
 import { MockERC20 } from "solmate/test/utils/mocks/MockERC20.sol";
 import { MockERC4626 } from "solmate/test/utils/mocks/MockERC4626.sol";
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
-import { ILiFiVaultWrapper } from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapper.sol";
-import { FeeConfig, FeeType } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { VaultWrapperFeeTestBase } from "test/solidity/VaultWrapper/VaultWrapperFeeTestBase.sol";
+import {
+    ILiFiVaultWrapper
+} from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapper.sol";
+import {
+    FeeConfig,
+    FeeType
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    VaultWrapperFeeTestBase
+} from "test/solidity/VaultWrapper/VaultWrapperFeeTestBase.sol";
 
 /// @notice The wrapper's protection layer (EXSC-414): EIP-5143 slippage-guarded
 ///         entrypoints, the asset-derived virtual-share decimals offset
@@ -47,9 +56,7 @@ contract LiFiVaultWrapperProtectionsTest is VaultWrapperFeeTestBase {
 
         vm.expectRevert(
             abi.encodeWithSelector(
-                ILiFiVaultWrapper.SlippageExceeded.selector,
-                quoted,
-                quoted + 1
+                ILiFiVaultWrapper.SlippageExceeded.selector, quoted, quoted + 1
             )
         );
 
@@ -78,9 +85,7 @@ contract LiFiVaultWrapperProtectionsTest is VaultWrapperFeeTestBase {
 
         vm.expectRevert(
             abi.encodeWithSelector(
-                ILiFiVaultWrapper.SlippageExceeded.selector,
-                quoted,
-                quoted - 1
+                ILiFiVaultWrapper.SlippageExceeded.selector, quoted, quoted - 1
             )
         );
 
@@ -108,9 +113,7 @@ contract LiFiVaultWrapperProtectionsTest is VaultWrapperFeeTestBase {
         vm.prank(alice);
         vm.expectRevert(
             abi.encodeWithSelector(
-                ILiFiVaultWrapper.SlippageExceeded.selector,
-                quoted,
-                quoted - 1
+                ILiFiVaultWrapper.SlippageExceeded.selector, quoted, quoted - 1
             )
         );
 
@@ -136,9 +139,7 @@ contract LiFiVaultWrapperProtectionsTest is VaultWrapperFeeTestBase {
         vm.prank(alice);
         vm.expectRevert(
             abi.encodeWithSelector(
-                ILiFiVaultWrapper.SlippageExceeded.selector,
-                quoted,
-                quoted + 1
+                ILiFiVaultWrapper.SlippageExceeded.selector, quoted, quoted + 1
             )
         );
 
@@ -165,9 +166,7 @@ contract LiFiVaultWrapperProtectionsTest is VaultWrapperFeeTestBase {
 
         vm.expectRevert(
             abi.encodeWithSelector(
-                ILiFiVaultWrapper.SlippageExceeded.selector,
-                repriced,
-                quoted
+                ILiFiVaultWrapper.SlippageExceeded.selector, repriced, quoted
             )
         );
 
@@ -289,11 +288,8 @@ contract LiFiVaultWrapperProtectionsTest is VaultWrapperFeeTestBase {
         // shares absorb a pro-rata part of the donation, so griefing burns the
         // attacker's own capital without extracting the victim's.
         vm.prank(attacker);
-        uint256 attackerOut = wrapper6.redeem(
-            attackerShares,
-            attacker,
-            attacker
-        );
+        uint256 attackerOut =
+            wrapper6.redeem(attackerShares, attacker, attacker);
 
         assertLt(attackerOut, seeded + donated);
     }
@@ -335,11 +331,8 @@ contract LiFiVaultWrapperProtectionsTest is VaultWrapperFeeTestBase {
 
         // The attacker still recovers strictly less than the attack cost.
         vm.prank(attacker);
-        uint256 attackerOut = wrapper.redeem(
-            attackerShares,
-            attacker,
-            attacker
-        );
+        uint256 attackerOut =
+            wrapper.redeem(attackerShares, attacker, attacker);
 
         assertLt(attackerOut, seeded + donated);
     }
@@ -374,8 +367,7 @@ contract LiFiVaultWrapperProtectionsTest is VaultWrapperFeeTestBase {
 
         vm.expectRevert(
             abi.encodeWithSelector(
-                ILiFiVaultWrapper.ZeroSharesMinted.selector,
-                victimDeposit
+                ILiFiVaultWrapper.ZeroSharesMinted.selector, victimDeposit
             )
         );
 
@@ -413,8 +405,7 @@ contract LiFiVaultWrapperProtectionsTest is VaultWrapperFeeTestBase {
 
         vm.expectRevert(
             abi.encodeWithSelector(
-                ILiFiVaultWrapper.ZeroSharesMinted.selector,
-                victimDeposit
+                ILiFiVaultWrapper.ZeroSharesMinted.selector, victimDeposit
             )
         );
 
@@ -496,8 +487,7 @@ contract LiFiVaultWrapperProtectionsTest is VaultWrapperFeeTestBase {
         assertGt(shares, 0);
         assertLt(wrapper.totalSupply(), 10 ** wrapper.shareDecimalsOffset());
 
-        uint256 oneShareBound = donated /
-            (10 ** wrapper.shareDecimalsOffset());
+        uint256 oneShareBound = donated / (10 ** wrapper.shareDecimalsOffset());
         vm.prank(victim);
         uint256 redeemed = wrapper.redeem(shares, victim, victim);
 
@@ -574,16 +564,14 @@ contract LiFiVaultWrapperProtectionsTest is VaultWrapperFeeTestBase {
         FeeConfig memory fees;
 
         return
-            _newWrapperFor(
-                address(source),
-                fees,
-                [SPLIT, SPLIT, SPLIT, SPLIT]
-            );
+            _newWrapperFor(address(source), fees, [SPLIT, SPLIT, SPLIT, SPLIT]);
     }
 
-    function _initCallFor(
-        address _underlying
-    ) internal view returns (bytes memory) {
+    function _initCallFor(address _underlying)
+        internal
+        view
+        returns (bytes memory)
+    {
         FeeConfig memory fees;
 
         return _initFor(_underlying, fees, [SPLIT, SPLIT, SPLIT, SPLIT]);
@@ -611,7 +599,7 @@ contract OversizedDecimalsToken {
 /// @dev Asset stub whose decimals() call succeeds but returns zero-length data, the
 ///      non-compliant-token case OZ's probe reads as a successful call.
 contract EmptyReturnDecimalsToken {
-    fallback() external payable {}
+    fallback() external payable { }
 }
 
 /// @dev Minimal ERC-4626-shaped underlying exposing only asset(), so the wrapper resolves

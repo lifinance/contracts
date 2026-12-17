@@ -7,8 +7,12 @@ import { MockERC4626 } from "solmate/test/utils/mocks/MockERC4626.sol";
 import { ERC4626Adapter } from "lifi/VaultWrapper/adapters/ERC4626Adapter.sol";
 import { IYieldAdapter } from "lifi/VaultWrapper/interfaces/IYieldAdapter.sol";
 import { MockERC4626Underlying } from "../mocks/MockERC4626Underlying.sol";
-import { MockLiquidityCappedERC4626 } from "../mocks/MockLiquidityCappedERC4626.sol";
-import { MockWithdrawCappedERC4626 } from "../mocks/MockWithdrawCappedERC4626.sol";
+import {
+    MockLiquidityCappedERC4626
+} from "../mocks/MockLiquidityCappedERC4626.sol";
+import {
+    MockWithdrawCappedERC4626
+} from "../mocks/MockWithdrawCappedERC4626.sol";
 
 contract ERC4626AdapterTest is Test {
     ERC4626Adapter internal adapter;
@@ -23,9 +27,8 @@ contract ERC4626AdapterTest is Test {
     }
 
     function test_ResolveAssetReturnsAssetForValidVault() public {
-        MockERC4626Underlying resolveVault = new MockERC4626Underlying(
-            assetToken
-        );
+        MockERC4626Underlying resolveVault =
+            new MockERC4626Underlying(assetToken);
         assertEq(adapter.resolveAsset(address(resolveVault)), assetToken);
     }
 
@@ -35,9 +38,8 @@ contract ERC4626AdapterTest is Test {
     }
 
     function test_ResolveAssetRevertsOnZeroAsset() public {
-        MockERC4626Underlying zeroAssetVault = new MockERC4626Underlying(
-            address(0)
-        );
+        MockERC4626Underlying zeroAssetVault =
+            new MockERC4626Underlying(address(0));
         vm.expectRevert(IYieldAdapter.AssetResolutionFailed.selector);
         adapter.resolveAsset(address(zeroAssetVault));
     }
@@ -55,17 +57,13 @@ contract ERC4626AdapterTest is Test {
 
     function test_MaxWithdrawableValueIsZeroForEmptyHolder() public {
         assertEq(
-            adapter.maxWithdrawableValue(address(vault), makeAddr("nobody")),
-            0
+            adapter.maxWithdrawableValue(address(vault), makeAddr("nobody")), 0
         );
     }
 
     function test_MaxWithdrawableValueCapsAtSourceLiquidity() public {
-        MockLiquidityCappedERC4626 capped = new MockLiquidityCappedERC4626(
-            asset,
-            "Capped",
-            "cTKN"
-        );
+        MockLiquidityCappedERC4626 capped =
+            new MockLiquidityCappedERC4626(asset, "Capped", "cTKN");
         asset.mint(address(this), 1_000e18);
         asset.approve(address(capped), 1_000e18);
         capped.deposit(1_000e18, address(this));
@@ -79,11 +77,8 @@ contract ERC4626AdapterTest is Test {
     }
 
     function test_MaxWithdrawableValueClampsToWithdrawAxis() public {
-        MockWithdrawCappedERC4626 capped = new MockWithdrawCappedERC4626(
-            asset,
-            "WithdrawCapped",
-            "wcTKN"
-        );
+        MockWithdrawCappedERC4626 capped =
+            new MockWithdrawCappedERC4626(asset, "WithdrawCapped", "wcTKN");
         asset.mint(address(this), 1_000e18);
         asset.approve(address(capped), 1_000e18);
         capped.deposit(1_000e18, address(this));
@@ -93,8 +88,7 @@ contract ERC4626AdapterTest is Test {
         // at 300e18. The adapter must report the withdraw-axis limit, since the wrapper
         // exits via `withdraw`; reading maxRedeem alone would over-report 1_000e18.
         assertEq(
-            capped.convertToAssets(capped.maxRedeem(address(this))),
-            1_000e18
+            capped.convertToAssets(capped.maxRedeem(address(this))), 1_000e18
         );
         assertEq(
             adapter.maxWithdrawableValue(address(capped), address(this)),

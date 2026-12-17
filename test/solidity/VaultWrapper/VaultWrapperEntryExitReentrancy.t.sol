@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: LGPL-3.0-only
 pragma solidity ^0.8.29;
 
-import { ReentrancyGuard } from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {
+    ReentrancyGuard
+} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import { MockERC20 } from "solmate/test/utils/mocks/MockERC20.sol";
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
 import { FeeConfig } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { VaultWrapperFeeTestBase } from "test/solidity/VaultWrapper/VaultWrapperFeeTestBase.sol";
+import {
+    VaultWrapperFeeTestBase
+} from "test/solidity/VaultWrapper/VaultWrapperFeeTestBase.sol";
 
 /// @notice Minimal 1:1 ERC-4626-shaped yield source that hands control back to the wrapper
 ///         from inside `deposit`/`withdraw`. The wrapper delegatecalls its adapter, so the
@@ -51,10 +55,10 @@ contract ReenteringSourceVault {
         return type(uint256).max;
     }
 
-    function deposit(
-        uint256 _assets,
-        address _receiver
-    ) external returns (uint256) {
+    function deposit(uint256 _assets, address _receiver)
+        external
+        returns (uint256)
+    {
         ASSET.transferFrom(msg.sender, address(this), _assets);
         balanceOf[_receiver] += _assets;
         _reenter(Hook.Mint);
@@ -62,11 +66,10 @@ contract ReenteringSourceVault {
         return _assets;
     }
 
-    function withdraw(
-        uint256 _assets,
-        address _receiver,
-        address _owner
-    ) external returns (uint256) {
+    function withdraw(uint256 _assets, address _receiver, address _owner)
+        external
+        returns (uint256)
+    {
         balanceOf[_owner] -= _assets;
         ASSET.transfer(_receiver, _assets);
         _reenter(Hook.Withdraw);

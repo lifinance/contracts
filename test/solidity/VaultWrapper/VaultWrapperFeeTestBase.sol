@@ -2,15 +2,28 @@
 pragma solidity ^0.8.29;
 
 import { Test } from "forge-std/Test.sol";
-import { UpgradeableBeacon } from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
-import { BeaconProxy } from "@openzeppelin/contracts/proxy/beacon/BeaconProxy.sol";
+import {
+    UpgradeableBeacon
+} from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
+import {
+    BeaconProxy
+} from "@openzeppelin/contracts/proxy/beacon/BeaconProxy.sol";
 import { MockERC20 } from "solmate/test/utils/mocks/MockERC20.sol";
 import { MockERC4626 } from "solmate/test/utils/mocks/MockERC4626.sol";
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
-import { LiFiVaultWrapperFactory } from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
+import {
+    LiFiVaultWrapperFactory
+} from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
 import { ERC4626Adapter } from "lifi/VaultWrapper/adapters/ERC4626Adapter.sol";
-import { FeeType, FeeConfig, DeployParams } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { defaultReceivers, VaultWrapperFactoryDeployer } from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
+import {
+    FeeType,
+    FeeConfig,
+    DeployParams
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    defaultReceivers,
+    VaultWrapperFactoryDeployer
+} from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
 
 /// @notice Shared scaffolding for the vault-wrapper fee-engine suites: the direct
 ///         beacon-proxy setup (real inflatable `MockERC4626`), the factory stack for
@@ -42,15 +55,11 @@ abstract contract VaultWrapperFeeTestBase is Test {
     event FeeConfigUpdated(FeeType indexed feeType, uint16 newRateBps);
 
     event DilutionFeeAccrued(
-        FeeType indexed feeType,
-        uint256 feeShares,
-        uint256 integratorShares
+        FeeType indexed feeType, uint256 feeShares, uint256 integratorShares
     );
 
     event AssetFeeCharged(
-        FeeType indexed feeType,
-        uint256 feeAssets,
-        uint256 integratorAssets
+        FeeType indexed feeType, uint256 feeAssets, uint256 integratorAssets
     );
 
     /// @dev This test contract is the `factory` for the direct beacon-proxy wrappers (it
@@ -67,14 +76,14 @@ abstract contract VaultWrapperFeeTestBase is Test {
         // This test contract acts as the factory for the direct beacon-proxy
         // wrappers, so the implementation is bound to it.
         beacon = new UpgradeableBeacon(
-            address(new LiFiVaultWrapper(address(this))),
-            address(this)
+            address(new LiFiVaultWrapper(address(this))), address(this)
         );
     }
 
-    function _newWrapper(
-        FeeConfig memory _fees
-    ) internal returns (LiFiVaultWrapper) {
+    function _newWrapper(FeeConfig memory _fees)
+        internal
+        returns (LiFiVaultWrapper)
+    {
         return _newWrapperWithSplits(_fees, [SPLIT, SPLIT, SPLIT, SPLIT]);
     }
 
@@ -97,8 +106,7 @@ abstract contract VaultWrapperFeeTestBase is Test {
         w = LiFiVaultWrapper(
             address(
                 new BeaconProxy(
-                    address(beacon),
-                    _initFor(_underlying, _fees, _splits)
+                    address(beacon), _initFor(_underlying, _fees, _splits)
                 )
             )
         );
@@ -112,28 +120,25 @@ abstract contract VaultWrapperFeeTestBase is Test {
         FeeConfig memory _fees,
         uint16[4] memory _splits
     ) internal view returns (bytes memory) {
-        return
-            abi.encodeCall(
-                LiFiVaultWrapper.initialize,
-                (
-                    _underlying,
-                    address(adapter),
-                    vaultAdmin,
-                    _splits,
-                    _fees,
-                    defaultReceivers(),
-                    address(0)
-                )
-            );
+        return abi.encodeCall(
+            LiFiVaultWrapper.initialize,
+            (
+                _underlying,
+                address(adapter),
+                vaultAdmin,
+                _splits,
+                _fees,
+                defaultReceivers(),
+                address(0)
+            )
+        );
     }
 
     /// @dev Stands up the full factory stack and deploys an instance with one fee type
     ///      configured, so `setFeeRate` reads live `feeBounds` (0.._maxBps for that type).
-    function _stackWithFactory(
-        FeeType _feeType,
-        uint16 _rate,
-        uint16 _maxBps
-    ) internal {
+    function _stackWithFactory(FeeType _feeType, uint16 _rate, uint16 _maxBps)
+        internal
+    {
         // The setUp implementation is bound to this test contract, so the factory
         // stack needs its own implementation+beacon+proxy bound to the factory proxy.
         (, factory) = VaultWrapperFactoryDeployer.deploy(
@@ -175,14 +180,12 @@ abstract contract VaultWrapperFeeTestBase is Test {
 
     /// @dev Total dilution fee-shares accrued, both sides of the at-accrual split.
     function _accruedFeeShares() internal view returns (uint256) {
-        return
-            uint256(wrapper.lifiFeeShares()) + wrapper.integratorFeeShares();
+        return uint256(wrapper.lifiFeeShares()) + wrapper.integratorFeeShares();
     }
 
     /// @dev Total asset-side fees accrued, both sides of the at-accrual split.
     function _accruedFeeAssets() internal view returns (uint256) {
-        return
-            uint256(wrapper.lifiFeeAssets()) + wrapper.integratorFeeAssets();
+        return uint256(wrapper.lifiFeeAssets()) + wrapper.integratorFeeAssets();
     }
 
     function _deposit(address _from, uint256 _amount) internal {

@@ -5,9 +5,13 @@ import { Test } from "forge-std/Test.sol";
 import { MockERC20 } from "solmate/test/utils/mocks/MockERC20.sol";
 import { MockERC4626 } from "solmate/test/utils/mocks/MockERC4626.sol";
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
-import { LiFiVaultWrapperFactory } from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
+import {
+    LiFiVaultWrapperFactory
+} from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
 import { FeeType } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { MockLiquidityCappedERC4626 } from "test/solidity/VaultWrapper/mocks/MockLiquidityCappedERC4626.sol";
+import {
+    MockLiquidityCappedERC4626
+} from "test/solidity/VaultWrapper/mocks/MockLiquidityCappedERC4626.sol";
 
 /// @notice Handler that drives a single `LiFiVaultWrapper` through bounded, randomized
 ///         multi-actor sequences for the invariant suite: three depositors enter/exit while
@@ -218,19 +222,14 @@ contract VaultWrapperCappedSourceInvariantHandler is
         address _vaultAdmin
     )
         VaultWrapperInvariantHandler(
-            _wrapper,
-            _asset,
-            _underlying,
-            _factory,
-            _vaultAdmin
+            _wrapper, _asset, _underlying, _factory, _vaultAdmin
         )
-    {}
+    { }
 
     /// @notice Moves the source's withdrawable-liquidity cap anywhere in [0, totalAssets].
     function setLiquidity(uint256 _assets) external {
         uint256 total = UNDERLYING.totalAssets();
-        MockLiquidityCappedERC4626(address(UNDERLYING)).setWithdrawable(
-            bound(_assets, 0, total)
-        );
+        MockLiquidityCappedERC4626(address(UNDERLYING))
+            .setWithdrawable(bound(_assets, 0, total));
     }
 }

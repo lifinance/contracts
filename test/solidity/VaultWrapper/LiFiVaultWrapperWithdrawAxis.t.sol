@@ -2,9 +2,17 @@
 pragma solidity ^0.8.29;
 
 import { MockERC20 } from "solmate/test/utils/mocks/MockERC20.sol";
-import { FeeConfig, DeployParams, FeeReceiver } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { VaultWrapperFactoryStackBase } from "test/solidity/VaultWrapper/VaultWrapperFactoryStackBase.sol";
-import { MockWithdrawCappedERC4626 } from "test/solidity/VaultWrapper/mocks/MockWithdrawCappedERC4626.sol";
+import {
+    FeeConfig,
+    DeployParams,
+    FeeReceiver
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    VaultWrapperFactoryStackBase
+} from "test/solidity/VaultWrapper/VaultWrapperFactoryStackBase.sol";
+import {
+    MockWithdrawCappedERC4626
+} from "test/solidity/VaultWrapper/mocks/MockWithdrawCappedERC4626.sol";
 
 /// @notice Exercises the wrapper against a source whose withdraw axis is tighter than its
 ///         redeem axis (`maxWithdraw < convertToAssets(maxRedeem)`). The wrapper exits via
@@ -36,18 +44,17 @@ contract LiFiVaultWrapperWithdrawAxisTest is VaultWrapperFactoryStackBase {
         FeeReceiver[] memory receivers = new FeeReceiver[](1);
         receivers[0] = FeeReceiver({ wallet: integrator, bps: 10000 });
 
-        return
-            DeployParams({
-                namespace: bytes32("LI.FI-Earn"),
-                vaultWrapperAdmin: vaultAdmin,
-                adapter: address(adapter),
-                underlying: address(source),
-                nonce: 0,
-                fees: FeeConfig({ rateBps: [uint16(0), 0, 0, 0] }),
-                integratorShareBps: [uint16(8000), 8000, 8000, 8000],
-                accessGate: address(0),
-                receivers: receivers
-            });
+        return DeployParams({
+            namespace: bytes32("LI.FI-Earn"),
+            vaultWrapperAdmin: vaultAdmin,
+            adapter: address(adapter),
+            underlying: address(source),
+            nonce: 0,
+            fees: FeeConfig({ rateBps: [uint16(0), 0, 0, 0] }),
+            integratorShareBps: [uint16(8000), 8000, 8000, 8000],
+            accessGate: address(0),
+            receivers: receivers
+        });
     }
 
     function test_MaxRedeemClampsToWithdrawAxis() public {
@@ -55,9 +62,7 @@ contract LiFiVaultWrapperWithdrawAxisTest is VaultWrapperFactoryStackBase {
 
         assertLt(wrapper.maxRedeem(alice), wrapper.balanceOf(alice));
         assertApproxEqAbs(
-            wrapper.convertToAssets(wrapper.maxRedeem(alice)),
-            300e18,
-            2
+            wrapper.convertToAssets(wrapper.maxRedeem(alice)), 300e18, 2
         );
     }
 

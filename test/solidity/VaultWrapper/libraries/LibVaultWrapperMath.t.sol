@@ -3,22 +3,26 @@ pragma solidity ^0.8.29;
 
 import { Test } from "forge-std/Test.sol";
 import { Math } from "@openzeppelin/contracts/utils/math/Math.sol";
-import { LibVaultWrapperMath } from "lifi/VaultWrapper/libraries/LibVaultWrapperMath.sol";
+import {
+    LibVaultWrapperMath
+} from "lifi/VaultWrapper/libraries/LibVaultWrapperMath.sol";
 
 /// @notice Thin external harness exposing the internal pure library so tests can
 ///         exercise it across the ABI boundary (and fuzz it directly).
 contract LibMathHarness {
-    function feeOnRaw(
-        uint256 _assets,
-        uint16 _feeBps
-    ) external pure returns (uint256) {
+    function feeOnRaw(uint256 _assets, uint16 _feeBps)
+        external
+        pure
+        returns (uint256)
+    {
         return LibVaultWrapperMath.feeOnRaw(_assets, _feeBps);
     }
 
-    function feeOnTotal(
-        uint256 _assets,
-        uint16 _feeBps
-    ) external pure returns (uint256) {
+    function feeOnTotal(uint256 _assets, uint16 _feeBps)
+        external
+        pure
+        returns (uint256)
+    {
         return LibVaultWrapperMath.feeOnTotal(_assets, _feeBps);
     }
 
@@ -27,8 +31,7 @@ contract LibMathHarness {
         uint16 _rateBps,
         uint256 _elapsed
     ) external pure returns (uint256) {
-        return
-            LibVaultWrapperMath.managementFeeAssets({
+        return LibVaultWrapperMath.managementFeeAssets({
                 _totalAssets: _totalAssets,
                 _rateBps: _rateBps,
                 _elapsed: _elapsed
@@ -41,13 +44,12 @@ contract LibMathHarness {
         uint256 _totalAssets,
         uint8 _decimalsOffset
     ) external pure returns (uint256) {
-        return
-            LibVaultWrapperMath.dilutionShares({
-                _feeAssets: _feeAssets,
-                _totalSupply: _totalSupply,
-                _totalAssets: _totalAssets,
-                _decimalsOffset: _decimalsOffset
-            });
+        return LibVaultWrapperMath.dilutionShares({
+            _feeAssets: _feeAssets,
+            _totalSupply: _totalSupply,
+            _totalAssets: _totalAssets,
+            _decimalsOffset: _decimalsOffset
+        });
     }
 
     function pricePerShare(
@@ -55,12 +57,11 @@ contract LibMathHarness {
         uint256 _totalAssets,
         uint8 _decimalsOffset
     ) external pure returns (uint256) {
-        return
-            LibVaultWrapperMath.pricePerShare({
-                _totalSupply: _totalSupply,
-                _totalAssets: _totalAssets,
-                _decimalsOffset: _decimalsOffset
-            });
+        return LibVaultWrapperMath.pricePerShare({
+            _totalSupply: _totalSupply,
+            _totalAssets: _totalAssets,
+            _decimalsOffset: _decimalsOffset
+        });
     }
 
     function performanceFeeAssets(
@@ -70,14 +71,13 @@ contract LibMathHarness {
         uint16 _rateBps,
         uint8 _decimalsOffset
     ) external pure returns (uint256) {
-        return
-            LibVaultWrapperMath.performanceFeeAssets({
-                _totalAssets: _totalAssets,
-                _totalSupply: _totalSupply,
-                _hwmPps: _hwmPps,
-                _rateBps: _rateBps,
-                _decimalsOffset: _decimalsOffset
-            });
+        return LibVaultWrapperMath.performanceFeeAssets({
+            _totalAssets: _totalAssets,
+            _totalSupply: _totalSupply,
+            _hwmPps: _hwmPps,
+            _rateBps: _rateBps,
+            _decimalsOffset: _decimalsOffset
+        });
     }
 
     function convertToShares(
@@ -88,15 +88,14 @@ contract LibMathHarness {
         uint8 _decimalsOffset,
         Math.Rounding _rounding
     ) external pure returns (uint256) {
-        return
-            LibVaultWrapperMath.convertToShares({
-                _assets: _assets,
-                _totalSupply: _totalSupply,
-                _pendingFeeShares: _pendingFeeShares,
-                _totalAssets: _totalAssets,
-                _decimalsOffset: _decimalsOffset,
-                _rounding: _rounding
-            });
+        return LibVaultWrapperMath.convertToShares({
+            _assets: _assets,
+            _totalSupply: _totalSupply,
+            _pendingFeeShares: _pendingFeeShares,
+            _totalAssets: _totalAssets,
+            _decimalsOffset: _decimalsOffset,
+            _rounding: _rounding
+        });
     }
 
     function convertToAssets(
@@ -107,15 +106,14 @@ contract LibMathHarness {
         uint8 _decimalsOffset,
         Math.Rounding _rounding
     ) external pure returns (uint256) {
-        return
-            LibVaultWrapperMath.convertToAssets({
-                _shares: _shares,
-                _totalSupply: _totalSupply,
-                _pendingFeeShares: _pendingFeeShares,
-                _totalAssets: _totalAssets,
-                _decimalsOffset: _decimalsOffset,
-                _rounding: _rounding
-            });
+        return LibVaultWrapperMath.convertToAssets({
+            _shares: _shares,
+            _totalSupply: _totalSupply,
+            _pendingFeeShares: _pendingFeeShares,
+            _totalAssets: _totalAssets,
+            _decimalsOffset: _decimalsOffset,
+            _rounding: _rounding
+        });
     }
 }
 
@@ -163,12 +161,8 @@ contract LibVaultWrapperMathTest is Test {
     ) public view {
         _assets = bound(_assets, 0, type(uint128).max);
 
-        uint256 expected = Math.mulDiv(
-            _assets,
-            _feeBps,
-            BPS,
-            Math.Rounding.Ceil
-        );
+        uint256 expected =
+            Math.mulDiv(_assets, _feeBps, BPS, Math.Rounding.Ceil);
 
         assertEq(lib.feeOnRaw(_assets, _feeBps), expected);
     }
@@ -210,10 +204,7 @@ contract LibVaultWrapperMathTest is Test {
         _assets = bound(_assets, 0, type(uint128).max);
 
         uint256 expected = Math.mulDiv(
-            _assets,
-            _feeBps,
-            uint256(_feeBps) + BPS,
-            Math.Rounding.Ceil
+            _assets, _feeBps, uint256(_feeBps) + BPS, Math.Rounding.Ceil
         );
 
         assertEq(lib.feeOnTotal(_assets, _feeBps), expected);
@@ -234,10 +225,10 @@ contract LibVaultWrapperMathTest is Test {
     // way, so one fuzz covers the identity: a `net` amount grossed up via feeOnRaw must
     // give back the same fee (and net) when decomposed via feeOnTotal. The wrapper-level
     // withdraw<->redeem inverse is asserted in LiFiVaultWrapperFees.t.sol.
-    function testFuzz_DepositMintInverse(
-        uint256 _net,
-        uint16 _feeBps
-    ) public view {
+    function testFuzz_DepositMintInverse(uint256 _net, uint16 _feeBps)
+        public
+        view
+    {
         _net = bound(_net, 0, type(uint128).max);
 
         uint256 fee = lib.feeOnRaw(_net, _feeBps);
@@ -259,27 +250,18 @@ contract LibVaultWrapperMathTest is Test {
     function test_ManagementFee_FullYearAtRate() public view {
         // 10% of 1_000_000 over exactly one year.
         uint256 totalAssets = 1_000_000;
-        uint256 fee = lib.managementFeeAssets(
-            totalAssets,
-            1000,
-            SECONDS_PER_YEAR
-        );
+        uint256 fee =
+            lib.managementFeeAssets(totalAssets, 1000, SECONDS_PER_YEAR);
 
         assertEq(fee, 100_000);
     }
 
     function test_ManagementFee_HalfYearIsHalf() public view {
         uint256 totalAssets = 1_000_000;
-        uint256 full = lib.managementFeeAssets(
-            totalAssets,
-            1000,
-            SECONDS_PER_YEAR
-        );
-        uint256 half = lib.managementFeeAssets(
-            totalAssets,
-            1000,
-            SECONDS_PER_YEAR / 2
-        );
+        uint256 full =
+            lib.managementFeeAssets(totalAssets, 1000, SECONDS_PER_YEAR);
+        uint256 half =
+            lib.managementFeeAssets(totalAssets, 1000, SECONDS_PER_YEAR / 2);
 
         assertEq(half, full / 2);
     }
@@ -301,16 +283,10 @@ contract LibVaultWrapperMathTest is Test {
     // Exact linearity holds when the division is clean (full year divides evenly).
     function test_ManagementFee_LinearInRate() public view {
         uint256 totalAssets = 1e24;
-        uint256 atOnePct = lib.managementFeeAssets(
-            totalAssets,
-            100,
-            SECONDS_PER_YEAR
-        );
-        uint256 atTwoPct = lib.managementFeeAssets(
-            totalAssets,
-            200,
-            SECONDS_PER_YEAR
-        );
+        uint256 atOnePct =
+            lib.managementFeeAssets(totalAssets, 100, SECONDS_PER_YEAR);
+        uint256 atTwoPct =
+            lib.managementFeeAssets(totalAssets, 200, SECONDS_PER_YEAR);
 
         assertEq(atOnePct, 1e22);
         assertEq(atTwoPct, atOnePct * 2);
@@ -321,9 +297,7 @@ contract LibVaultWrapperMathTest is Test {
         uint256 totalAssets = 1_000_000;
         // 100% rate over many years would exceed totalAssets.
         uint256 fee = lib.managementFeeAssets(
-            totalAssets,
-            10_000,
-            SECONDS_PER_YEAR * 5
+            totalAssets, 10_000, SECONDS_PER_YEAR * 5
         );
 
         assertEq(fee, totalAssets - 1);
@@ -337,11 +311,7 @@ contract LibVaultWrapperMathTest is Test {
         _totalAssets = bound(_totalAssets, 1, type(uint128).max);
         _elapsed = bound(_elapsed, 0, SECONDS_PER_YEAR * 100);
 
-        uint256 fee = lib.managementFeeAssets(
-            _totalAssets,
-            _rateBps,
-            _elapsed
-        );
+        uint256 fee = lib.managementFeeAssets(_totalAssets, _rateBps, _elapsed);
 
         assertLt(fee, _totalAssets);
     }
@@ -364,8 +334,7 @@ contract LibVaultWrapperMathTest is Test {
         if (expected >= _totalAssets) expected = _totalAssets - 1;
 
         assertEq(
-            lib.managementFeeAssets(_totalAssets, _rateBps, _elapsed),
-            expected
+            lib.managementFeeAssets(_totalAssets, _rateBps, _elapsed), expected
         );
     }
 
@@ -399,11 +368,8 @@ contract LibVaultWrapperMathTest is Test {
         uint256 supply = 1e18;
         uint256 assets = 1e18;
         uint256 shares = lib.dilutionShares(feeAssets, supply, assets, 0);
-        uint256 expected = Math.mulDiv(
-            feeAssets,
-            supply + 1,
-            assets + 1 - feeAssets
-        );
+        uint256 expected =
+            Math.mulDiv(feeAssets, supply + 1, assets + 1 - feeAssets);
 
         assertEq(shares, expected);
     }
@@ -423,17 +389,12 @@ contract LibVaultWrapperMathTest is Test {
 
         uint256 offset = 10 ** uint256(_decimalsOffset);
         uint256 feeShares = lib.dilutionShares(
-            _feeAssets,
-            _totalSupply,
-            _totalAssets,
-            _decimalsOffset
+            _feeAssets, _totalSupply, _totalAssets, _decimalsOffset
         );
 
         // assetsOut = feeShares * (totalAssets + 1) / (totalSupply + feeShares + offset)
         uint256 valued = Math.mulDiv(
-            feeShares,
-            _totalAssets + 1,
-            _totalSupply + feeShares + offset
+            feeShares, _totalAssets + 1, _totalSupply + feeShares + offset
         );
 
         assertLe(valued, _feeAssets, "dilution must not over-mint");
@@ -448,21 +409,15 @@ contract LibVaultWrapperMathTest is Test {
         _decimalsOffset = uint8(bound(_decimalsOffset, 0, 18));
         _totalSupply = bound(_totalSupply, 0, type(uint128).max);
         _totalAssets = bound(_totalAssets, 0, type(uint128).max);
-        _feeAssets = bound(
-            _feeAssets,
-            0,
-            _totalAssets == 0 ? 0 : _totalAssets - 1
-        );
+        _feeAssets =
+            bound(_feeAssets, 0, _totalAssets == 0 ? 0 : _totalAssets - 1);
 
         // Must not revert (div-by-zero / underflow / overflow) anywhere in the
         // documented input domain: the caller is expected to clamp
         // `_feeAssets < _totalAssets` (at equality the denominator collapses to 1 and
         // the mulDiv product can exceed uint256).
         lib.dilutionShares(
-            _feeAssets,
-            _totalSupply,
-            _totalAssets,
-            _decimalsOffset
+            _feeAssets, _totalSupply, _totalAssets, _decimalsOffset
         );
     }
 
@@ -555,8 +510,7 @@ contract LibVaultWrapperMathTest is Test {
         // (0 + 1) * PPS_SCALE / (0 + 10**offset)
         assertEq(lib.pricePerShare(0, 0, 0), LibVaultWrapperMath.PPS_SCALE);
         assertEq(
-            lib.pricePerShare(0, 0, 3),
-            LibVaultWrapperMath.PPS_SCALE / 1e3
+            lib.pricePerShare(0, 0, 3), LibVaultWrapperMath.PPS_SCALE / 1e3
         );
     }
 
@@ -604,11 +558,7 @@ contract LibVaultWrapperMathTest is Test {
         // The flooring of the PPS quantizes the gain to steps of supply/PPS_SCALE
         // (sub-wei here), always in the holders' favour.
         uint256 fee = lib.performanceFeeAssets(
-            1200e18,
-            1000e18,
-            LibVaultWrapperMath.PPS_SCALE,
-            2000,
-            0
+            1200e18, 1000e18, LibVaultWrapperMath.PPS_SCALE, 2000, 0
         );
 
         assertLe(fee, 40e18);
@@ -627,11 +577,7 @@ contract LibVaultWrapperMathTest is Test {
         _rateBps = uint16(bound(_rateBps, 1, 5000));
 
         uint256 fee = lib.performanceFeeAssets(
-            _totalAssets,
-            _totalSupply,
-            _hwmPps,
-            _rateBps,
-            0
+            _totalAssets, _totalSupply, _hwmPps, _rateBps, 0
         );
 
         uint256 pps = lib.pricePerShare(_totalSupply, _totalAssets, 0);
@@ -660,18 +606,10 @@ contract LibVaultWrapperMathTest is Test {
         // so the property compares two live fee levels, not a fee against zero.
         uint256 hwm = lib.pricePerShare(_totalSupply, _baseAssets, 0);
         uint256 feeLow = lib.performanceFeeAssets(
-            _baseAssets + _yield,
-            _totalSupply,
-            hwm,
-            2000,
-            0
+            _baseAssets + _yield, _totalSupply, hwm, 2000, 0
         );
         uint256 feeHigh = lib.performanceFeeAssets(
-            _baseAssets + _yield + _extraYield,
-            _totalSupply,
-            hwm,
-            2000,
-            0
+            _baseAssets + _yield + _extraYield, _totalSupply, hwm, 2000, 0
         );
 
         // More yield on the same supply/watermark never charges less.

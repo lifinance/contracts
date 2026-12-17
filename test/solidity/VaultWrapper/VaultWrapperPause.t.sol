@@ -2,17 +2,33 @@
 pragma solidity ^0.8.29;
 
 import { Test } from "forge-std/Test.sol";
-import { OwnableUpgradeable } from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
-import { UpgradeableBeacon } from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
-import { BeaconProxy } from "@openzeppelin/contracts/proxy/beacon/BeaconProxy.sol";
+import {
+    OwnableUpgradeable
+} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
+import {
+    UpgradeableBeacon
+} from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
+import {
+    BeaconProxy
+} from "@openzeppelin/contracts/proxy/beacon/BeaconProxy.sol";
 import { MockERC20 } from "solmate/test/utils/mocks/MockERC20.sol";
 import { MockERC4626 } from "solmate/test/utils/mocks/MockERC4626.sol";
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
-import { ILiFiVaultWrapper } from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapper.sol";
-import { LiFiVaultWrapperFactory } from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
+import {
+    ILiFiVaultWrapper
+} from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapper.sol";
+import {
+    LiFiVaultWrapperFactory
+} from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
 import { ERC4626Adapter } from "lifi/VaultWrapper/adapters/ERC4626Adapter.sol";
-import { FeeConfig, DeployParams } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { defaultReceivers, VaultWrapperFactoryDeployer } from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
+import {
+    FeeConfig,
+    DeployParams
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    defaultReceivers,
+    VaultWrapperFactoryDeployer
+} from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
 
 /// @notice Minimal stand-in for the factory: deploys the instance (so it is the
 ///         `factory`/initializer the wrapper reads back) and exposes a toggleable global
@@ -24,10 +40,10 @@ contract MockPauseFactory {
         globalPaused = _paused;
     }
 
-    function deployWrapper(
-        address _beacon,
-        bytes calldata _initCall
-    ) external returns (address) {
+    function deployWrapper(address _beacon, bytes calldata _initCall)
+        external
+        returns (address)
+    {
         return address(new BeaconProxy(_beacon, _initCall));
     }
 }
@@ -56,8 +72,7 @@ contract VaultWrapperPauseTest is Test {
         // must be bound to it — construct it before the implementation.
         factory = new MockPauseFactory();
         beacon = new UpgradeableBeacon(
-            address(new LiFiVaultWrapper(address(factory))),
-            address(this)
+            address(new LiFiVaultWrapper(address(factory))), address(this)
         );
 
         FeeConfig memory fees;
@@ -339,11 +354,7 @@ contract VaultWrapperGlobalPauseE2ETest is Test {
         underlying = new MockERC4626(asset, "Yield Token", "yTKN");
         adapter = new ERC4626Adapter();
         (beacon, factory) = VaultWrapperFactoryDeployer.deploy(
-            address(this),
-            owner,
-            pauser,
-            onboarder,
-            lifiRecipient
+            address(this), owner, pauser, onboarder, lifiRecipient
         );
 
         vm.startPrank(owner);

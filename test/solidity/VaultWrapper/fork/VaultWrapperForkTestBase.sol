@@ -3,9 +3,18 @@ pragma solidity ^0.8.29;
 
 import { IERC20 } from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import { IERC4626 } from "@openzeppelin/contracts/interfaces/IERC4626.sol";
-import { LibVaultWrapperMath } from "lifi/VaultWrapper/libraries/LibVaultWrapperMath.sol";
-import { FeeType, FeeConfig, DeployParams, FeeReceiver } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { VaultWrapperFactoryStackBase } from "test/solidity/VaultWrapper/VaultWrapperFactoryStackBase.sol";
+import {
+    LibVaultWrapperMath
+} from "lifi/VaultWrapper/libraries/LibVaultWrapperMath.sol";
+import {
+    FeeType,
+    FeeConfig,
+    DeployParams,
+    FeeReceiver
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    VaultWrapperFactoryStackBase
+} from "test/solidity/VaultWrapper/VaultWrapperFactoryStackBase.sol";
 
 /// @notice Shared scaffolding for vault-wrapper fork scenarios: forks a live chain at a
 ///         pinned block, stands up the full factory stack against a REAL ERC-4626 yield
@@ -75,25 +84,20 @@ abstract contract VaultWrapperForkTestBase is VaultWrapperFactoryStackBase {
         view
         returns (DeployParams memory)
     {
-        uint16[4] memory rates = [
-            PERF_RATE,
-            MGMT_RATE,
-            DEPOSIT_RATE,
-            WITHDRAWAL_RATE
-        ];
+        uint16[4] memory rates =
+            [PERF_RATE, MGMT_RATE, DEPOSIT_RATE, WITHDRAWAL_RATE];
 
-        return
-            DeployParams({
-                namespace: bytes32("LI.FI-Earn"),
-                vaultWrapperAdmin: vaultAdmin,
-                adapter: address(adapter),
-                underlying: address(underlying),
-                nonce: 0,
-                fees: FeeConfig({ rateBps: rates }),
-                integratorShareBps: [SPLIT, SPLIT, SPLIT, SPLIT],
-                accessGate: address(0),
-                receivers: _standardReceivers()
-            });
+        return DeployParams({
+            namespace: bytes32("LI.FI-Earn"),
+            vaultWrapperAdmin: vaultAdmin,
+            adapter: address(adapter),
+            underlying: address(underlying),
+            nonce: 0,
+            fees: FeeConfig({ rateBps: rates }),
+            integratorShareBps: [SPLIT, SPLIT, SPLIT, SPLIT],
+            accessGate: address(0),
+            receivers: _standardReceivers()
+        });
     }
 
     /// @dev Two integrator payout wallets splitting the integrator side 60/40.
@@ -112,26 +116,24 @@ abstract contract VaultWrapperForkTestBase is VaultWrapperFactoryStackBase {
     function _fund(address _to, uint256 _amount) internal {
         deal(address(asset), _to, _amount);
         assertEq(
-            asset.balanceOf(_to),
-            _amount,
-            "deal did not set asset balance"
+            asset.balanceOf(_to), _amount, "deal did not set asset balance"
         );
     }
 
-    function _deposit(
-        address _from,
-        uint256 _assets
-    ) internal returns (uint256 shares) {
+    function _deposit(address _from, uint256 _assets)
+        internal
+        returns (uint256 shares)
+    {
         vm.startPrank(_from);
         asset.approve(address(wrapper), _assets);
         shares = wrapper.deposit(_assets, _from);
         vm.stopPrank();
     }
 
-    function _redeem(
-        address _from,
-        uint256 _shares
-    ) internal returns (uint256 assets) {
+    function _redeem(address _from, uint256 _shares)
+        internal
+        returns (uint256 assets)
+    {
         vm.prank(_from);
         assets = wrapper.redeem(_shares, _from, _from);
     }
@@ -154,22 +156,21 @@ abstract contract VaultWrapperForkTestBase is VaultWrapperFactoryStackBase {
 
     /// @dev Total dilution shares booked to the fee counters (both split sides).
     function _accruedFeeShares() internal view returns (uint256) {
-        return
-            uint256(wrapper.lifiFeeShares()) + wrapper.integratorFeeShares();
+        return uint256(wrapper.lifiFeeShares()) + wrapper.integratorFeeShares();
     }
 
     /// @dev Total asset-side fees booked to the fee counters (both split sides).
     function _accruedFeeAssets() internal view returns (uint256) {
-        return
-            uint256(wrapper.lifiFeeAssets()) + wrapper.integratorFeeAssets();
+        return uint256(wrapper.lifiFeeAssets()) + wrapper.integratorFeeAssets();
     }
 
     /// @dev Management dilution the wrapper will crystallize on the next operation, given
     ///      the supply/assets it will see at that moment.
-    function _expectedMgmt(
-        uint256 _supply,
-        uint256 _assets
-    ) internal view returns (uint256) {
+    function _expectedMgmt(uint256 _supply, uint256 _assets)
+        internal
+        view
+        returns (uint256)
+    {
         uint256 elapsed = block.timestamp - wrapper.lastMgmtAccrual();
         uint256 feeAssets = LibVaultWrapperMath.managementFeeAssets({
             _totalAssets: _assets,
@@ -177,21 +178,21 @@ abstract contract VaultWrapperForkTestBase is VaultWrapperFactoryStackBase {
             _elapsed: elapsed
         });
 
-        return
-            LibVaultWrapperMath.dilutionShares({
-                _feeAssets: feeAssets,
-                _totalSupply: _supply,
-                _totalAssets: _assets,
-                _decimalsOffset: wrapper.shareDecimalsOffset()
-            });
+        return LibVaultWrapperMath.dilutionShares({
+            _feeAssets: feeAssets,
+            _totalSupply: _supply,
+            _totalAssets: _assets,
+            _decimalsOffset: wrapper.shareDecimalsOffset()
+        });
     }
 
     /// @dev Performance dilution the wrapper will crystallize on the next operation, given
     ///      the (post-management) supply and assets it will see at that moment.
-    function _expectedPerf(
-        uint256 _supply,
-        uint256 _assets
-    ) internal view returns (uint256) {
+    function _expectedPerf(uint256 _supply, uint256 _assets)
+        internal
+        view
+        returns (uint256)
+    {
         uint256 feeAssets = LibVaultWrapperMath.performanceFeeAssets({
             _totalAssets: _assets,
             _totalSupply: _supply,
@@ -200,22 +201,22 @@ abstract contract VaultWrapperForkTestBase is VaultWrapperFactoryStackBase {
             _decimalsOffset: wrapper.shareDecimalsOffset()
         });
 
-        return
-            LibVaultWrapperMath.dilutionShares({
-                _feeAssets: feeAssets,
-                _totalSupply: _supply,
-                _totalAssets: _assets,
-                _decimalsOffset: wrapper.shareDecimalsOffset()
-            });
+        return LibVaultWrapperMath.dilutionShares({
+            _feeAssets: feeAssets,
+            _totalSupply: _supply,
+            _totalAssets: _assets,
+            _decimalsOffset: wrapper.shareDecimalsOffset()
+        });
     }
 
     /// @dev Total dilution the wrapper will crystallize next, mirroring `_accrueFees`'s
     ///      management-then-performance sequence (performance is charged on the
     ///      post-management supply).
-    function _expectedDilution(
-        uint256 _supply,
-        uint256 _assets
-    ) internal view returns (uint256) {
+    function _expectedDilution(uint256 _supply, uint256 _assets)
+        internal
+        view
+        returns (uint256)
+    {
         uint256 mgmt = _expectedMgmt(_supply, _assets);
 
         return mgmt + _expectedPerf(_supply + mgmt, _assets);

@@ -2,16 +2,27 @@
 pragma solidity ^0.8.29;
 
 import { Vm } from "forge-std/Vm.sol";
-import { OwnableUpgradeable } from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
+import {
+    OwnableUpgradeable
+} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import { MockERC4626 } from "solmate/test/utils/mocks/MockERC4626.sol";
 import { ERC4626 } from "solmate/mixins/ERC4626.sol";
 import { ERC20 } from "solmate/tokens/ERC20.sol";
 import { SafeTransferLib } from "solmate/utils/SafeTransferLib.sol";
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
-import { ILiFiVaultWrapper } from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapper.sol";
-import { LibVaultWrapperMath } from "lifi/VaultWrapper/libraries/LibVaultWrapperMath.sol";
-import { FeeType, FeeConfig } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { VaultWrapperFeeTestBase } from "test/solidity/VaultWrapper/VaultWrapperFeeTestBase.sol";
+import {
+    ILiFiVaultWrapper
+} from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapper.sol";
+import {
+    LibVaultWrapperMath
+} from "lifi/VaultWrapper/libraries/LibVaultWrapperMath.sol";
+import {
+    FeeType,
+    FeeConfig
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    VaultWrapperFeeTestBase
+} from "test/solidity/VaultWrapper/VaultWrapperFeeTestBase.sol";
 
 /// @notice Integration tests for the LiFiVaultWrapper fee engine (EXSC-410): management
 ///         dilution accrual, the preview==execution invariant, asset-side deposit/withdrawal
@@ -31,9 +42,8 @@ contract LiFiVaultWrapperFeesTest is VaultWrapperFeeTestBase {
 
         vm.warp(block.timestamp + YEAR);
 
-        (uint256 expectedShares, uint256 expectedAssets) = _expectedMgmt(
-            wrapper
-        );
+        (uint256 expectedShares, uint256 expectedAssets) =
+            _expectedMgmt(wrapper);
         assertGt(expectedShares, 0);
 
         // A real operation crystallizes pending fees via _accrueFees
@@ -46,11 +56,7 @@ contract LiFiVaultWrapperFeesTest is VaultWrapperFeeTestBase {
         assertEq(wrapper.lastMgmtAccrual(), block.timestamp);
 
         // ~2% of AUM over a year, valued back through the new effective supply.
-        assertApproxEqRel(
-            expectedAssets,
-            (DEPOSIT * MGMT_RATE) / 10_000,
-            1e15
-        );
+        assertApproxEqRel(expectedAssets, (DEPOSIT * MGMT_RATE) / 10_000, 1e15);
     }
 
     function test_PassiveHolderBalanceUnchangedWhilePpsDrops() public {
@@ -150,8 +156,7 @@ contract LiFiVaultWrapperFeesTest is VaultWrapperFeeTestBase {
         // that tracks the share scale.
         assertGt(_accruedFeeShares(), 0);
         assertLt(
-            _accruedFeeShares(),
-            1e18 * 10 ** wrapper.shareDecimalsOffset()
+            _accruedFeeShares(), 1e18 * 10 ** wrapper.shareDecimalsOffset()
         );
     }
 
@@ -160,7 +165,7 @@ contract LiFiVaultWrapperFeesTest is VaultWrapperFeeTestBase {
         _deposit(alice, DEPOSIT);
 
         vm.warp(block.timestamp + YEAR);
-        (uint256 expectedShares, ) = _expectedMgmt(wrapper);
+        (uint256 expectedShares,) = _expectedMgmt(wrapper);
 
         // The crystallizing op also emits ERC20 Transfers (fee-share mint, deposit-share
         // mint); scan recorded logs for the DilutionFeeAccrued rather than asserting it is
@@ -175,13 +180,10 @@ contract LiFiVaultWrapperFeesTest is VaultWrapperFeeTestBase {
             if (logs[i].topics[0] != sig) continue;
             assertEq(logs[i].emitter, address(wrapper));
             assertEq(
-                uint256(logs[i].topics[1]),
-                uint256(uint8(FeeType.Management))
+                uint256(logs[i].topics[1]), uint256(uint8(FeeType.Management))
             );
-            (uint256 shares, uint256 integratorShares) = abi.decode(
-                logs[i].data,
-                (uint256, uint256)
-            );
+            (uint256 shares, uint256 integratorShares) =
+                abi.decode(logs[i].data, (uint256, uint256));
             assertEq(shares, expectedShares);
             assertEq(integratorShares, (expectedShares * SPLIT) / 10_000);
             ++matches;
@@ -358,10 +360,8 @@ contract LiFiVaultWrapperFeesTest is VaultWrapperFeeTestBase {
         // The executed mint pulls exactly the previewed gross for exactly the requested
         // shares, and the fee recomputed on-chain from the gross matches the booked
         // amount — the rest of the gross reached the yield source.
-        uint256 expectedFee = LibVaultWrapperMath.feeOnTotal(
-            previewedGross,
-            DEP_RATE
-        );
+        uint256 expectedFee =
+            LibVaultWrapperMath.feeOnTotal(previewedGross, DEP_RATE);
         assertEq(paid, previewedGross);
         assertEq(wrapper.balanceOf(bob), sharesWanted);
         assertEq(_accruedFeeAssets() - feeAssetsBefore, expectedFee);
@@ -392,8 +392,7 @@ contract LiFiVaultWrapperFeesTest is VaultWrapperFeeTestBase {
         // At most rounding dust may remain; a full exit must never revert. Dust is in
         // shares, so its bound scales with 10 ** offset (one asset-wei of shares).
         assertLe(
-            wrapper.balanceOf(alice),
-            2 * 10 ** wrapper.shareDecimalsOffset()
+            wrapper.balanceOf(alice), 2 * 10 ** wrapper.shareDecimalsOffset()
         );
     }
 
@@ -422,9 +421,7 @@ contract LiFiVaultWrapperFeesTest is VaultWrapperFeeTestBase {
 
         vm.expectEmit(true, false, false, true, address(wrapper));
         emit AssetFeeCharged(
-            FeeType.Deposit,
-            expectedFee,
-            (expectedFee * SPLIT) / 10_000
+            FeeType.Deposit, expectedFee, (expectedFee * SPLIT) / 10_000
         );
 
         wrapper.deposit(amount, bob);
@@ -441,9 +438,7 @@ contract LiFiVaultWrapperFeesTest is VaultWrapperFeeTestBase {
         vm.prank(alice);
         vm.expectEmit(true, false, false, true, address(wrapper));
         emit AssetFeeCharged(
-            FeeType.Withdrawal,
-            expectedFee,
-            (expectedFee * SPLIT) / 10_000
+            FeeType.Withdrawal, expectedFee, (expectedFee * SPLIT) / 10_000
         );
 
         wrapper.withdraw(amount, alice, alice);
@@ -479,9 +474,8 @@ contract LiFiVaultWrapperFeesTest is VaultWrapperFeeTestBase {
         // A yield source that rejects zero-amount withdrawals must not block a dust
         // redeem whose previewRedeem is 0: the wrapper skips the adapter round-trip
         // entirely (mirroring the zero short-circuit on the deposit side).
-        underlying = MockERC4626(
-            address(new ZeroWithdrawRevertingERC4626(asset))
-        );
+        underlying =
+            MockERC4626(address(new ZeroWithdrawRevertingERC4626(asset)));
         wrapper = _newWrapperAssetFees(0, WD_RATE);
         _deposit(alice, DEPOSIT);
 
@@ -546,8 +540,7 @@ contract LiFiVaultWrapperFeesTest is VaultWrapperFeeTestBase {
         uint16[4] memory rates = [uint16(0), 0, DEP_RATE, WD_RATE];
         // Distinct shares per fee type: deposit 30% / withdrawal 40% to the integrator.
         wrapper = _newWrapperWithSplits(
-            FeeConfig({ rateBps: rates }),
-            [uint16(0), 0, 3000, 4000]
+            FeeConfig({ rateBps: rates }), [uint16(0), 0, 3000, 4000]
         );
         _deposit(alice, DEPOSIT);
 
@@ -573,13 +566,12 @@ contract LiFiVaultWrapperFeesTest is VaultWrapperFeeTestBase {
     function test_DilutionFeeSplitUsesManagementShare() public {
         uint16[4] memory rates = [uint16(0), MGMT_RATE, 0, 0];
         wrapper = _newWrapperWithSplits(
-            FeeConfig({ rateBps: rates }),
-            [uint16(0), 2500, 0, 0]
+            FeeConfig({ rateBps: rates }), [uint16(0), 2500, 0, 0]
         );
         _deposit(alice, DEPOSIT);
 
         vm.warp(block.timestamp + YEAR);
-        (uint256 expectedShares, ) = _expectedMgmt(wrapper);
+        (uint256 expectedShares,) = _expectedMgmt(wrapper);
         assertGt(expectedShares, 0);
 
         _crystallize();
@@ -594,8 +586,7 @@ contract LiFiVaultWrapperFeesTest is VaultWrapperFeeTestBase {
     function test_SplitRoundingRemainderGoesToLifi() public {
         uint16[4] memory rates = [uint16(0), 0, DEP_RATE, 0];
         wrapper = _newWrapperWithSplits(
-            FeeConfig({ rateBps: rates }),
-            [uint16(0), 0, 3333, 0]
+            FeeConfig({ rateBps: rates }), [uint16(0), 0, 3333, 0]
         );
         _deposit(alice, DEPOSIT);
 
@@ -732,7 +723,7 @@ contract LiFiVaultWrapperFeesTest is VaultWrapperFeeTestBase {
         _deposit(alice, DEPOSIT);
 
         vm.warp(block.timestamp + YEAR);
-        (uint256 expectedShares, ) = _expectedMgmt(wrapper);
+        (uint256 expectedShares,) = _expectedMgmt(wrapper);
         assertGt(expectedShares, 0);
 
         // Raising the rate must NOT retroactively reprice the elapsed year: the setter
@@ -836,28 +827,28 @@ contract LiFiVaultWrapperFeesTest is VaultWrapperFeeTestBase {
 
     /// Helpers ///
 
-    function _newWrapperMgmtOnly(
-        uint16 _rate
-    ) internal returns (LiFiVaultWrapper) {
+    function _newWrapperMgmtOnly(uint16 _rate)
+        internal
+        returns (LiFiVaultWrapper)
+    {
         uint16[4] memory rates = [uint16(0), _rate, 0, 0];
 
         return _newWrapper(FeeConfig({ rateBps: rates }));
     }
 
-    function _newWrapperAssetFees(
-        uint16 _depRate,
-        uint16 _wdRate
-    ) internal returns (LiFiVaultWrapper) {
+    function _newWrapperAssetFees(uint16 _depRate, uint16 _wdRate)
+        internal
+        returns (LiFiVaultWrapper)
+    {
         uint16[4] memory rates = [uint16(0), 0, _depRate, _wdRate];
 
         return _newWrapper(FeeConfig({ rateBps: rates }));
     }
 
-    function _newWrapperAllThree(
-        uint16 _mgmt,
-        uint16 _dep,
-        uint16 _wd
-    ) internal returns (LiFiVaultWrapper) {
+    function _newWrapperAllThree(uint16 _mgmt, uint16 _dep, uint16 _wd)
+        internal
+        returns (LiFiVaultWrapper)
+    {
         uint16[4] memory rates = [uint16(0), _mgmt, _dep, _wd];
 
         return _newWrapper(FeeConfig({ rateBps: rates }));
@@ -869,17 +860,17 @@ contract LiFiVaultWrapperFeesTest is VaultWrapperFeeTestBase {
         _stackWithFactory(FeeType.Management, _mgmtRate, 1000);
     }
 
-    function _expectedMgmt(
-        LiFiVaultWrapper _w
-    ) internal view returns (uint256 feeShares, uint256 feeAssets) {
+    function _expectedMgmt(LiFiVaultWrapper _w)
+        internal
+        view
+        returns (uint256 feeShares, uint256 feeAssets)
+    {
         uint256 supply = _w.totalSupply();
         uint256 assets = _w.totalAssets();
         uint256 elapsed = block.timestamp - _w.lastMgmtAccrual();
 
         feeAssets = LibVaultWrapperMath.managementFeeAssets({
-            _totalAssets: assets,
-            _rateBps: MGMT_RATE,
-            _elapsed: elapsed
+            _totalAssets: assets, _rateBps: MGMT_RATE, _elapsed: elapsed
         });
         feeShares = LibVaultWrapperMath.dilutionShares({
             _feeAssets: feeAssets,
@@ -896,7 +887,9 @@ contract LiFiVaultWrapperFeesTest is VaultWrapperFeeTestBase {
 contract ZeroWithdrawRevertingERC4626 is ERC4626 {
     error ZeroAssets();
 
-    constructor(ERC20 _asset) ERC4626(_asset, "Strict Yield Token", "syTKN") {}
+    constructor(ERC20 _asset)
+        ERC4626(_asset, "Strict Yield Token", "syTKN")
+    { }
 
     function totalAssets() public view override returns (uint256) {
         return asset.balanceOf(address(this));
@@ -913,19 +906,19 @@ contract ZeroWithdrawRevertingERC4626 is ERC4626 {
 contract OverpayingERC4626 is ERC4626 {
     using SafeTransferLib for ERC20;
 
-    constructor(
-        ERC20 _asset
-    ) ERC4626(_asset, "Generous Yield Token", "gyTKN") {}
+    constructor(ERC20 _asset)
+        ERC4626(_asset, "Generous Yield Token", "gyTKN")
+    { }
 
     function totalAssets() public view override returns (uint256) {
         return asset.balanceOf(address(this));
     }
 
-    function withdraw(
-        uint256 _assets,
-        address _receiver,
-        address _owner
-    ) public override returns (uint256 shares) {
+    function withdraw(uint256 _assets, address _receiver, address _owner)
+        public
+        override
+        returns (uint256 shares)
+    {
         shares = super.withdraw(_assets, _receiver, _owner);
         asset.safeTransfer(_receiver, 1);
     }

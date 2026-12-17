@@ -2,17 +2,34 @@
 pragma solidity ^0.8.29;
 
 import { Test } from "forge-std/Test.sol";
-import { UpgradeableBeacon } from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
-import { OwnableUpgradeable } from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
+import {
+    UpgradeableBeacon
+} from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
+import {
+    OwnableUpgradeable
+} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import { MockERC20 } from "solmate/test/utils/mocks/MockERC20.sol";
 import { MockERC4626 } from "solmate/test/utils/mocks/MockERC4626.sol";
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
-import { ILiFiVaultWrapper } from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapper.sol";
-import { LiFiVaultWrapperFactory } from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
+import {
+    ILiFiVaultWrapper
+} from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapper.sol";
+import {
+    LiFiVaultWrapperFactory
+} from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
 import { ERC4626Adapter } from "lifi/VaultWrapper/adapters/ERC4626Adapter.sol";
-import { LibVaultWrapperMath } from "lifi/VaultWrapper/libraries/LibVaultWrapperMath.sol";
-import { VaultWrapperFactoryDeployer } from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
-import { FeeType, FeeConfig, DeployParams, FeeReceiver } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    LibVaultWrapperMath
+} from "lifi/VaultWrapper/libraries/LibVaultWrapperMath.sol";
+import {
+    VaultWrapperFactoryDeployer
+} from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
+import {
+    FeeType,
+    FeeConfig,
+    DeployParams,
+    FeeReceiver
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
 
 /// @notice A blacklisting ERC20: `transfer` reverts to any blocked address (mirrors USDC).
 ///         Used to exercise the distributeFees retain-failed-integrator-payout-in-wrapper path.
@@ -21,16 +38,17 @@ contract BlacklistERC20 is MockERC20 {
 
     error RecipientBlocked();
 
-    constructor() MockERC20("Block", "BLK", 18) {}
+    constructor() MockERC20("Block", "BLK", 18) { }
 
     function setBlocked(address _account, bool _isBlocked) external {
         blocked[_account] = _isBlocked;
     }
 
-    function transfer(
-        address _to,
-        uint256 _amount
-    ) public override returns (bool) {
+    function transfer(address _to, uint256 _amount)
+        public
+        override
+        returns (bool)
+    {
         if (blocked[_to]) revert RecipientBlocked();
         return super.transfer(_to, _amount);
     }
@@ -66,19 +84,13 @@ contract VaultWrapperDistributionTest is Test {
 
     event ReceiversSet(FeeReceiver[] receivers);
     event FeePoolDistributed(
-        address indexed token,
-        uint256 lifiAmount,
-        uint256 integratorAmount
+        address indexed token, uint256 lifiAmount, uint256 integratorAmount
     );
     event IntegratorPayoutRetained(
-        address indexed receiver,
-        address indexed token,
-        uint256 amount
+        address indexed receiver, address indexed token, uint256 amount
     );
     event LifiPayoutRetained(
-        address indexed recipient,
-        address indexed token,
-        uint256 amount
+        address indexed recipient, address indexed token, uint256 amount
     );
 
     function setUp() public {
@@ -86,11 +98,7 @@ contract VaultWrapperDistributionTest is Test {
         underlying = new MockERC4626(asset, "Yield Token", "yTKN");
         adapter = new ERC4626Adapter();
         (beacon, factory) = VaultWrapperFactoryDeployer.deploy(
-            address(this),
-            owner,
-            makeAddr("pauser"),
-            onboarder,
-            lifiRecipient
+            address(this), owner, makeAddr("pauser"), onboarder, lifiRecipient
         );
 
         vm.startPrank(owner);
@@ -134,17 +142,10 @@ contract VaultWrapperDistributionTest is Test {
     }
 
     function test_SetIntegratorReceiversOnlyAdmin() public {
-        wrapper = _deploy(
-            _assetFees(),
-            SPLIT,
-            _single(makeAddr("r")),
-            _full()
-        );
+        wrapper = _deploy(_assetFees(), SPLIT, _single(makeAddr("r")), _full());
 
-        FeeReceiver[] memory receivers = _receivers(
-            _single(makeAddr("new")),
-            _full()
-        );
+        FeeReceiver[] memory receivers =
+            _receivers(_single(makeAddr("new")), _full());
 
         vm.expectRevert(
             abi.encodeWithSelector(
@@ -158,17 +159,12 @@ contract VaultWrapperDistributionTest is Test {
         emit ReceiversSet(receivers);
         vm.prank(vaultAdmin);
         wrapper.setIntegratorFeeReceivers(receivers);
-        (address firstWallet, ) = wrapper.integratorFeeReceivers(0);
+        (address firstWallet,) = wrapper.integratorFeeReceivers(0);
         assertEq(firstWallet, makeAddr("new"));
     }
 
     function testRevert_SetIntegratorReceiversValidation() public {
-        wrapper = _deploy(
-            _assetFees(),
-            SPLIT,
-            _single(makeAddr("r")),
-            _full()
-        );
+        wrapper = _deploy(_assetFees(), SPLIT, _single(makeAddr("r")), _full());
         vm.startPrank(vaultAdmin);
 
         FeeReceiver[] memory tooMany = new FeeReceiver[](51);
@@ -181,10 +177,8 @@ contract VaultWrapperDistributionTest is Test {
 
         uint16[] memory badSum = new uint16[](1);
         badSum[0] = 9999;
-        FeeReceiver[] memory badBps = _receivers(
-            _single(makeAddr("r")),
-            badSum
-        );
+        FeeReceiver[] memory badBps =
+            _receivers(_single(makeAddr("r")), badSum);
         vm.expectRevert(ILiFiVaultWrapper.ReceiverBpsSumNot100.selector);
         wrapper.setIntegratorFeeReceivers(badBps);
 
@@ -192,12 +186,7 @@ contract VaultWrapperDistributionTest is Test {
     }
 
     function test_SetIntegratorFeeReceiversAccepts50Wallets() public {
-        wrapper = _deploy(
-            _assetFees(),
-            SPLIT,
-            _single(makeAddr("r")),
-            _full()
-        );
+        wrapper = _deploy(_assetFees(), SPLIT, _single(makeAddr("r")), _full());
 
         FeeReceiver[] memory fifty = new FeeReceiver[](50);
         for (uint256 i; i < 50; ++i) {
@@ -212,9 +201,8 @@ contract VaultWrapperDistributionTest is Test {
         vm.prank(vaultAdmin);
         wrapper.setIntegratorFeeReceivers(fifty);
 
-        (address lastWallet, uint16 lastBps) = wrapper.integratorFeeReceivers(
-            49
-        );
+        (address lastWallet, uint16 lastBps) =
+            wrapper.integratorFeeReceivers(49);
         assertEq(lastWallet, makeAddr("w49"));
         assertEq(lastBps, 200);
         vm.expectRevert();
@@ -275,12 +263,7 @@ contract VaultWrapperDistributionTest is Test {
     /// Fee distribution — split correctness ///
 
     function test_DistributeFeesSplitsAssetPool() public {
-        wrapper = _deploy(
-            _assetFees(),
-            SPLIT,
-            _single(makeAddr("r")),
-            _full()
-        );
+        wrapper = _deploy(_assetFees(), SPLIT, _single(makeAddr("r")), _full());
         _deposit(alice, DEPOSIT);
 
         // The split was applied at accrual; distributeFees pays out exactly the tracked parts.
@@ -385,12 +368,8 @@ contract VaultWrapperDistributionTest is Test {
         // independent integrator payouts behind the factory's 48h timelock.
         _useBlacklistAsset();
         address integratorWallet = makeAddr("integrator");
-        wrapper = _deploy(
-            _assetFees(),
-            SPLIT,
-            _single(integratorWallet),
-            _full()
-        );
+        wrapper =
+            _deploy(_assetFees(), SPLIT, _single(integratorWallet), _full());
         _deposit(alice, DEPOSIT);
 
         uint256 lifiPart = wrapper.lifiFeeAssets();
@@ -458,9 +437,8 @@ contract VaultWrapperDistributionTest is Test {
         wrapper.distributeFees();
 
         assertEq(
-            asset.balanceOf(wallets[0]) +
-                asset.balanceOf(wallets[1]) +
-                asset.balanceOf(wallets[2]),
+            asset.balanceOf(wallets[0]) + asset.balanceOf(wallets[1])
+                + asset.balanceOf(wallets[2]),
             integratorPart
         );
         assertGt(asset.balanceOf(wallets[1]), 0);
@@ -468,12 +446,7 @@ contract VaultWrapperDistributionTest is Test {
     }
 
     function test_DistributeFeesIsPermissionless() public {
-        wrapper = _deploy(
-            _assetFees(),
-            SPLIT,
-            _single(makeAddr("r")),
-            _full()
-        );
+        wrapper = _deploy(_assetFees(), SPLIT, _single(makeAddr("r")), _full());
         _deposit(alice, DEPOSIT);
 
         vm.prank(makeAddr("randomCaller"));
@@ -525,12 +498,7 @@ contract VaultWrapperDistributionTest is Test {
     }
 
     function test_DistributeFeesReadsLifiRecipientLive() public {
-        wrapper = _deploy(
-            _assetFees(),
-            SPLIT,
-            _single(makeAddr("r")),
-            _full()
-        );
+        wrapper = _deploy(_assetFees(), SPLIT, _single(makeAddr("r")), _full());
         _deposit(alice, DEPOSIT);
 
         address newRecipient = makeAddr("newLifiRecipient");
@@ -583,10 +551,9 @@ contract VaultWrapperDistributionTest is Test {
         uint16[] memory _bps
     ) internal returns (LiFiVaultWrapper) {
         vm.prank(onboarder);
-        return
-            LiFiVaultWrapper(
-                factory.deploy(_params(_fees, _split, _wallets, _bps))
-            );
+        return LiFiVaultWrapper(
+            factory.deploy(_params(_fees, _split, _wallets, _bps))
+        );
     }
 
     function _params(
@@ -595,25 +562,25 @@ contract VaultWrapperDistributionTest is Test {
         address[] memory _wallets,
         uint16[] memory _bps
     ) internal view returns (DeployParams memory) {
-        return
-            DeployParams({
-                namespace: bytes32("Coinbase"),
-                vaultWrapperAdmin: vaultAdmin,
-                adapter: address(adapter),
-                underlying: address(underlying),
-                nonce: 0,
-                fees: _fees,
-                integratorShareBps: [_split, _split, _split, _split],
-                accessGate: address(0),
-                receivers: _receivers(_wallets, _bps)
-            });
+        return DeployParams({
+            namespace: bytes32("Coinbase"),
+            vaultWrapperAdmin: vaultAdmin,
+            adapter: address(adapter),
+            underlying: address(underlying),
+            nonce: 0,
+            fees: _fees,
+            integratorShareBps: [_split, _split, _split, _split],
+            accessGate: address(0),
+            receivers: _receivers(_wallets, _bps)
+        });
     }
 
     /// @dev Zips parallel wallet/bps arrays into the FeeReceiver[] the wrapper takes.
-    function _receivers(
-        address[] memory _wallets,
-        uint16[] memory _bps
-    ) internal pure returns (FeeReceiver[] memory r) {
+    function _receivers(address[] memory _wallets, uint16[] memory _bps)
+        internal
+        pure
+        returns (FeeReceiver[] memory r)
+    {
         r = new FeeReceiver[](_wallets.length);
         for (uint256 i; i < _wallets.length; ++i) {
             r[i] = FeeReceiver({ wallet: _wallets[i], bps: _bps[i] });
@@ -646,14 +613,12 @@ contract VaultWrapperDistributionTest is Test {
 
     /// @dev Total asset-side fees tracked, both sides of the at-accrual split.
     function _accruedFeeAssets() internal view returns (uint256) {
-        return
-            uint256(wrapper.lifiFeeAssets()) + wrapper.integratorFeeAssets();
+        return uint256(wrapper.lifiFeeAssets()) + wrapper.integratorFeeAssets();
     }
 
     /// @dev Total dilution fee-shares tracked, both sides of the at-accrual split.
     function _accruedFeeShares() internal view returns (uint256) {
-        return
-            uint256(wrapper.lifiFeeShares()) + wrapper.integratorFeeShares();
+        return uint256(wrapper.lifiFeeShares()) + wrapper.integratorFeeShares();
     }
 
     function _pendingShares() internal view returns (uint256) {
@@ -661,17 +626,11 @@ contract VaultWrapperDistributionTest is Test {
         uint256 assets = wrapper.totalAssets();
         uint256 elapsed = block.timestamp - wrapper.lastMgmtAccrual();
         uint256 feeAssets = LibVaultWrapperMath.managementFeeAssets(
-            assets,
-            MGMT_RATE,
-            elapsed
+            assets, MGMT_RATE, elapsed
         );
-        return
-            LibVaultWrapperMath.dilutionShares(
-                feeAssets,
-                supply,
-                assets,
-                wrapper.shareDecimalsOffset()
-            );
+        return LibVaultWrapperMath.dilutionShares(
+            feeAssets, supply, assets, wrapper.shareDecimalsOffset()
+        );
     }
 
     function _deposit(address _from, uint256 _amount) internal {
