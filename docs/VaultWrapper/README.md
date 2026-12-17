@@ -118,7 +118,12 @@ only. Full mechanics: [LiFiVaultWrapper.md](./LiFiVaultWrapper.md).
 
 Consolidated from the per-contract docs; each links to its full treatment.
 
-- **Governance is trusted within the 48h delay.** The timelock owns the factory
+- **Governance is trusted within the 48h delay.** 48h is the production delay
+  (`timelockDelaySeconds` in `config/vaultWrapper.json`), and wherever these docs say
+  "48h timelock" they mean production. The deploy script rejects anything shorter
+  unless the network entry sets `allowShortTimelock`; only the unaudited `basedemo`
+  deployment does, with a 10s delay that gives depositors no time to exit (see
+  [DemoDeployment.md](./DemoDeployment.md)). The timelock owns the factory
   (through its proxy `ProxyAdmin`) and the beacon. Two upgrade vectors sit behind
   the delay: a beacon `upgradeTo` replaces instance logic arbitrarily, and a
   factory-logic upgrade through the proxy can rewrite factory rules — including the

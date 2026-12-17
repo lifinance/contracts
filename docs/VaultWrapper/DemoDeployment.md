@@ -3,7 +3,12 @@
 > **Unaudited, demo-only.** This deployment exists to showcase the vault wrapper
 > flow to a prospect (EXSC-1036). It is governed by a dev EOA behind a 10-second
 > timelock and its wrappers are permissionless — anyone who knows an address can
-> deposit real funds into unaudited code. Do not reference these addresses from
+> deposit real funds into unaudited code.
+>
+> **Depositors trust the devWallet key with their funds.** It is the timelock's only
+> proposer, and the timelock owns the beacon and the factory's `ProxyAdmin`, so
+> whoever holds that key can upgrade every demo wrapper to arbitrary logic about 10
+> seconds after scheduling it. Deposit demo-sized amounts only, and do not reference these addresses from
 > production systems.
 
 Live addresses, demo-day notes, and the prospect context live on
@@ -13,7 +18,8 @@ durable procedure.
 ## Configuration
 
 Everything per-network is in `config/vaultWrapper.json` under `basedemo`:
-`timelockDelaySeconds` is 10 (production networks use 172800), and all four role
+`timelockDelaySeconds` is 10 (production networks use 172800), which the deploy script
+only accepts because the entry also sets `allowShortTimelock`, and all four role
 addresses are the devWallet, so one key proposes, executes, onboards, and pauses.
 `NETWORK=basedemo` selects that entry; the RPC is still Base mainnet.
 
@@ -39,22 +45,23 @@ and a splitter has a single input token:
 ```bash
 NETWORK=basedemo PRIVATE_KEY=$PRIVATE_KEY \
   forge script script/deploy/vaultWrapper/DeployLiFiVaultWrapperFactory.s.sol \
-  --rpc-url base --broadcast --verify
+  --rpc-url base --broadcast
 ```
 
 Records `Timelock`, `Implementation`, `Beacon`, `FactoryLogic`, `Factory`,
 `ProxyAdmin`, and `ERC4626Adapter` in the run log. The `Factory` (proxy) address is
 the one everything else uses.
 
-**`--verify` will fail on this subsystem.** The OpenZeppelin version routing is a
+**Verify separately; do not add `--verify`.** It fails on this subsystem, so forge would
+exit with an error after a successful deploy. The OpenZeppelin version routing is a
 context-dependent remapping (`src/VaultWrapper/:@openzeppelin/contracts/=…-v5/…`,
 see `[CONV:VW-OZ-VERSION]`), and `forge verify-contract` ignores the context prefix
 when it builds the standard-json input. It re-resolves the v5 import graph through
 the global v4.9.2 remapping, drops the files that only exist in v5, and Etherscan
 rejects the result with `Source "lib/openzeppelin-contracts-v5/…" not found`.
 
-Work around it by pointing the global remapping at v5 for the duration of the
-verification, then restoring it:
+To verify, point the global remapping at v5 for the duration of the
+verification, then restore it:
 
 ```bash
 sed -i.bak 's|^@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/$|@openzeppelin/contracts/=lib/openzeppelin-contracts-v5/contracts/|' remappings.txt
@@ -139,5 +146,24 @@ anyone holding shares can still exit:
 cast send <factory> "globalPause()" --rpc-url base --private-key $PRIVATE_KEY
 ```
 
-The `basedemo` config entry stays in the repo so the deployment remains reproducible
-and this procedure keeps working for a repeat demo.
+Pausing does not remove the devWallet's upgrade power. Once no further config change or
+upgrade is needed, revoke its proposer role through the timelock:
+
+```bash
+ROLE=$(cast keccak "PROPOSER_ROLE")
+ZERO=$(cast to-bytes32 0x0)
+REVOKE=$(cast calldata "revokeRole(bytes32,address)" $ROLE $DEV_WALLET)
+
+cast send <timelock> "schedule(address,uint256,bytes,bytes32,bytes32,uint256)" \
+  <timelock> 0 $REVOKE $ZERO $ZERO 10 --rpc-url base --private-key $PRIVATE_KEY
+sleep 11
+cast send <timelock> "execute(address,uint256,bytes,bytes32,bytes32)" \
+  <timelock> 0 $REVOKE $ZERO $ZERO --rpc-url base --private-key $PRIVATE_KEY
+```
+
+This is irreversible: the timelock administers itself and has no other proposer, so the
+factory config and all logic are frozen for good. Operations scheduled before the revoke
+can still be executed. The devWallet can still pause and unpause deposits.
+
+The `basedemo` config entry stays in the repo so the deployment remains reproducible.
+For a repeat demo after the revoke, set a new `deploySalt` first.
