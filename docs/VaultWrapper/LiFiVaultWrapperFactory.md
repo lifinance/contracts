@@ -31,6 +31,8 @@ The factory is owned by a dedicated **48h TimelockController** (the subsystem
 governance). Every configuration setter below is `onlyOwner`, so it can only be
 called by scheduling a batch through the timelock and executing it after the 48h
 delay (see `script/deploy/vaultWrapper/UpdateVaultWrapperConfig.s.sol`).
+48h is the production delay; the `basedemo` deployment uses 10s (see the
+[trust model](./README.md#trust-model)).
 
 The **initial** values for all of them — approved adapter, underlying allowlist,
 fee bounds, default split — are supplied to `initialize` instead, which runs

@@ -182,7 +182,8 @@ subsystem's 48h timelock, so a `upgradeTo` repoints every live instance to a new
 implementation at once. `FACTORY` is an **implementation immutable** (bytecode, not
 proxy storage), and it is the source every instance reads for the factory-level
 global circuit breaker (`globalPaused`), fee bounds, and `lifiFeeRecipient`, as well
-as the `initialize` caller check.
+as the `initialize` caller check. 48h is the production delay; the `basedemo` deployment uses 10s (see the
+[trust model](./README.md#trust-model)).
 
 `FACTORY` points at the factory's `TransparentUpgradeableProxy`, not its logic
 contract, so the factory's own logic can be upgraded (through the proxy's

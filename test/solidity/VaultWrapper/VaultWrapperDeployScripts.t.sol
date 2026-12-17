@@ -32,6 +32,21 @@ import {
     VaultWrapperFactoryDeployer
 } from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
 
+/// @notice Exposes the deploy script's config parsing and validation.
+contract DeployScriptHarness is DeployLiFiVaultWrapperFactory {
+    function readConfig(string memory _network)
+        external
+        view
+        returns (DeployConfig memory)
+    {
+        return _readConfig(_network);
+    }
+
+    function validate(DeployConfig memory _cfg) external pure {
+        _validate(_cfg);
+    }
+}
+
 /// @title VaultWrapperDeployScriptsTest
 /// @author LI.FI (https://li.fi)
 /// @notice Exercises the S14 deploy + config scripts locally: the CREATE3 system
@@ -39,6 +54,7 @@ import {
 ///         factory (adapter approval, allowlist, fee bounds, default split).
 contract VaultWrapperDeployScriptsTest is Test {
     uint256 internal constant MIN_DELAY = 48 hours;
+    string internal constant SALT_PREFIX = "vw-test";
     uint16 internal constant TEST_SPLIT_BPS = 7000;
 
     uint256 internal deployerPk = uint256(keccak256("vw-deployer"));
@@ -64,9 +80,8 @@ contract VaultWrapperDeployScriptsTest is Test {
         deployScript = new DeployLiFiVaultWrapperFactory();
         configScript = new UpdateVaultWrapperConfig();
 
-        (factory, timelock, beacon, impl, adapter) = deployScript.deploySystem(
-            _config(multisig), deployerPk, "vw-test"
-        );
+        (factory, timelock, beacon, impl, adapter) =
+            deployScript.deploySystem(_config(multisig), deployerPk);
     }
 
     function test_DeploySystem_WiresGovernance() public view {
@@ -103,7 +118,7 @@ contract VaultWrapperDeployScriptsTest is Test {
             UpgradeableBeacon beacon2,
             LiFiVaultWrapper impl2,
             ERC4626Adapter adapter2
-        ) = deployScript.deploySystem(_config(multisig), deployerPk, "vw-test");
+        ) = deployScript.deploySystem(_config(multisig), deployerPk);
 
         assertEq(address(factory2), address(factory));
         assertEq(address(timelock2), address(timelock));
@@ -115,7 +130,7 @@ contract VaultWrapperDeployScriptsTest is Test {
     function testRevert_DeploySystemOnZeroMultisig() public {
         vm.expectRevert(DeployLiFiVaultWrapperFactory.ZeroMultisig.selector);
 
-        deployScript.deploySystem(_config(address(0)), deployerPk, "other");
+        deployScript.deploySystem(_config(address(0)), deployerPk);
     }
 
     function testRevert_DeploySystemWiringMismatchOnStaleRedeploy() public {
@@ -133,7 +148,114 @@ contract VaultWrapperDeployScriptsTest is Test {
             )
         );
 
-        deployScript.deploySystem(changed, deployerPk, "vw-test");
+        deployScript.deploySystem(changed, deployerPk);
+    }
+
+    function test_DeploySystemUsesConfiguredTimelockDelay() public {
+        DeployLiFiVaultWrapperFactory.DeployConfig memory cfg =
+            _config(multisig);
+        cfg.timelockDelaySeconds = 72 hours;
+        cfg.deploySalt = "vw-test-long-delay";
+
+        (, TimelockController longTimelock,,,) =
+            deployScript.deploySystem(cfg, deployerPk);
+
+        assertEq(longTimelock.getMinDelay(), 72 hours);
+    }
+
+    function test_DeploySystemAcceptsShortDelayWithOptOut() public {
+        DeployLiFiVaultWrapperFactory.DeployConfig memory cfg =
+            _config(multisig);
+        cfg.timelockDelaySeconds = 10;
+        cfg.allowShortTimelock = true;
+        cfg.deploySalt = "vw-test-short-delay";
+
+        (, TimelockController shortTimelock,,,) =
+            deployScript.deploySystem(cfg, deployerPk);
+
+        assertEq(shortTimelock.getMinDelay(), 10);
+    }
+
+    function testRevert_DeploySystemOnShortDelayWithoutOptOut() public {
+        DeployLiFiVaultWrapperFactory.DeployConfig memory cfg =
+            _config(multisig);
+        cfg.timelockDelaySeconds = MIN_DELAY - 1;
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                DeployLiFiVaultWrapperFactory.TimelockDelayTooShort.selector,
+                MIN_DELAY - 1
+            )
+        );
+
+        deployScript.deploySystem(cfg, deployerPk);
+    }
+
+    function testRevert_DeploySystemOnZeroTimelockDelay() public {
+        // The opt-out permits a short delay, never a missing one.
+        DeployLiFiVaultWrapperFactory.DeployConfig memory cfg =
+            _config(multisig);
+        cfg.timelockDelaySeconds = 0;
+        cfg.allowShortTimelock = true;
+
+        vm.expectRevert(
+            DeployLiFiVaultWrapperFactory.ZeroTimelockDelay.selector
+        );
+
+        deployScript.deploySystem(cfg, deployerPk);
+    }
+
+    function testRevert_DeploySystemOnEmptyDeploySalt() public {
+        DeployLiFiVaultWrapperFactory.DeployConfig memory cfg =
+            _config(multisig);
+        cfg.deploySalt = "";
+
+        vm.expectRevert(DeployLiFiVaultWrapperFactory.EmptyDeploySalt.selector);
+
+        deployScript.deploySystem(cfg, deployerPk);
+    }
+
+    function testRevert_DeploySystemOnStaleTimelockDelay() public {
+        DeployLiFiVaultWrapperFactory.DeployConfig memory changed =
+            _config(multisig);
+        changed.timelockDelaySeconds = 72 hours;
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                DeployLiFiVaultWrapperFactory.WiringMismatch.selector,
+                "timelock.minDelay"
+            )
+        );
+
+        deployScript.deploySystem(changed, deployerPk);
+    }
+
+    function test_CommittedDemoConfigIsDeployable() public {
+        DeployScriptHarness harness = new DeployScriptHarness();
+
+        DeployLiFiVaultWrapperFactory.DeployConfig memory cfg =
+            harness.readConfig("basedemo");
+        harness.validate(cfg);
+
+        assertEq(cfg.timelockDelaySeconds, 10);
+        assertTrue(cfg.allowShortTimelock);
+        assertEq(cfg.allowedUnderlyings.length, 2);
+    }
+
+    function test_CommittedNonDemoConfigsKeepFullTimelockDelay() public {
+        // Their role addresses are still placeholders, so only parsing and the
+        // governance delay are checked here.
+        DeployScriptHarness harness = new DeployScriptHarness();
+        string[2] memory networks = ["mainnet", "basesepolia"];
+
+        for (uint256 i; i < networks.length; ++i) {
+            DeployLiFiVaultWrapperFactory.DeployConfig memory cfg =
+                harness.readConfig(networks[i]);
+
+            assertGe(cfg.timelockDelaySeconds, MIN_DELAY);
+            assertFalse(cfg.allowShortTimelock);
+            assertGt(bytes(cfg.deploySalt).length, 0);
+        }
     }
 
     function test_DeploySystem_SeedsFactoryConfig() public view {
@@ -230,6 +352,8 @@ contract VaultWrapperDeployScriptsTest is Test {
         returns (DeployLiFiVaultWrapperFactory.DeployConfig memory cfg)
     {
         cfg.create3Factory = ICREATE3Factory(address(create3));
+        cfg.timelockDelaySeconds = MIN_DELAY;
+        cfg.deploySalt = SALT_PREFIX;
         cfg.multisig = _multisig;
         cfg.emergencyPauser = pauser;
         cfg.onboardingManager = onboarder;
