@@ -24,7 +24,7 @@ The old address comes from `PRIVATE_KEY_PRODUCTION` in `.env` (Phase 1 derives i
 
 ## Workflow
 
-Foundry/bun may need `export PATH="$HOME/.foundry/bin:$HOME/.bun/bin:$PATH"`. The Phase 2 MongoDB signature check needs the AWS Client VPN: assume it is connected, and hand a connection failure to the human.
+Foundry/bun may need `export PATH="$HOME/.foundry/bin:$HOME/.bun/bin:$PATH"`. The Phase 2 MongoDB signature check needs internal network access: assume the human has it, and hand a connection failure to the human.
 
 ### Phase 0 — Preflight
 

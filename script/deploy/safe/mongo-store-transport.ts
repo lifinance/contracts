@@ -152,7 +152,7 @@ export function assertStoreCredentialsAreEncrypted(
     throw new Error(
       `${variableName} carries credentials to ${exposed.join(
         ', '
-      )} over an unencrypted connection. This URI reaches a credentialed store, not a local one — add tls=true, or use the Atlas mongodb+srv:// connection string, which has TLS on by default.`
+      )} over an unencrypted connection. This URI reaches a credentialed store, not a local one — add tls=true.`
     )
 
   const relaxed = relaxedTlsOptions(query)
@@ -183,7 +183,7 @@ export async function connectToSafeStore(
 
   let client: MongoClient | undefined
   try {
-    // The driver's default 30s would leave an operator without the VPN waiting.
+    // The driver's default 30s would leave an operator without network access waiting.
     client = new MongoClient(uri, {
       serverSelectionTimeoutMS: 10_000, // 10 seconds
     })
@@ -192,11 +192,7 @@ export async function connectToSafeStore(
     await client?.close().catch(() => undefined)
     const detail = error instanceof Error ? error.message : String(error)
     throw new Error(
-      'Could not reach the Safe MongoDB. A human must connect to the AWS Client VPN; ' +
-        'if it is already connected, check that SC_MONGODB_URI is the Atlas ' +
-        'mongodb+srv:// connection string (a localhost URI is the retired tunnel). ' +
-        'VPN setup: https://app.notion.com/p/3caf0ff14ac781e2832fd0f9b18abc56 ' +
-        `- Underlying error: ${detail}`
+      `Could not reach the Safe MongoDB. Check your network access and SC_MONGODB_URI, see docs/Setup.md - Underlying error: ${detail}`
     )
   }
 }

@@ -12,7 +12,7 @@ These steps require a human at the keyboard. Hand them off — don't attempt the
 
 | Step | Why it's human-only |
 |---|---|
-| Connecting to the AWS Client VPN, or any other browser-based SSO login | Needs an interactive browser + MFA |
+| Connecting to the internal network, or any browser-based SSO login | Needs an interactive browser + MFA |
 | Supplying Mongo credentials for `SC_MONGODB_URI` | Live in 1Password — never touch 1Password or the `op` CLI |
 
 Installing CLIs and editing repo files are fine — non-interactive and
@@ -24,16 +24,16 @@ this page doesn't repeat them.
 
 - **PATH is not the login shell's.** Prepend tool locations explicitly:
   `export PATH="$HOME/.foundry/bin:$HOME/.bun/bin:$HOME/.local/bin:$PATH"`
-- **Assume the human is connected to the AWS Client VPN.** Don't try to connect
-  it yourself, and don't ask the human to confirm it's up before you start.
+- **Assume the human has internal network access.** Don't try to connect
+  yourself, and don't ask the human to confirm it before you start.
   Proceed optimistically: run the command, and only surface a problem if it
   actually fails (Safe/Mongo scripts fail fast with an actionable error — see below).
 
 ## When a Safe/Mongo script fails
 
 `getSafeMongoCollection()` (in `script/deploy/safe/safe-utils.ts`) throws a
-fail-fast, actionable error naming the AWS Client VPN and `SC_MONGODB_URI` when
-the database is unreachable — usually a disconnected VPN, sometimes a leftover
-`localhost` URI or bad credentials. Surface that to the human rather than trying
+fail-fast error pointing at network access and `SC_MONGODB_URI` when the
+database is unreachable — usually no internal network access, sometimes an
+outdated URI or bad credentials. Surface that to the human rather than trying
 to fix access yourself. Never read `.env` secret values, and never write a resolved
 `SC_MONGODB_URI` back into the repo.

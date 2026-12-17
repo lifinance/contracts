@@ -17,7 +17,7 @@
  *
  * It lives on the un-gated `MONGODB_URI` cluster rather than beside the Safe
  * proposals, because the CI job that raises the missing-record alert cannot
- * reach the VPN-gated store that holds them.
+ * reach the gated store that holds them.
  */
 
 import { consola } from 'consola'

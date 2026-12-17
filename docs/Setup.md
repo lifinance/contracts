@@ -105,44 +105,29 @@ importantly the **Safe proposal MongoDB** (`sc_private.pendingTransactions`, via
 `SC_MONGODB_URI`) used by `propose-to-safe`, `confirm-safe-tx`,
 `list-pending-proposals`, and the rollout skills.
 
-The database is reachable only over the **AWS Client VPN**, and `SC_MONGODB_URI`
-is the direct Atlas connection string. The earlier port-forwarding tunnel is
-retired: a `localhost` URI left over from it no longer works.
-
-> Canonical source for connecting to the VPN (DevOps-owned): **[AWS Client
-> VPN](https://app.notion.com/p/3caf0ff14ac781e2832fd0f9b18abc56)**.
-> Its advice to query databases through `lifi-connect` does not apply here: that
-> tunnel is retired for the Safe MongoDB, so use the Atlas connection string below.
+The database is reachable only from the internal network.
 
 ### Human access setup
 
-#### 1. Connect to the AWS Client VPN
+#### 1. Get network access
 
-You need [AWS access](https://app.notion.com/p/345f0ff14ac780058dc5c68ac3e0e96d)
-first. Then follow the one-time setup in the
-[VPN doc](https://app.notion.com/p/3caf0ff14ac781e2832fd0f9b18abc56):
-download the client configuration and the AWS Client VPN app from the
-self-service portal, add the profile and connect. Only the official app works;
-other OpenVPN clients cannot handle the SSO login.
-
-The VPN is split-tunnel, so you can stay connected. Sessions last 8 hours, then
-need a reconnect. If the portal says "contact your IT administrator", you are not
-in an authorized VPN group: ask in `#devops-support`.
+Follow the [internal access guide](https://app.notion.com/p/3caf0ff14ac781e2832fd0f9b18abc56)
+(LI.FI login required). If it tells you to open a port-forwarding tunnel for
+databases, skip that part: the tunnel is retired for the Safe MongoDB.
 
 #### 2. Set SC_MONGODB_URI
 
-Copy the Atlas connection string from 1Password ("Developers Smart Contract")
-into your `.env`:
+Put the connection string from the team's password manager into your `.env`:
 
 ```text
-SC_MONGODB_URI="mongodb+srv://<user>:<pass>@<cluster-host>/"
+SC_MONGODB_URI="<connection string>"
 ```
 
-`mongodb+srv://` turns TLS on by default; don't add `tls=false`, the Safe scripts
-refuse it. Drop `directConnection=true` too if it is left over from the tunnel
-URI; `mongodb+srv://` does not support it. Percent-encode any character in the
-password that is not a letter, digit, `-`, `_`, `.` or `~`: `@`, `/`, `?` and `#`
-break the URI, and `$` (`%24`) is expanded when a deploy script sources `.env`.
+Replace a URI left over from the retired tunnel completely; its `localhost` host,
+`directConnection=true` and `tls=false` no longer apply. Percent-encode any
+character in the password that is not a letter, digit, `-`, `_`, `.` or `~`: `@`,
+`/`, `?` and `#` break the URI, and `$` (`%24`) is expanded when a deploy script
+sources `.env`.
 
 #### 3. Check the connection
 

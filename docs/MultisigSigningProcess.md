@@ -110,7 +110,7 @@ Two MongoDB clusters with different trust profiles:
 
 | Cluster (env key) | Reachability | DB.collection | Role |
 |---|---|---|---|
-| `SC_MONGODB_URI` | Gated: AWS Client VPN; NOT reachable from CI | `sc_private.pendingTransactions` (`getSafeMongoCollection` in `safe-utils.ts`) | **The proposal/signing store** — system of record for Safe proposals |
+| `SC_MONGODB_URI` | Gated: internal network only; NOT reachable from CI | `sc_private.pendingTransactions` (`getSafeMongoCollection` in `safe-utils.ts`) | **The proposal/signing store** — system of record for Safe proposals |
 | `MONGODB_URI` | Un-gated, reachable from CI | `timelock-operations.queue` (`timelock-queue.ts`); `timelock-operations.signed-sets` (`signed-set-record.ts`); `deferred-cleanup.parkedTasks` (`parked-tasks.ts`); the deployment master log (`script/deploy/update-deployment-logs.ts`) | Timelock auto-execution queue, deferred-cleanup queue, deployment log |
 
 Governance shape, per network: the Safe (address in `config/networks.json`)

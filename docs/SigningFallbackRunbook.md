@@ -186,7 +186,7 @@ against a different commit and have to be re-checked at the one you have.
 
 **Call the scripts directly here, not through `bun propose-safe-tx` or
 `bun confirm-safe-tx`.** At the baseline both package scripts first run a wrapper
-for the retired Mongo tunnel, which exits 1 when `SC_MONGODB_URI` is the Atlas
+for the retired Mongo tunnel, which exits 1 when `SC_MONGODB_URI` is the current
 connection string. Proposing is the command in §5; signing, after the submodule
 step below, is:
 
@@ -195,7 +195,7 @@ bun build:typechain-and-abi && bunx tsx ./script/deploy/safe/confirm-safe-tx.ts 
 ```
 
 If the store is unreachable, the baseline's error still names that tunnel. Ignore
-it and check the AWS Client VPN ([Setup.md](Setup.md)).
+it and check your network access ([Setup.md](Setup.md)).
 
 **Only the confirm path needs a build.** It runs
 `build:typechain-and-abi` (so `forge build src`, so the `lib/` submodules);
@@ -269,7 +269,7 @@ ceremonies that would have worked, and block them most often.
 
 ## 3. What the environment needs
 
-The AWS Client VPN has to be connected, and `SC_MONGODB_URI` has to be the Atlas
+You need internal network access, and `SC_MONGODB_URI` has to be the current
 connection string ([Setup.md](Setup.md)). Both entry points load `.env`
 themselves through dotenv, so nothing has to be exported into your shell for the
 scripts to work.
@@ -574,7 +574,7 @@ writes down.
 ## 7. Reconcile afterwards
 
 The two filters below are `mongosh` queries against
-`sc_private.pendingTransactions`, over the same VPN connection §3 describes.
+`sc_private.pendingTransactions`, over the same network access §3 describes.
 
 **Name the rows.** Every row `main` has written since provenance landed
 carries a provenance block: `buildProposalProvenance` returns one

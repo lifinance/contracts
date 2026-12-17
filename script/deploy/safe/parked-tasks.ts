@@ -10,7 +10,7 @@
  * PR URLs) and the security boundary is on-chain (calldata verification, timelock
  * delay, Safe quorum), so the queue is intentionally un-gated — which also lets
  * non-interactive consumers (CI backlog reports, reconcile/TTL jobs, agent-driven
- * `/deprecate-contract`) reach it without VPN access.
+ * `/deprecate-contract`) reach it without internal network access.
  *
  * This module is the *persistence* layer only — it does not mint Safe proposals,
  * resolve selectors from the loupe, or hook the drain chokepoint (those depend on
@@ -306,7 +306,7 @@ export async function ensureParkedTasksIndexes(
 /**
  * Opens a MongoDB client and returns the `parkedTasks` collection, ensuring the
  * dedup index on connect. Mirrors `getTimelockQueueCollection()`: the same
- * non-sensitive `MONGODB_URI` cluster the timelock queue runs on, so no VPN
+ * non-sensitive `MONGODB_URI` cluster the timelock queue runs on, so no network
  * gate. The caller owns the returned client and must `close()` it.
  *
  * @returns The connected client and the `parkedTasks` collection.

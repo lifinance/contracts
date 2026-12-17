@@ -292,23 +292,23 @@ describe('connectToSafeStore', () => {
   })
 
   // directConnection is what the retired tunnel URI required, so it is the
-  // option most likely to survive a hand-edited switch to Atlas.
-  it('gives the VPN guidance when the driver rejects the URI outright', async () => {
+  // option most likely to survive a hand-edited switch away from it.
+  it('points at the setup guide when the driver rejects the URI outright', async () => {
     const message = await failureFor(
       `mongodb+srv://${USER}@cluster.example/?directConnection=true`
     )
-    expect(message).toMatch(/AWS Client VPN.*SC_MONGODB_URI.*directConnection/)
+    expect(message).toMatch(/SC_MONGODB_URI.*docs\/Setup\.md.*directConnection/)
     expect(message).not.toContain(USER)
   })
 
-  it('gives the VPN guidance and closes the client when the store is unreachable', async () => {
+  it('points at the setup guide and closes the client when the store is unreachable', async () => {
     const connect = spyOn(MongoClient.prototype, 'connect').mockRejectedValue(
       new Error('connect ECONNREFUSED')
     )
     const close = spyOn(MongoClient.prototype, 'close').mockResolvedValue()
     try {
       expect(await failureFor('mongodb://127.0.0.1:27017/')).toMatch(
-        /AWS Client VPN.*SC_MONGODB_URI.*ECONNREFUSED/
+        /SC_MONGODB_URI.*docs\/Setup\.md.*ECONNREFUSED/
       )
       expect(close).toHaveBeenCalledTimes(1)
     } finally {

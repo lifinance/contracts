@@ -141,9 +141,7 @@ const main = defineCommand({
     if (!apply) consola.info('Dry-run — pass --yes to apply')
 
     if (!process.env.SC_MONGODB_URI)
-      throw new Error(
-        'SC_MONGODB_URI is required to tell a deleted proposal from a live one — set it to the Atlas connection string and connect to the AWS Client VPN'
-      )
+      throw new Error('SC_MONGODB_URI is required')
 
     const { client: safeClient, pendingTransactions } =
       await getSafeMongoCollection()

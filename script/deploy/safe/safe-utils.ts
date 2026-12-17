@@ -2086,9 +2086,8 @@ async function ensureInFlightNonceIndex(
 /**
  * Gets a MongoDB client and collection for Safe transactions.
  *
- * Connects to the Safe proposal database using SC_MONGODB_URI, the Atlas
- * `mongodb+srv://` connection string. The database is reachable only over the
- * AWS Client VPN.
+ * Connects to the Safe proposal database using SC_MONGODB_URI. The
+ * database is reachable only from the internal network.
  * @returns MongoDB client and pendingTransactions collection
  * @throws Error if SC_MONGODB_URI is unset, carries credentials over an
  *   unencrypted connection, or the database cannot be reached

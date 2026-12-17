@@ -24,8 +24,8 @@ by inserting a `.` before the last 6 digits (`p1783082088092039` → `1783082088
   mutation until Phase 2 verifies every op of THIS rollout as executed (all-or-nothing).
 - **Op-level scope.** The gate covers only ops correlated to this rollout. Unrelated
   queued/unexecuted ops on the same networks are never stoppers (mention as FYI at most).
-- **No VPN needed.** Verification uses the non-gated `MONGODB_URI` timelock queue plus public RPCs.
-  Do not call `list-pending-proposals.ts` (VPN-gated `SC_MONGODB_URI`) as part of this skill.
+- **No internal network access needed.** Verification uses the non-gated `MONGODB_URI` timelock queue plus public RPCs.
+  Do not call `list-pending-proposals.ts` (gated `SC_MONGODB_URI`) as part of this skill.
 - **Hands off `.env`.** Never read, grep, `ls` or `test` it: it is deny-listed, so a refused
   command proves nothing about the file. The Phase 2 script loads `.env` itself.
 - The thread must live in `#dev-sc-multisig-proposals` (`C09DKGYQ1GC`). Anything else: stop

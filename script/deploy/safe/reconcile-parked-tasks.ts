@@ -904,7 +904,7 @@ async function reconcileAll(
   // Open the gated `SC_MONGODB_URI` store once for the whole run rather than
   // per task — a connection per task risks exhausting the pool. The proposal
   // status is an OPTIONAL signal (module header): SC_MONGODB_URI being set does
-  // not mean the VPN is connected, and an unreachable signing store must degrade to
+  // not mean the store is reachable, and an unreachable signing store must degrade to
   // loupe-only reconciliation, never abort the sweep.
   let safeMongoClient:
     | Awaited<ReturnType<typeof getSafeMongoCollection>>['client']

@@ -6,7 +6,7 @@ usage: /deploy-contract <ContractName> <network...> [--production]
 
 # Deploy Contract
 
-Staging/testnet deploy path, and the deploy primitive `multisig-rollout` calls. A mainnet target — including a bare "deploy <Contract> to <network>" that names no environment — goes to `multisig-rollout`, which owns the Safe-proposal lifecycle mainnet registration requires. Requires Foundry, gh, and (production only) the AWS Client VPN for the Safe MongoDB.
+Staging/testnet deploy path, and the deploy primitive `multisig-rollout` calls. A mainnet target — including a bare "deploy <Contract> to <network>" that names no environment — goes to `multisig-rollout`, which owns the Safe-proposal lifecycle mainnet registration requires. Requires Foundry, gh, and (production only) internal network access for the Safe MongoDB.
 
 Non-interactive deploy of a single contract (the version in the repo) to N networks via `script/deploy/deployContractToNetworks.sh` (scriptMaster use case 1, repeated). Per network it deploys (CREATE3), verifies on the explorer, and registers in the LiFiDiamond:
 
