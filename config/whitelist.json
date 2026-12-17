@@ -5362,6 +5362,22 @@
           }
         ]
       }
+    },
+    {
+      "name": "PolySwap",
+      "key": "polyswap",
+      "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/bridges/polymer.svg",
+      "webUrl": "https://polymerlabs.org",
+      "contracts": {
+        "robinhood": [
+          {
+            "address": "0xa701788e9a0d824d41da7536221c338235e16fd7",
+            "functions": {
+              "0x2213bc0b": "exec(address,address,uint256,address,bytes)"
+            }
+          }
+        ]
+      }
     }
   ],
   "PERIPHERY": {
