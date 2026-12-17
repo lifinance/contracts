@@ -18,7 +18,7 @@ import {
 import { consola } from 'consola'
 import '../../utils/loadEnv'
 import {
-  MongoClient,
+  type MongoClient,
   type Collection,
   type InsertOneResult,
   type ObjectId,
@@ -63,7 +63,7 @@ import {
   evaluateDelegateCallGate,
 } from './delegatecall-gate'
 import { getDeployedFacetVersionFromLog } from './facet-version-utils'
-import { assertStoreCredentialsAreEncrypted } from './mongo-store-transport'
+import { connectToSafeStore } from './mongo-store-transport'
 import { printableField } from './printable-field'
 import {
   firstSupplied,
@@ -2097,29 +2097,7 @@ export async function getSafeMongoCollection(): Promise<{
   client: MongoClient
   pendingTransactions: Collection<ISafeTxDocument>
 }> {
-  if (!process.env.SC_MONGODB_URI)
-    throw new Error('SC_MONGODB_URI environment variable is required')
-  assertStoreCredentialsAreEncrypted(process.env.SC_MONGODB_URI)
-
-  // The Safe proposal database is reachable only over the AWS Client VPN; fail
-  // fast with an actionable message when the VPN isn't up instead of hanging on
-  // the driver's default 30s server-selection timeout.
-  const client = new MongoClient(process.env.SC_MONGODB_URI, {
-    serverSelectionTimeoutMS: 10_000, // 10 seconds
-  })
-  try {
-    await client.connect()
-  } catch (error) {
-    await client.close().catch(() => undefined)
-    const detail = error instanceof Error ? error.message : String(error)
-    throw new Error(
-      'Could not reach the Safe MongoDB. A human must connect to the AWS Client VPN; ' +
-        'if it is already connected, check that SC_MONGODB_URI is the Atlas ' +
-        'mongodb+srv:// connection string (a localhost URI is the retired tunnel). ' +
-        'Setup guide: https://app.notion.com/p/3caf0ff14ac781e2832fd0f9b18abc56 ' +
-        `- Underlying error: ${detail}`
-    )
-  }
+  const client = await connectToSafeStore()
   const db = client.db('sc_private')
   const pendingTransactions = db.collection<ISafeTxDocument>(
     'pendingTransactions'

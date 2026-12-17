@@ -1,3 +1,5 @@
+import { MongoClient } from 'mongodb'
+
 /**
  * Refuses a Safe-proposal-store URI that would put its credentials on the wire
  * in the clear.
@@ -128,7 +130,7 @@ export function assertStoreCredentialsAreEncrypted(
   const parsed = MONGO_URI.exec(uri.trim())
   if (!parsed)
     throw new Error(
-      `${variableName} is not a MongoDB connection string, so its transport cannot be checked. A literal @, ? or # in the username or password has to be percent-encoded.`
+      `${variableName} is not a MongoDB connection string, so its transport cannot be checked. A literal @, /, ? or # in the username or password has to be percent-encoded.`
     )
 
   // Groups 1 and 3 are unconditional in the pattern, so the fallbacks below are
@@ -162,4 +164,39 @@ export function assertStoreCredentialsAreEncrypted(
         ', '
       )}). An unverified peer can be impersonated, so the credentials are no better protected than in the clear — drop the option.`
     )
+}
+
+/**
+ * Connects to the Safe proposal store without touching its schema, so read-only
+ * reports can share it with `getSafeMongoCollection`, which also ensures indexes.
+ *
+ * @param uri - The store's connection string; defaults to SC_MONGODB_URI.
+ * @returns A connected client; the caller owns it and must `close()` it.
+ * @throws Error if SC_MONGODB_URI is unset, carries credentials over an
+ *   unencrypted connection, is rejected by the driver, or cannot be reached
+ */
+export async function connectToSafeStore(
+  uri = process.env.SC_MONGODB_URI
+): Promise<MongoClient> {
+  if (!uri) throw new Error('SC_MONGODB_URI environment variable is required')
+  assertStoreCredentialsAreEncrypted(uri)
+
+  let client: MongoClient | undefined
+  try {
+    // The driver's default 30s would leave an operator without the VPN waiting.
+    client = new MongoClient(uri, {
+      serverSelectionTimeoutMS: 10_000, // 10 seconds
+    })
+    return await client.connect()
+  } catch (error) {
+    await client?.close().catch(() => undefined)
+    const detail = error instanceof Error ? error.message : String(error)
+    throw new Error(
+      'Could not reach the Safe MongoDB. A human must connect to the AWS Client VPN; ' +
+        'if it is already connected, check that SC_MONGODB_URI is the Atlas ' +
+        'mongodb+srv:// connection string (a localhost URI is the retired tunnel). ' +
+        'VPN setup: https://app.notion.com/p/3caf0ff14ac781e2832fd0f9b18abc56 ' +
+        `- Underlying error: ${detail}`
+    )
+  }
 }

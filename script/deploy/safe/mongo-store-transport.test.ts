@@ -8,7 +8,10 @@ import {
   // eslint-disable-next-line import/no-unresolved
 } from 'bun:test'
 
-import { assertStoreCredentialsAreEncrypted } from './mongo-store-transport'
+import {
+  assertStoreCredentialsAreEncrypted,
+  connectToSafeStore,
+} from './mongo-store-transport'
 
 // Not a real credential anywhere: the guard reads only whether userinfo is
 // present, so the fixtures say so in words.
@@ -261,6 +264,46 @@ describe('assertStoreCredentialsAreEncrypted', () => {
       )
     ).toThrow(/not a MongoDB connection string/)
   })
+})
+
+describe('connectToSafeStore', () => {
+  const failureFor = async (uri: string): Promise<string> => {
+    try {
+      const client = await connectToSafeStore(uri)
+      await client.close()
+    } catch (error) {
+      return (error as Error).message
+    }
+    return 'connected'
+  }
+
+  it('names the variable when it is missing', async () => {
+    expect(await failureFor('')).toBe(
+      'SC_MONGODB_URI environment variable is required'
+    )
+  })
+
+  it('refuses exposed credentials before connecting', async () => {
+    expect(
+      await failureFor(`mongodb://${USER}@mongo.example:27017/`)
+    ).toContain('unencrypted connection')
+  })
+
+  // directConnection is what the retired tunnel URI required, so it is the
+  // option most likely to survive a hand-edited switch to Atlas.
+  it('gives the VPN guidance when the driver rejects the URI outright', async () => {
+    const message = await failureFor(
+      `mongodb+srv://${USER}@cluster.example/?directConnection=true`
+    )
+    expect(message).toMatch(/AWS Client VPN.*SC_MONGODB_URI.*directConnection/)
+    expect(message).not.toContain(USER)
+  })
+
+  it('gives the VPN guidance when the store is unreachable', async () => {
+    expect(await failureFor('mongodb://127.0.0.1:1/')).toMatch(
+      /AWS Client VPN.*SC_MONGODB_URI.*ECONNREFUSED/
+    )
+  }, 20_000) // 20 seconds: server selection alone waits 10
 })
 
 /**

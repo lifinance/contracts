@@ -187,7 +187,8 @@ against a different commit and have to be re-checked at the one you have.
 **Call the scripts directly here, not through `bun propose-safe-tx` or
 `bun confirm-safe-tx`.** At the baseline both package scripts first run a wrapper
 for the retired Mongo tunnel, which exits 1 when `SC_MONGODB_URI` is the Atlas
-connection string. Proposing is the command in §5; signing is:
+connection string. Proposing is the command in §5; signing, after the submodule
+step below, is:
 
 ```bash
 bun build:typechain-and-abi && bunx tsx ./script/deploy/safe/confirm-safe-tx.ts --network <network>
@@ -270,14 +271,13 @@ ceremonies that would have worked, and block them most often.
 
 The AWS Client VPN has to be connected, and `SC_MONGODB_URI` has to be the Atlas
 connection string ([Setup.md](Setup.md)). Both entry points load `.env`
-themselves, through `script/utils/loadEnv.ts`, so nothing has to be exported into
-your shell for the scripts to work.
+themselves through dotenv, so nothing has to be exported into your shell for the
+scripts to work.
 
-**But an export still wins.** `loadEnv.ts` passes `override: false`, so dotenv
-only fills in names that are not already in `process.env`, even with
-`DOTENV_OVERRIDE` exported; `getPrivateKey` then reads `process.env[keyType]`
+**But an export still wins.** The baseline passes dotenv no `override`, so it
+only fills in names that are not already in `process.env`; `getPrivateKey` then reads `process.env[keyType]`
 directly. So a stale value exported earlier in the session silently beats the
-file. dotenv still takes its other options from `DOTENV_*` / `DOTENV_CONFIG_*`
+file. dotenv also takes options from `DOTENV_*` / `DOTENV_CONFIG_*`
 variables — `DOTENV_PATH` loads a different file — so the check below stops on
 any of them. Check all of it, and never print a value:
 

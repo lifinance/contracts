@@ -109,10 +109,10 @@ The database is reachable only over the **AWS Client VPN**, and `SC_MONGODB_URI`
 is the direct Atlas connection string. The earlier port-forwarding tunnel is
 retired: a `localhost` URI left over from it no longer works.
 
-> Canonical, always-current source (DevOps-owned): **[AWS Client
+> Canonical source for connecting to the VPN (DevOps-owned): **[AWS Client
 > VPN](https://app.notion.com/p/3caf0ff14ac781e2832fd0f9b18abc56)**.
-> This section is the repo-local summary; if the two disagree, the Notion doc
-> wins — please open a PR to reconcile.
+> Its advice to query databases through `lifi-connect` does not apply here: that
+> tunnel is retired for the Safe MongoDB, so use the Atlas connection string below.
 
 ### Human access setup
 
@@ -139,7 +139,9 @@ SC_MONGODB_URI="mongodb+srv://<user>:<pass>@<cluster-host>/"
 ```
 
 `mongodb+srv://` turns TLS on by default; don't add `tls=false`, the Safe scripts
-refuse it. A literal `@`, `?` or `#` in the password has to be percent-encoded.
+refuse it. Drop `directConnection=true` too if it is left over from the tunnel
+URI; `mongodb+srv://` does not support it. A literal `@`, `/`, `?` or `#` in the
+password has to be percent-encoded.
 
 #### 3. Check the connection
 
