@@ -41,7 +41,7 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { config } from 'dotenv'
 import {
@@ -66,8 +66,9 @@ import {
   executeTransaction,
   setupEnvironment,
 } from './utils/demoScriptHelpers'
+import { runMain } from '../deploy/safe/cli-flags'
 
-config()
+config({ quiet: true })
 
 // Read the Forge artifact at runtime rather than statically importing it: the
 // validate-scripts CI job runs without a prior `forge build`, so a static

@@ -1,5 +1,3 @@
-#!/usr/bin/env bun
-
 /**
  * Operator CLI to cancel ONE queued parked task (EXSC-715).
  *
@@ -13,12 +11,13 @@
  *   bunx tsx ./script/deploy/safe/cancel-parked-task.ts --taskKey "<key>" [--yes]
  */
 
-import 'dotenv/config'
+import '../../utils/loadEnv'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import { getParkedTasksCollection, markCancelled } from './parked-tasks'
+import { runMain } from './cli-flags'
 
 const main = defineCommand({
   meta: {

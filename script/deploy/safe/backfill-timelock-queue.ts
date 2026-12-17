@@ -1,5 +1,3 @@
-#!/usr/bin/env bun
-
 /**
  * One-shot backfill of the timelock execution queue at cutover.
  *
@@ -17,9 +15,9 @@
  *   bunx tsx ./script/deploy/safe/backfill-timelock-queue.ts [--dryRun]
  */
 
-import 'dotenv/config'
+import '../../utils/loadEnv'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import data from '../../../config/networks.json'
@@ -31,6 +29,7 @@ import {
 import { getDeployments } from '../../utils/deploymentHelpers'
 import { normalizeAddressForNetwork } from '../../utils/normalizeAddressStringForViem'
 
+import { flagIsOn, refuseAmbiguousFlags, runMain } from './cli-flags'
 import { getSafeMongoCollection, type ISafeTxDocument } from './safe-utils'
 import { TIMELOCK_SCHEDULE_BATCH_SELECTOR } from './timelock-abi'
 import {
@@ -50,6 +49,7 @@ interface INetworkResult {
 }
 
 const cmd = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'backfill-timelock-queue',
     description:
@@ -60,7 +60,6 @@ const cmd = defineCommand({
       type: 'boolean',
       description: 'Scan and report without writing the queue',
       required: false,
-      default: false,
     },
     network: {
       type: 'string',
@@ -69,7 +68,7 @@ const cmd = defineCommand({
     },
   },
   async run({ args }) {
-    const isDryRun = Boolean(args?.dryRun)
+    const isDryRun = flagIsOn(args?.dryRun)
     const networksConfig = data as INetworksObject
     const networksToProcess: INetworksObject[string][] = args?.network
       ? [

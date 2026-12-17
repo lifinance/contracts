@@ -2,12 +2,24 @@
 pragma solidity ^0.8.29;
 
 import { Vm } from "forge-std/Vm.sol";
-import { UpgradeableBeacon } from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
-import { TransparentUpgradeableProxy } from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
-import { ERC1967Utils } from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Utils.sol";
-import { FeeReceiver, FeeBounds, FactoryInitParams } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    UpgradeableBeacon
+} from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
+import {
+    TransparentUpgradeableProxy
+} from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
+import {
+    ERC1967Utils
+} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Utils.sol";
+import {
+    FeeReceiver,
+    FeeBounds,
+    FactoryInitParams
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
-import { LiFiVaultWrapperFactory } from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
+import {
+    LiFiVaultWrapperFactory
+} from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
 
 /// @notice Minimal valid integrator receiver set: a single wallet holding 100% of the
 ///         fan-out. Shared by the VaultWrapper test suites that don't exercise distribution,
@@ -59,12 +71,10 @@ library VaultWrapperFactoryDeployer {
         LiFiVaultWrapperFactory logic = new LiFiVaultWrapperFactory();
 
         address predictedProxy = vm.computeCreateAddress(
-            address(this),
-            vm.getNonce(address(this)) + 2
+            address(this), vm.getNonce(address(this)) + 2
         );
         beacon = new UpgradeableBeacon(
-            address(new LiFiVaultWrapper(predictedProxy)),
-            _beaconOwner
+            address(new LiFiVaultWrapper(predictedProxy)), _beaconOwner
         );
 
         // Seeds nothing beyond the roles and the default split: suites that need an
@@ -72,8 +82,7 @@ library VaultWrapperFactoryDeployer {
         // so the post-initialize state here matches what those suites already assume.
         bytes memory initData = abi.encodeCall(
             LiFiVaultWrapperFactory.initialize,
-            (
-                FactoryInitParams({
+            (FactoryInitParams({
                     beacon: address(beacon),
                     owner: _factoryOwner,
                     emergencyPauser: _emergencyPauser,
@@ -88,15 +97,12 @@ library VaultWrapperFactoryDeployer {
                         FeeBounds(0, 0)
                     ],
                     defaultIntegratorShareBps: DEFAULT_INTEGRATOR_SHARE_BPS
-                })
-            )
+                }))
         );
         factory = LiFiVaultWrapperFactory(
             address(
                 new TransparentUpgradeableProxy(
-                    address(logic),
-                    _factoryOwner,
-                    initData
+                    address(logic), _factoryOwner, initData
                 )
             )
         );
@@ -107,8 +113,6 @@ library VaultWrapperFactoryDeployer {
     /// @return The proxy's ProxyAdmin (reads the ERC-1967 admin slot).
     function proxyAdmin(address _proxy) internal view returns (address) {
         return
-            address(
-                uint160(uint256(vm.load(_proxy, ERC1967Utils.ADMIN_SLOT)))
-            );
+            address(uint160(uint256(vm.load(_proxy, ERC1967Utils.ADMIN_SLOT))));
     }
 }

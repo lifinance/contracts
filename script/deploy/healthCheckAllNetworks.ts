@@ -10,15 +10,18 @@
  */
 import { appendFileSync } from 'fs'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import type { INetwork } from '../common/types'
+import { isEntrypoint } from '../utils/is-entrypoint'
 import { mapWithConcurrency } from '../utils/mapWithConcurrency'
 import { redactUrls } from '../utils/redactUrls'
 import { getAllActiveNetworks } from '../utils/viemScriptHelpers'
 
 import { runHealthCheckForNetwork } from './healthCheck'
+import { renderBehindMainSummary } from './healthCheckBehindMain'
+import { runMain } from './safe/cli-flags'
 
 /** Per-network deadline. A network whose reads stall past this is recorded as failed so one
  * hung RPC cannot block the consolidated report (the dangling read is abandoned, not killed). */
@@ -36,6 +39,8 @@ export interface IHealthCheckResult {
   warnings: string[]
   /** Trimmed detail when failed/skipped (empty on pass). */
   detail: string
+  /** Report-only "behind main" line; printed, never part of the Slack digest. */
+  behindMain?: string
 }
 
 /**
@@ -106,6 +111,11 @@ export interface ICauseGroup {
 const EVM_ADDRESS_PATTERN = /0x[a-fA-F0-9]{40}/g
 const TRON_ADDRESS_PATTERN = /\b[Tt][1-9A-HJ-NP-Za-km-z]{33}\b/g
 
+// An HTTP status is the one token that separates "throttled" (429) from "endpoint gone" (404)
+// from "credentials rejected" (401), and it is the first thing a responder needs. Keeping it
+// also splits those into separate cause groups, which is correct — they are separate causes.
+const HTTP_STATUS_PREFIX_PATTERN = /Status:\s*$/
+
 // Slack parses <...> as a link element, so the masks must avoid angle brackets or they would be
 // mangled in the very message they exist to clarify.
 const ADDRESS_MASK = '[address]'
@@ -158,7 +168,11 @@ export function normalizeFailureCause(
     redactUrls(withoutNetwork)
       .replace(EVM_ADDRESS_PATTERN, ADDRESS_MASK)
       .replace(TRON_ADDRESS_PATTERN, ADDRESS_MASK)
-      .replace(/\b\d+\b/g, COUNT_MASK)
+      .replace(/\b\d+\b/g, (match, offset: number, whole: string) =>
+        HTTP_STATUS_PREFIX_PATTERN.test(whole.slice(0, offset))
+          ? match
+          : COUNT_MASK
+      )
   )
 }
 
@@ -314,6 +328,9 @@ async function runOneNetwork(
         status: result.status,
         warnings: result.warnings,
         detail,
+        ...(result.behindMain === undefined
+          ? {}
+          : { behindMain: result.behindMain }),
       }
     } catch (error: unknown) {
       // runHealthCheckForNetwork is designed never to throw; guard defensively so a
@@ -498,6 +515,15 @@ const main = defineCommand({
         `Networks with warnings (reduced coverage): ${warned.join(', ')}`
       )
 
+    const behindMainLines = renderBehindMainSummary(results)
+    if (behindMainLines.length > 0)
+      consola.info(
+        [
+          'Behind main (report-only, never fails the run):',
+          ...behindMainLines,
+        ].join('\n')
+      )
+
     // Publish a consolidated result for the workflow's Slack step, including the grouped
     // cause digest so the alert names the root causes instead of only counting networks.
     writeConsolidatedOutput({
@@ -520,4 +546,4 @@ const main = defineCommand({
 })
 
 // Guard so importing this module (e.g. from tests, for the pure helpers) does not execute the CLI.
-if (import.meta.main) runMain(main)
+if (isEntrypoint(import.meta.url)) runMain(main)

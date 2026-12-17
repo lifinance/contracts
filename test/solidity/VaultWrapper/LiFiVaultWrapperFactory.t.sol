@@ -2,19 +2,40 @@
 pragma solidity ^0.8.29;
 
 import { Test } from "forge-std/Test.sol";
-import { UpgradeableBeacon } from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
-import { TransparentUpgradeableProxy } from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
-import { LiFiVaultWrapperFactory } from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
-import { ILiFiVaultWrapperFactory } from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapperFactory.sol";
-import { ILiFiVaultWrapper } from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapper.sol";
+import {
+    UpgradeableBeacon
+} from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
+import {
+    TransparentUpgradeableProxy
+} from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
+import {
+    LiFiVaultWrapperFactory
+} from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
+import {
+    ILiFiVaultWrapperFactory
+} from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapperFactory.sol";
+import {
+    ILiFiVaultWrapper
+} from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapper.sol";
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
 import { ERC4626Adapter } from "lifi/VaultWrapper/adapters/ERC4626Adapter.sol";
 import { IYieldAdapter } from "lifi/VaultWrapper/interfaces/IYieldAdapter.sol";
 import { Errors } from "@openzeppelin/contracts/utils/Errors.sol";
-import { FeeType, DeployParams, FeeConfig, FactoryInitParams } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { defaultReceivers } from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
-import { OwnableUpgradeable } from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
-import { Initializable } from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import {
+    FeeType,
+    DeployParams,
+    FeeConfig,
+    FactoryInitParams
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    defaultReceivers
+} from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
+import {
+    OwnableUpgradeable
+} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
+import {
+    Initializable
+} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import { MockERC4626Underlying } from "./mocks/MockERC4626Underlying.sol";
 import { MockZeroAdapter } from "./mocks/MockZeroAdapter.sol";
 import { MockERC20 } from "solmate/test/utils/mocks/MockERC20.sol";
@@ -42,8 +63,7 @@ contract LiFiVaultWrapperFactoryTest is Test {
         // (n+1), proxy (n+2).
         logic = new LiFiVaultWrapperFactory();
         address predictedProxy = vm.computeCreateAddress(
-            address(this),
-            vm.getNonce(address(this)) + 2
+            address(this), vm.getNonce(address(this)) + 2
         );
         impl = new LiFiVaultWrapper(predictedProxy);
         beacon = new UpgradeableBeacon(address(impl), address(this));
@@ -75,11 +95,10 @@ contract LiFiVaultWrapperFactoryTest is Test {
         address onboarder_,
         address recipient_
     ) internal pure returns (bytes memory) {
-        return
-            abi.encodeCall(
-                LiFiVaultWrapperFactory.initialize,
-                (_initParams(beacon_, owner_, pauser_, onboarder_, recipient_))
-            );
+        return abi.encodeCall(
+            LiFiVaultWrapperFactory.initialize,
+            (_initParams(beacon_, owner_, pauser_, onboarder_, recipient_))
+        );
     }
 
     function test_InitializeSetsRolesBeaconAndDefaultSplit() public view {
@@ -100,11 +119,7 @@ contract LiFiVaultWrapperFactoryTest is Test {
         vm.expectRevert(Initializable.InvalidInitialization.selector);
         logic.initialize(
             _initParams(
-                address(beacon),
-                owner,
-                pauser,
-                onboarder,
-                lifiRecipient
+                address(beacon), owner, pauser, onboarder, lifiRecipient
             )
         );
     }
@@ -113,11 +128,7 @@ contract LiFiVaultWrapperFactoryTest is Test {
         vm.expectRevert(Initializable.InvalidInitialization.selector);
         factory.initialize(
             _initParams(
-                address(beacon),
-                owner,
-                pauser,
-                onboarder,
-                lifiRecipient
+                address(beacon), owner, pauser, onboarder, lifiRecipient
             )
         );
     }
@@ -139,19 +150,14 @@ contract LiFiVaultWrapperFactoryTest is Test {
     function testRevert_InitializeRevertsOnZeroOwner() public {
         vm.expectRevert(
             abi.encodeWithSelector(
-                OwnableUpgradeable.OwnableInvalidOwner.selector,
-                address(0)
+                OwnableUpgradeable.OwnableInvalidOwner.selector, address(0)
             )
         );
         new TransparentUpgradeableProxy(
             address(logic),
             owner,
             _initData(
-                address(beacon),
-                address(0),
-                pauser,
-                onboarder,
-                lifiRecipient
+                address(beacon), address(0), pauser, onboarder, lifiRecipient
             )
         );
     }
@@ -162,11 +168,7 @@ contract LiFiVaultWrapperFactoryTest is Test {
             address(logic),
             owner,
             _initData(
-                address(beacon),
-                owner,
-                address(0),
-                onboarder,
-                lifiRecipient
+                address(beacon), owner, address(0), onboarder, lifiRecipient
             )
         );
     }
@@ -177,11 +179,7 @@ contract LiFiVaultWrapperFactoryTest is Test {
             address(logic),
             owner,
             _initData(
-                address(beacon),
-                owner,
-                pauser,
-                address(0),
-                lifiRecipient
+                address(beacon), owner, pauser, address(0), lifiRecipient
             )
         );
     }
@@ -201,11 +199,7 @@ contract LiFiVaultWrapperFactoryTest is Test {
             address(logic),
             owner,
             _initData(
-                makeAddr("notBeacon"),
-                owner,
-                pauser,
-                onboarder,
-                lifiRecipient
+                makeAddr("notBeacon"), owner, pauser, onboarder, lifiRecipient
             )
         );
     }
@@ -258,9 +252,7 @@ contract LiFiVaultWrapperFactoryTest is Test {
     function test_OwnerSetsFeeBounds() public {
         vm.prank(owner);
         factory.setFeeBounds(FeeType.Performance, 100, 4000);
-        (uint16 minBps, uint16 maxBps) = factory.feeBounds(
-            FeeType.Performance
-        );
+        (uint16 minBps, uint16 maxBps) = factory.feeBounds(FeeType.Performance);
         assertEq(minBps, 100);
         assertEq(maxBps, 4000);
     }
@@ -321,8 +313,7 @@ contract LiFiVaultWrapperFactoryTest is Test {
         vm.prank(pauser);
         vm.expectRevert(
             abi.encodeWithSelector(
-                OwnableUpgradeable.OwnableUnauthorizedAccount.selector,
-                pauser
+                OwnableUpgradeable.OwnableUnauthorizedAccount.selector, pauser
             )
         );
 
@@ -333,8 +324,7 @@ contract LiFiVaultWrapperFactoryTest is Test {
         vm.prank(pauser);
         vm.expectRevert(
             abi.encodeWithSelector(
-                OwnableUpgradeable.OwnableUnauthorizedAccount.selector,
-                pauser
+                OwnableUpgradeable.OwnableUnauthorizedAccount.selector, pauser
             )
         );
 
@@ -344,9 +334,7 @@ contract LiFiVaultWrapperFactoryTest is Test {
     function test_SetFeeBoundsEmitsEvent() public {
         vm.expectEmit(true, false, false, true, address(factory));
         emit ILiFiVaultWrapperFactory.FeeBoundsSet(
-            FeeType.Performance,
-            100,
-            4000
+            FeeType.Performance, 100, 4000
         );
 
         vm.prank(owner);
@@ -412,9 +400,7 @@ contract LiFiVaultWrapperFactoryTest is Test {
 
     function test_NonOnboardingManagerCannotAssignDeployer() public {
         vm.prank(owner);
-        vm.expectRevert(
-            ILiFiVaultWrapperFactory.NotOnboardingManager.selector
-        );
+        vm.expectRevert(ILiFiVaultWrapperFactory.NotOnboardingManager.selector);
         factory.setApprovedIntegratorDeployer(NS, deployer);
     }
 
@@ -471,9 +457,7 @@ contract LiFiVaultWrapperFactoryTest is Test {
         address newPauser = makeAddr("rotatedPauser");
         vm.expectEmit(true, false, false, true, address(factory));
         emit ILiFiVaultWrapperFactory.RoleRotated(
-            keccak256("EMERGENCY_PAUSER"),
-            pauser,
-            newPauser
+            keccak256("EMERGENCY_PAUSER"), pauser, newPauser
         );
 
         vm.prank(owner);
@@ -482,9 +466,7 @@ contract LiFiVaultWrapperFactoryTest is Test {
         address newManager = makeAddr("rotatedManager");
         vm.expectEmit(true, false, false, true, address(factory));
         emit ILiFiVaultWrapperFactory.RoleRotated(
-            keccak256("ONBOARDING_MANAGER"),
-            onboarder,
-            newManager
+            keccak256("ONBOARDING_MANAGER"), onboarder, newManager
         );
 
         vm.prank(owner);
@@ -509,9 +491,7 @@ contract LiFiVaultWrapperFactoryTest is Test {
         assertEq(factory.onboardingManager(), newManager);
 
         vm.prank(onboarder);
-        vm.expectRevert(
-            ILiFiVaultWrapperFactory.NotOnboardingManager.selector
-        );
+        vm.expectRevert(ILiFiVaultWrapperFactory.NotOnboardingManager.selector);
         factory.setApprovedIntegratorDeployer(NS, deployer); // old manager lost power
     }
 
@@ -533,9 +513,11 @@ contract LiFiVaultWrapperFactoryTest is Test {
         vm.stopPrank();
     }
 
-    function _params(
-        uint256 nonce_
-    ) internal view returns (DeployParams memory p) {
+    function _params(uint256 nonce_)
+        internal
+        view
+        returns (DeployParams memory p)
+    {
         uint16[4] memory rates = [uint16(1000), 0, 0, 0];
         p = DeployParams({
             namespace: NS,
@@ -559,10 +541,7 @@ contract LiFiVaultWrapperFactoryTest is Test {
         DeployParams memory p = _params(0);
 
         address predicted = factory.predictAddress(
-            NS,
-            address(adapter),
-            address(underlying),
-            0
+            NS, address(adapter), address(underlying), 0
         );
 
         vm.prank(onboarder);
@@ -590,10 +569,7 @@ contract LiFiVaultWrapperFactoryTest is Test {
         _enableUnderlyingAndBounds();
         DeployParams memory p = _params(0);
         address predicted = factory.predictAddress(
-            NS,
-            address(adapter),
-            address(underlying),
-            0
+            NS, address(adapter), address(underlying), 0
         );
         bytes32 expectedSalt = keccak256(
             abi.encode(NS, address(adapter), address(underlying), uint256(0))
@@ -733,9 +709,7 @@ contract LiFiVaultWrapperFactoryTest is Test {
         factory.setFeeBounds(FeeType.Performance, 0, 5000);
         DeployParams memory p = _params(0);
         vm.prank(onboarder);
-        vm.expectRevert(
-            ILiFiVaultWrapperFactory.UnderlyingNotAllowed.selector
-        );
+        vm.expectRevert(ILiFiVaultWrapperFactory.UnderlyingNotAllowed.selector);
         factory.deploy(p);
     }
 

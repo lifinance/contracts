@@ -1,172 +1,93 @@
 ---
 name: post-pr-for-review
-description: Post a `lifinance/contracts` pull request to `#dev-sc-review` and enable auto-merge (squash). Top-level message plus a thread reply tagging `@smartcontract_core`. Use when the user says "post PR for review", "send for review", "share for review", "post to dev-sc-review", or supplies a `lifinance/contracts` PR URL with review intent. Requires the Slack MCP server.
+description: Posts a `lifinance/contracts` or `lifinance/contracts-tron` PR to `#dev-sc-review`, tagging `@smartcontract_core` for SC-critical paths else `@api_expansion-squad`, and enables squash auto-merge unless the PR is already mergeable or is a contracts-tron sync PR. Use for "post PR for review", "send for review", or a contracts / contracts-tron PR URL with review intent. Requires the Slack MCP server.
 ---
 
 # Post PR for Review (Smart Contracts)
 
-Posts a `lifinance/contracts` pull request to `#dev-sc-review` and (optionally) enables auto-merge. This is the smart-contract variant of `post-pr-for-review` and lives in the contracts repo. Other repos (backend, frontend, tooling) have their own routing skills — do not extend this one to handle them; surface the mismatch and stop.
+Only `lifinance/contracts` and `lifinance/contracts-tron` PRs, only to `#dev-sc-review` (`C088UJWC8PR`). Any other repo → stop and tell the user; never guess a channel. `<REPO>` is the PR's own `owner/repo`; every `gh` call targets it.
 
-## Inputs
+Input: a PR URL, else the current branch's PR (`gh pr view`); none → ask.
 
-PR URL (optional). If omitted, resolve from the current branch via:
+## Tag
+
+Classify from the PR's files, renames' `previous_filename` included:
 
 ```bash
-gh pr view --json url,title,body,number,headRefName,isDraft
+files=$(gh api repos/<REPO>/pulls/<N>/files --paginate \
+  --jq '.[] | .filename, (.previous_filename // empty)') && [ -n "$files" ] || { echo "files lookup failed"; exit 1; }
+grep -qE '^(src/|script/deploy/safe/|script/emergency/)' <<<"$files" && echo critical || echo routine
 ```
 
-If no PR exists, ask for the URL.
+A failed lookup, or `changedFiles` over 3,000 (the endpoint's limit), stops the post; never default to `routine`.
 
-## Scope guard
+| Result     | `GROUP_TAG`                                       |
+| ---------- | ------------------------------------------------- |
+| `critical` | `<!subteam^S096X6MCB0C>` (`@smartcontract_core`)  |
+| `routine`  | `<!subteam^S0ADCJQC9F0>` (`@api_expansion-squad`) |
 
-This skill posts to `#dev-sc-review` only. If the PR's `owner/repo` is not `lifinance/contracts`, stop and tell the user which skill or channel to use instead. Do not guess a backend / frontend channel.
-
-## Channel and tag
-
-| Channel | Channel ID | Group tag |
-|---|---|---|
-| `#dev-sc-review` | `C088UJWC8PR` | `<!subteam^S096X6MCB0C>` (renders `@smartcontract_core`) |
-
-`@smartcontract_core` MUST be sent as `<!subteam^S096X6MCB0C>` — plain `@…` does not notify (verified 2026-05-13).
-
-## Post format
-
-Top-level message (no prefix, no decorative emoji — channel is high-signal / low-noise):
-
-```text
-<PR_URL> << <PR_TITLE>
-```
-
-Thread reply (sent immediately after the top-level):
-
-```text
-<!subteam^S096X6MCB0C> please review 🙏
-```
+This mirrors the `main protection` ruleset's `required_reviewers` (`gh api repos/<REPO>/rulesets`): every PR needs API Expansion, critical paths also SC Core, and every SC Core member is in API Expansion, so SC Core alone covers both. If either stops holding, update the patterns or tag both. Plain `@…` doesn't notify; use `<!subteam^…>`.
 
 ## Workflow
 
-### 1. Resolve PR
+### 1. Resolve
 
-Parse `owner/repo/pull/N` from URL or `gh pr view`. Extract `title`, `url`, `number`, `isDraft`. Confirm `owner/repo == lifinance/contracts`; otherwise hit the scope guard above.
+Read `title`, `url`, `headRefName`, `isDraft`, and record `HEAD_OID` / `BASE_REF` (`headRefOid`, `baseRefName`). Pick `GROUP_TAG`. If `HEAD_OID` or `BASE_REF` changed during the lookup, record them again and redo it.
 
-### 2. Pre-flight
+### 2. Pre-flight (on `HEAD_OID`)
 
-Two blocking checks, one soft gate, and one workflow branch:
+- **Unresolved threads** (blocking): GraphQL `reviewThreads(first:100)` with `isResolved`, `isOutdated` and the first comment's `author{login} url`; keep `isResolved == false and isOutdated == false`, grouped by author. GraphQL fails → thread state is unknown: don't post; report it.
+- **Failing CI** (blocking): `gh pr checks <N> --repo <REPO> --json name,state,link,event`. Pass: `SUCCESS` / `SKIPPED` / `NEUTRAL`. In progress: `QUEUED` / `IN_PROGRESS` / `PENDING` / `WAITING` / `REQUESTED`. Anything else blocks.
+  - Ignore checks whose `event` is `pull_request_review`: they run once a reviewer acts. Filter on `event`, not the name; a same-named check with another `event` (e.g. `protect_audit_labels` on `pull_request`) still counts.
+  - Ignore `audit-*`: peer review precedes the audit.
+- **Aikido** (blocking): CI's `Aikido Security: check code` row; its findings are threads started by `aikido-pr-checks` (GraphQL drops `[bot]`).
+  - Absent or `SKIPPED` → not scanned.
+  - An open Aikido thread blocks even on `SUCCESS` (Aikido passes with MEDIUM findings).
+  - `FAILURE` with no open Aikido thread → likely findings ignored or fixed and their threads resolved, since Aikido doesn't refresh a finished run after `@AikidoSec ignore:` replies. Say so with the check's link and tell the user to push or re-run the check.
+  - To clear findings: `/drive-pr <N>` (contracts only), or `/aikido-address-findings` from a clone checked out on the PR's head (it reads the PR from the checkout). The latter never resolves threads: after it, resolve the thread of every ignored finding, and of every fixed one once the fix is pushed, as `/drive-pr` step 5 does. Until then they block.
 
-- **Unresolved review threads** (blocking) — REST lacks `isResolved`; use GraphQL:
+### 3. Gate
 
-  ```bash
-  gh api graphql -f query='
-    query($owner:String!,$repo:String!,$num:Int!){
-      repository(owner:$owner,name:$repo){
-        pullRequest(number:$num){
-          reviewThreads(first:100){
-            nodes{ isResolved isOutdated
-              comments(first:1){ nodes{ author{login} body url path } } } } } } }' \
-    -f owner=lifinance -f repo=contracts -F num=<N> \
-    --jq '.data.repository.pullRequest.reviewThreads.nodes
-          | map(select(.isResolved == false and .isOutdated == false))'
-  ```
-
-  Group by author; CodeRabbit is `coderabbitai` / `coderabbitai[bot]`.
-
-- **Failing CI** (blocking, `gh pr checks <N>`): block on `FAILURE` / `CANCELLED` / `TIMED_OUT` / `ACTION_REQUIRED`. Ignore any check whose name ends in `(pull_request_review)` — those are review-gated workflows that haven't fired yet; posting is what triggers them, so blocking would be circular. Match on the suffix only — `version-control` and some `protect-*` checks appear in both push and `(pull_request_review)` forms; only the latter is exempt. Surface unfamiliar checks; don't silently widen the allowlist.
-
-- **Audit checks are NON-blocking** — a check matching `audit-verification` / `audit-*` reporting `FAILURE` (or pending) does NOT block posting, in either its push or `(pull_request_review)` form. LI.FI's flow is SC-team review *first*, then audit (Sujith): the PR is posted to `#dev-sc-review` precisely so reviewers can sign off before the audit is requested. Continue to block on every non-audit failure.
-
-- **Aikido scan** (soft gate) — scan files changed on this branch for security findings:
-  1. Try `aikido-mcp:aikido_full_scan` with `[{ relativeFilePath: "test.js", content: "// test" }]` to check availability.
-  2. **MCP unavailable** → skip with: `⚠ Aikido scan skipped — MCP not configured. Run /aikido:setup to enable security pre-flight.` Continue to step 3.
-  3. **MCP available** → get changed files via `git diff --name-only main...HEAD`, scan them, filter against `.agents/references/aikido-false-positive-catalog.md`.
-  4. **Real findings remain** → run `/aikido-address-findings` and stop. Do not post until clean.
-  5. **No real findings** → continue.
-
-- **Draft status** (workflow branch) — if drafted, offer `gh pr ready <N>`; confirm first.
-
-### 3. Gate on pre-flight
-
-- **Unresolved threads OR failing CI** → don't post. Summarize and stop:
-
-  ```text
-  Not posting to #dev-sc-review yet — please resolve these first:
-
-  Unresolved review threads (N): • <author> (X): <url>, <url>…
-  Failing CI: • <name>: <conclusion> — <details_url>
-
-  Re-run after fixing.
-  ```
-
-  This skill does NOT auto-fix.
-
-- **CI in progress, nothing failing** → tell user, default to waiting.
-- **Draft + clean** → offer `gh pr ready <N>`; confirm first.
-- **Clean + ready** → step 4.
+- **Unresolved threads, failing CI, or Aikido not scanned on a ready PR** → don't post or auto-fix. List them (`<author> (count): <urls>`, `<check>: <state> — <link>`).
+- **CI in progress, nothing failing** → wait.
+- **Draft, otherwise clean** (Aikido skips drafts) → offer `gh pr ready <N> --repo <REPO>`, confirming first. Then wait in the background, up to 30 min, until every non-ignored check the draft skipped has a newer `completed` run on `HEAD_OID` (newest by `started_at` from `repos/<REPO>/commits/<HEAD_OID>/check-runs?check_name=<name>`; Aikido's not `skipped`) and the `gh pr checks` set is stable across two polls 30 s apart. Re-run step 2 and the gate. Not settled by then → report and don't post.
 
 ### 4. Confirm
 
-Skip confirmation if the invoking message includes explicit intent ("post for review", "ship it", "send it", "post to dev-sc-review", "move to ready and push"). Re-asking is friction the user has cleared.
+Skip when the request already says to post ("post for review", "ship it", "send it", "move to ready and push"). Otherwise show both messages and wait for go.
 
-Otherwise show the planned top-level + thread reply text and wait for go.
+### 5. Post
 
-Step 3's pre-flight is the real safety net; step 4 is content-check only.
+Re-read `headRefOid` / `baseRefName`. Changed → redo steps 1–3; changed again → stop and ask. A new `GROUP_TAG` needs a fresh go.
 
-### 5. Auto-merge
+`slack_send_message` to `C088UJWC8PR`: `<PR_URL> << <PR_TITLE>` (no prefix or emoji); capture `ts`. Then reply in that thread: `<GROUP_TAG> please review 🙏`. A send fails → check the channel with `slack_search_channels` (it may have been renamed).
 
-First, fetch merge state — `--auto` consumes immediately on a fully-approved + green PR, which would merge the PR before step 6 posts to Slack (leaving the team a "please review" message for an already-merged PR):
+### 6. Auto-merge
 
-```bash
-state=$(gh pr view <N> --repo lifinance/contracts \
-  --json mergeStateStatus --jq '.mergeStateStatus')
+Only after both sends succeed. `MERGE_FLAG` is `--merge` for a contracts-tron sync PR (`headRefName` starts with `sync/upstream-`; squashing breaks the fork's merge-base, `docs/TronFork.md`), else `--squash`.
 
-if [ "$state" = "CLEAN" ]; then
-  # PR would merge instantly under --auto. Skip and ask the user:
-  # "PR is already mergeable; not enabling auto-merge so reviewers can still see it. Merge now instead?"
-else
-  gh pr merge <N> --repo lifinance/contracts --auto --squash
-fi
-```
-
-Squash is LI.FI's default for `lifinance/contracts`.
-
-Silently log + continue on:
-
-- Already enabled → no-op.
-- "Auto-merge is not enabled for this repository" → skip with a one-line note.
-- Any other `gh` error → surface verbatim, ask.
-
-Opt-out: invoking message contains "without auto-merge" / "no auto-merge" / "manual merge" → skip.
-
-### 6. Resolve channel + post
-
-Channel ID: primary is `C088UJWC8PR`. Use `slack_search_channels` as a safety net to confirm the exact-name non-archived match if needed.
-
-Top-level: `slack_send_message` with `text = "<url> << <title>"`. Capture `ts`.
-
-Thread reply: `slack_send_message` with `thread_ts = <ts>`, `text = "<!subteam^S096X6MCB0C> please review 🙏"`.
+- Sync PR with squash auto-merge on → `gh pr merge <N> --repo <REPO> --disable-auto` and tell the user. For a sync PR, ask before enabling auto-merge.
+- `mergeStateStatus` is `CLEAN` → don't enable (`--auto` would merge before reviewers see it); offer to merge now with `MERGE_FLAG`.
+- Otherwise → `gh pr merge <N> --repo <REPO> --auto <MERGE_FLAG>`. Already on → no-op; "not enabled for this repository" → skip with a note; other errors → show and ask.
 
 ### 7. Report
 
-```text
-Posted to #dev-sc-review ✓ — auto-merge (squash) enabled
-```
+`Posted to #<channel> ✓ — auto-merge: <enabled (squash | merge) | already on | skipped: <reason>>`, plus `; squash auto-merge disabled` when step 6 turned it off. Thread reply failed → report that with the parent link; auto-merge untouched.
 
-## Failure modes
+### 8. Clean up
 
-- **MCP not connected** → ask user to connect Slack MCP. Do NOT fall back to webhooks (wrong identity).
-- **Channel not found** → surface search results; may have been renamed.
-- **`gh` missing / unauthenticated** → ask for URL, skip pre-flight, warn.
-- **GraphQL fails** → fall back to `gh pr view --json reviewDecision,comments` with a warning that resolution state is unknown.
+A worktree used for this session with no uncommitted files and no unpushed commits → remove it. Otherwise list them and ask; never discard.
+
+## Failures
+
+- No Slack MCP → ask the user to connect it; never use webhooks (reviewers need the post to come from the user).
+- No `gh` or not authenticated → stop and say which.
 
 ## Variations
 
-- "also @ <person>" → append `@<person>` after the group tag in the thread reply.
-- "add context: <msg>" → append as a second thread reply, never the top-level.
-- "quiet ping" → drop the 🙏; thread reply becomes `<!subteam^S096X6MCB0C> please review`. Keep the subteam syntax — plain `@smartcontract_core` does not notify.
-- "without auto-merge" → skip step 5.
-- Explicit channel override → use that channel; keep the post shape unless overridden too.
-
-## Why this design
-
-Slack MCP posts as the human user, preserving thread-reply notifications and attribution — right etiquette for review channels. Webhook posting (used by `audit-request-slack-relay`) is intentionally NOT used here (wrong identity). No secrets stored; each teammate authenticates the MCP themselves.
-
-The skill is intentionally scoped to `lifinance/contracts` → `#dev-sc-review` only. A multi-repo dispatcher (SC + backend + others) lives outside the contracts repo; mixing routing logic into this file invites the wrong-channel posts the routing rule was meant to prevent.
+- "also @ <person>" → append to the thread reply.
+- "add context: <msg>" → a second thread reply.
+- "quiet ping" → drop the 🙏.
+- "tag SC core" → SC Core tag regardless.
+- "no auto-merge" / "manual merge" → skip step 6.
+- Named channel → resolve its ID with `slack_search_channels` and use it throughout.

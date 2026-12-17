@@ -3,11 +3,11 @@
     "Facets": {
       "0xf7993A8df974AD022647E63402d6315137c58ABf": {
         "Name": "DiamondCutFacet",
-        "Version": ""
+        "Version": "1.0.0"
       },
       "0xF5ba8Db6fEA7aF820De35C8D0c294e17DBC1b9D2": {
         "Name": "DiamondLoupeFacet",
-        "Version": ""
+        "Version": "1.0.0"
       },
       "0x6faA6906b9e4A59020e673910105567e809789E0": {
         "Name": "OwnershipFacet",
@@ -49,9 +49,9 @@
         "Name": "EmergencyPauseFacet",
         "Version": "1.0.1"
       },
-      "0x5C47966EAAa5dbf30E20C1a01ED0acFCBCcF1349": {
+      "0x94a3eDCa65424775651E6FbcE63c89c8cb69a66F": {
         "Name": "PaxosTransitFacet",
-        "Version": "1.0.0"
+        "Version": "2.0.0"
       },
       "0x88E0Dd83E6da24bF317323E5Ca06842406D57eD0": {
         "Name": "RelayDepositoryFacet",
@@ -81,13 +81,13 @@
         "Name": "SymbiosisFacet",
         "Version": "2.0.0"
       },
-      "0x1B5c543CFe993ec1c89ad399E5433562A8CF4e05": {
+      "0x0FC3045A569f55233BA26d92dB2e7DbB47C30D76": {
         "Name": "LiFiIntentEscrowFacetV2",
-        "Version": "1.0.0"
+        "Version": "2.0.0"
       },
-      "0xb28Dd740D27853A91639795223AB409088A73E23": {
+      "0x1841044080E6872c90Ac5048F0D1954CC546e9B7": {
         "Name": "WhitelistManagerFacet",
-        "Version": "1.0.0"
+        "Version": "1.1.0"
       },
       "0x04E051D8e3627A79785f8E210B1d61A877AA737A": {
         "Name": "LayerSwapFacet",
@@ -117,13 +117,13 @@
         "Name": "StargateFacetV2",
         "Version": "1.0.1"
       },
-      "0x7A5c119ec5dDbF9631cf40f6e5DB28f31d4332a0": {
+      "0x4B0eC145d216101844072BcEE574A0e8873770B6": {
         "Name": "CalldataVerificationFacet",
-        "Version": "1.1.1"
+        "Version": "2.0.0"
       },
-      "0xf8fA34D58A277060D07bCa7EC24D6B386d86a793": {
+      "0x8f00E690a45e75D7A1A765163829Ad33244a1C33": {
         "Name": "NEARIntentsFacet",
-        "Version": "1.0.0"
+        "Version": "3.0.0"
       },
       "0xcAefaC1Ea4DeC8fd866CBc5B6Dd3054f80d49B80": {
         "Name": "ThorSwapFacet",
@@ -133,9 +133,9 @@
         "Name": "WithdrawFacet",
         "Version": "1.0.0"
       },
-      "0x8C9dBA771220Ed09580b77F0765e7153fbDE7790": {
+      "0x02Db8a1c2170AEE6cd17715EcD1c567C9B296E2c": {
         "Name": "GenericSwapFacetV3",
-        "Version": "1.0.2"
+        "Version": "2.0.0"
       },
       "0x65d6B9A368Be49bcA4964B66e54F828cAB64B8F9": {
         "Name": "GasZipFacet",
@@ -157,22 +157,34 @@
         "Name": "AcrossFacetPackedV4",
         "Version": "1.0.0"
       },
-      "0x5Ba87C691637AfA9216Be198b87508429DfE975E": {
+      "0x1221db5424DC22DF9f426ec38A4F31950f6a5600": {
         "Name": "EcoFacet",
-        "Version": "1.1.0"
+        "Version": "3.0.0"
+      },
+      "0x6275c64C1DA8919D1F7F5D558D36A6D750C74838": {
+        "Name": "CentrifugeFacet",
+        "Version": "1.0.0"
+      },
+      "0x879D83EAE7d13fcF7ffD931F211eF29F167d9d5C": {
+        "Name": "M0Facet",
+        "Version": "1.0.0"
+      },
+      "0x6f15d4d5B89c47e676f68cd656b3CCe52419A5dA": {
+        "Name": "AttestedBridgeFacet",
+        "Version": "1.0.0"
       }
     },
     "Periphery": {
       "ERC20Proxy": "0x68E1Acfa805dcA813116Ed6507E01c38D44318f0",
       "Executor": "0xd9B2Da9C45b118e4e93A004FB1452bCDB6cC0E88",
       "FeeCollector": "0x3Ef238c36035880EfbDfa239d218186b79Ad1d6F",
-      "FeeForwarder": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+      "FeeForwarder": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
       "GasZipPeriphery": "0x363d698649cd04f9692Ab86e8365b227c1ee859d",
-      "LiFiDEXAggregator": "0x8189AFcC5B73Dc90600FeE92e5267Aff1D192884",
       "LidoWrapper": "",
+      "LiFiDEXAggregator": "0x8189AFcC5B73Dc90600FeE92e5267Aff1D192884",
       "OutputValidator": "0xFafE4c4CEc5Ed070A4aFDc0f92826c5Ba276Cb80",
       "Patcher": "0x98dE828723F8aC654B79b8A1BB8E1E5D737F4F42",
-      "Permit2Proxy": "0x89c6340B1a1f4b25D36cd8B063D49045caF3f818",
+      "Permit2Proxy": "0x8eEd5E28216C0Bc6F817df40Ae6CA11C2294CC1c",
       "ReceiverAcrossV3": "0x81F35E762B6792Eea8781fC52F72e62235A5C416",
       "ReceiverAcrossV4": "0x07Cc0a0b41641D349240e1988169Fa11b31FC24E",
       "ReceiverChainflip": "0x543733e09D7DD158Ee85024f7e95ff1460ef21D6",

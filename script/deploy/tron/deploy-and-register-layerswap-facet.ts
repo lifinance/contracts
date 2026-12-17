@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bunx tsx
 
 /**
  * Deploys LayerSwapFacet to the Tron Diamond and proposes its diamondCut to the
@@ -6,6 +6,8 @@
  * LayerSwapFacet takes constructor arguments (the LayerSwap Depository address
  * and the backend signer), which the core-facet loop does not supply.
  */
+
+import { readFile } from 'node:fs/promises'
 
 import {
   MIN_BALANCE_WARNING,
@@ -15,7 +17,7 @@ import {
   type ITronDeploymentConfig,
   type TronTvmNetworkName,
 } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import type { IDeploymentResult, SupportedChain } from '../../common/types'
@@ -33,10 +35,22 @@ import {
   displayRegistrationInfo,
   getFacetSelectors,
 } from '../../utils/utils'
+import {
+  flagIsOn,
+  readBooleanFlag,
+  refuseAmbiguousFlags,
+  runMain,
+} from '../safe/cli-flags'
+import { assertTicketPresent } from '../safe/proposal-intent'
 import { getContractVersion } from '../shared/getContractVersion'
 import { proposeDiamondCut } from '../shared/propose-diamond-cut'
 
-import { deployContractWithLogging, validateBalance } from './tronUtils'
+import { buildForgeArtifactsOrThrow } from './assertTronToolchain'
+import {
+  deployContractWithLogging,
+  tronExistingDeploymentMode,
+  validateBalance,
+} from './tronUtils'
 
 /**
  * Deploy and register LayerSwapFacet to Tron.
@@ -46,12 +60,20 @@ import { deployContractWithLogging, validateBalance } from './tronUtils'
  * @throws If required config (depository, backend signer, diamond address) is
  *         missing, or the deploy/propose step fails.
  */
-async function deployAndRegisterLayerSwapFacet(options: { dryRun?: boolean }) {
+async function deployAndRegisterLayerSwapFacet(options: {
+  dryRun?: boolean
+  proposeOnly?: boolean
+  skipConfirmation: boolean
+  forceRedeploy: boolean
+}) {
   consola.start('TRON LayerSwapFacet Deployment & Registration')
+  const dryRun = options.dryRun ?? false
+  const proposeOnly = options.proposeOnly ?? false
+  if (!dryRun) assertTicketPresent()
+  buildForgeArtifactsOrThrow()
 
   const environment = getEnvironment()
 
-  const dryRun = options.dryRun ?? false
   let verbose = true
 
   try {
@@ -91,7 +113,6 @@ async function deployAndRegisterLayerSwapFacet(options: { dryRun?: boolean }) {
     privateKey,
     verbose,
     dryRun,
-    safetyMargin: 1.5,
     maxRetries: 3,
     confirmationTimeout: 120000,
   }
@@ -109,9 +130,11 @@ async function deployAndRegisterLayerSwapFacet(options: { dryRun?: boolean }) {
       privateKey,
     })
 
-    await validateBalance(tronWeb, MIN_BALANCE_WARNING)
+    if (!proposeOnly) await validateBalance(tronWeb, MIN_BALANCE_WARNING)
 
-    const layerSwapConfig = await Bun.file('config/layerswap.json').json()
+    const layerSwapConfig = JSON.parse(
+      await readFile('config/layerswap.json', 'utf8')
+    )
     const depositoryRaw = layerSwapConfig.layerSwapDepository?.[networkName]
 
     if (!depositoryRaw)
@@ -119,7 +142,9 @@ async function deployAndRegisterLayerSwapFacet(options: { dryRun?: boolean }) {
         `LayerSwap depository not found for '${networkName}' in config/layerswap.json`
       )
 
-    const globalConfig = await Bun.file('config/global.json').json()
+    const globalConfig = JSON.parse(
+      await readFile('config/global.json', 'utf8')
+    )
     const backendSignerRaw = globalConfig.backendSigner?.production
 
     if (!backendSignerRaw)
@@ -136,8 +161,10 @@ async function deployAndRegisterLayerSwapFacet(options: { dryRun?: boolean }) {
 
     const contracts = ['LayerSwapFacet']
 
-    if (!(await confirmDeployment(environment, network, contracts)))
-      process.exit(0)
+    confirmDeployment(environment, network, contracts, {
+      skipConfirmation: options.skipConfirmation,
+      broadcasts: !dryRun && !proposeOnly,
+    })
 
     const deploymentResults: IDeploymentResult[] = []
 
@@ -146,7 +173,11 @@ async function deployAndRegisterLayerSwapFacet(options: { dryRun?: boolean }) {
     const { exists, address, shouldRedeploy } = await checkExistingDeployment(
       network,
       'LayerSwapFacet',
-      dryRun
+      tronExistingDeploymentMode(
+        { proposeOnly, forceRedeploy: options.forceRedeploy },
+        'LayerSwapFacet',
+        tronWeb
+      )
     )
 
     let facetAddress: string
@@ -230,6 +261,7 @@ async function deployAndRegisterLayerSwapFacet(options: { dryRun?: boolean }) {
 }
 
 const main = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'deploy-and-register-layerswap-facet',
     description: 'Deploy and register LayerSwapFacet to Tron Diamond',
@@ -238,12 +270,38 @@ const main = defineCommand({
     dryRun: {
       type: 'boolean',
       description: 'Perform a dry run without actual deployment',
-      default: false,
+    },
+    proposeOnly: {
+      type: 'boolean',
+      description:
+        'Skip the deploy and propose the address recorded for the network',
+    },
+    skipConfirmation: {
+      type: 'boolean',
+      description:
+        'Confirm a production deploy up front; production refuses to broadcast without it',
+    },
+    forceRedeploy: {
+      type: 'boolean',
+      description:
+        'Deploy even when the recorded address holds this build, e.g. after a constructor argument changed',
     },
   },
   async run({ args }) {
     await deployAndRegisterLayerSwapFacet({
-      dryRun: args.dryRun,
+      dryRun: flagIsOn(args.dryRun),
+      proposeOnly: readBooleanFlag(process.argv, {
+        camel: 'proposeOnly',
+        kebab: 'propose-only',
+      }),
+      skipConfirmation: readBooleanFlag(process.argv, {
+        camel: 'skipConfirmation',
+        kebab: 'skip-confirmation',
+      }),
+      forceRedeploy: readBooleanFlag(process.argv, {
+        camel: 'forceRedeploy',
+        kebab: 'force-redeploy',
+      }),
     })
   },
 })

@@ -3,16 +3,33 @@ pragma solidity ^0.8.29;
 
 import { Script, stdJson } from "forge-std/Script.sol";
 import { DSTest } from "ds-test/test.sol";
-import { TimelockController } from "@openzeppelin/contracts/governance/TimelockController.sol";
-import { UpgradeableBeacon } from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
-import { TransparentUpgradeableProxy } from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
-import { ProxyAdmin } from "@openzeppelin/contracts/proxy/transparent/ProxyAdmin.sol";
-import { ERC1967Utils } from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Utils.sol";
+import {
+    TimelockController
+} from "@openzeppelin/contracts/governance/TimelockController.sol";
+import {
+    UpgradeableBeacon
+} from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
+import {
+    TransparentUpgradeableProxy
+} from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
+import {
+    ProxyAdmin
+} from "@openzeppelin/contracts/proxy/transparent/ProxyAdmin.sol";
+import {
+    ERC1967Utils
+} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Utils.sol";
 import { ICREATE3Factory } from "create3-factory/ICREATE3Factory.sol";
-import { LiFiVaultWrapperFactory } from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
+import {
+    LiFiVaultWrapperFactory
+} from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
 import { ERC4626Adapter } from "lifi/VaultWrapper/adapters/ERC4626Adapter.sol";
-import { FeeType, FeeBounds, FactoryInitParams, FEE_TYPE_COUNT } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    FeeType,
+    FeeBounds,
+    FactoryInitParams,
+    FEE_TYPE_COUNT
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
 
 /// @title DeployLiFiVaultWrapperFactory
 /// @author LI.FI (https://li.fi)
@@ -218,10 +235,8 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
     /// @return cfg The deploy config for `NETWORK` (validated in `deploySystem`).
     function _readConfig() internal view returns (DeployConfig memory cfg) {
         string memory network = vm.envString("NETWORK");
-        string memory path = string.concat(
-            vm.projectRoot(),
-            "/config/vaultWrapper.json"
-        );
+        string memory path =
+            string.concat(vm.projectRoot(), "/config/vaultWrapper.json");
         string memory json = vm.readFile(path);
 
         cfg.create3Factory = ICREATE3Factory(
@@ -230,12 +245,10 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
         cfg.timelockDelaySeconds = json.readUint(
             string.concat(".", network, ".timelockDelaySeconds")
         );
-        cfg.deploySalt = json.readString(
-            string.concat(".", network, ".deploySalt")
-        );
-        cfg.multisig = json.readAddress(
-            string.concat(".", network, ".multisig")
-        );
+        cfg.deploySalt =
+            json.readString(string.concat(".", network, ".deploySalt"));
+        cfg.multisig =
+            json.readAddress(string.concat(".", network, ".multisig"));
         cfg.emergencyPauser = json.readAddress(
             string.concat(".", network, ".emergencyPauser")
         );
@@ -256,32 +269,22 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
             string.concat(".", network, ".allowedUnderlyings")
         );
 
-        string[FEE_TYPE_COUNT] memory names = [
-            "performance",
-            "management",
-            "deposit",
-            "withdrawal"
-        ];
+        string[FEE_TYPE_COUNT] memory names =
+            ["performance", "management", "deposit", "withdrawal"];
         // Per-fee-type bps caps mirrored from LiFiVaultWrapperFactory's constants,
         // which it exposes no getter for. Narrowing an unchecked JSON value to uint16
         // would wrap a fat-fingered bound into a plausible one; checking against the
         // cap here fails on the real value instead.
         uint16[FEE_TYPE_COUNT] memory caps = [uint16(5000), 1000, 2000, 2000];
         for (uint256 i; i < FEE_TYPE_COUNT; ++i) {
-            string memory base = string.concat(
-                ".",
-                network,
-                ".feeBounds.",
-                names[i]
-            );
+            string memory base =
+                string.concat(".", network, ".feeBounds.", names[i]);
             cfg.feeBounds[i] = FeeBounds(
                 _checkBps(
-                    json.readUint(string.concat(base, ".minBps")),
-                    caps[i]
+                    json.readUint(string.concat(base, ".minBps")), caps[i]
                 ),
                 _checkBps(
-                    json.readUint(string.concat(base, ".maxBps")),
-                    caps[i]
+                    json.readUint(string.concat(base, ".maxBps")), caps[i]
                 )
             );
         }
@@ -291,10 +294,11 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
     /// @param _value The raw value read from config.
     /// @param _max The highest value accepted for this field.
     /// @return The value as uint16.
-    function _checkBps(
-        uint256 _value,
-        uint256 _max
-    ) internal pure returns (uint16) {
+    function _checkBps(uint256 _value, uint256 _max)
+        internal
+        pure
+        returns (uint16)
+    {
         if (_value > _max) revert BpsOutOfRange(_value);
 
         return uint16(_value);
@@ -303,15 +307,19 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
     /// @notice Reverts if any required config address is the zero address.
     /// @param _cfg The deploy config to validate.
     function _validate(DeployConfig memory _cfg) internal pure {
-        if (address(_cfg.create3Factory) == address(0))
+        if (address(_cfg.create3Factory) == address(0)) {
             revert ZeroCreate3Factory();
+        }
         if (_cfg.timelockDelaySeconds == 0) revert ZeroTimelockDelay();
         if (bytes(_cfg.deploySalt).length == 0) revert EmptyDeploySalt();
         if (_cfg.multisig == address(0)) revert ZeroMultisig();
         if (_cfg.emergencyPauser == address(0)) revert ZeroEmergencyPauser();
-        if (_cfg.onboardingManager == address(0))
+        if (_cfg.onboardingManager == address(0)) {
             revert ZeroOnboardingManager();
-        if (_cfg.lifiFeeRecipient == address(0)) revert ZeroLifiFeeRecipient();
+        }
+        if (_cfg.lifiFeeRecipient == address(0)) {
+            revert ZeroLifiFeeRecipient();
+        }
     }
 
     /// @notice Asserts every deployed contract carries the intended governance wiring.
@@ -324,40 +332,54 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
     ///      operator to deploy under a fresh deploySalt.
     /// @param _cfg The intended deploy config.
     /// @param _d The contracts this run resolved.
-    function _verifyWiring(
-        DeployConfig memory _cfg,
-        Deployed memory _d
-    ) internal view {
-        if (_d.timelock.getMinDelay() != _cfg.timelockDelaySeconds)
+    function _verifyWiring(DeployConfig memory _cfg, Deployed memory _d)
+        internal
+        view
+    {
+        if (_d.timelock.getMinDelay() != _cfg.timelockDelaySeconds) {
             revert WiringMismatch("timelock.minDelay");
-        if (!_d.timelock.hasRole(_d.timelock.PROPOSER_ROLE(), _cfg.multisig))
+        }
+        if (!_d.timelock.hasRole(_d.timelock.PROPOSER_ROLE(), _cfg.multisig)) {
             revert WiringMismatch("timelock.proposer");
+        }
         if (!_d.timelock.hasRole(_d.timelock.CANCELLER_ROLE(), _cfg.multisig))
+        {
             revert WiringMismatch("timelock.canceller");
+        }
 
-        if (_d.beacon.owner() != address(_d.timelock))
+        if (_d.beacon.owner() != address(_d.timelock)) {
             revert WiringMismatch("beacon.owner");
-        if (_d.beacon.implementation() != address(_d.impl))
+        }
+        if (_d.beacon.implementation() != address(_d.impl)) {
             revert WiringMismatch("beacon.implementation");
-        if (_d.impl.FACTORY() != address(_d.factory))
+        }
+        if (_d.impl.FACTORY() != address(_d.factory)) {
             revert WiringMismatch("impl.expectedFactory");
+        }
 
         address admin = _proxyAdmin(address(_d.factory));
-        if (admin.code.length == 0)
+        if (admin.code.length == 0) {
             revert WiringMismatch("factory.proxyAdmin");
-        if (ProxyAdmin(admin).owner() != address(_d.timelock))
+        }
+        if (ProxyAdmin(admin).owner() != address(_d.timelock)) {
             revert WiringMismatch("factory.proxyAdmin.owner");
+        }
 
-        if (_d.factory.owner() != address(_d.timelock))
+        if (_d.factory.owner() != address(_d.timelock)) {
             revert WiringMismatch("factory.owner");
-        if (_d.factory.beacon() != address(_d.beacon))
+        }
+        if (_d.factory.beacon() != address(_d.beacon)) {
             revert WiringMismatch("factory.beacon");
-        if (_d.factory.emergencyPauser() != _cfg.emergencyPauser)
+        }
+        if (_d.factory.emergencyPauser() != _cfg.emergencyPauser) {
             revert WiringMismatch("factory.emergencyPauser");
-        if (_d.factory.onboardingManager() != _cfg.onboardingManager)
+        }
+        if (_d.factory.onboardingManager() != _cfg.onboardingManager) {
             revert WiringMismatch("factory.onboardingManager");
-        if (_d.factory.lifiFeeRecipient() != _cfg.lifiFeeRecipient)
+        }
+        if (_d.factory.lifiFeeRecipient() != _cfg.lifiFeeRecipient) {
             revert WiringMismatch("factory.lifiFeeRecipient");
+        }
 
         _verifySeededConfig(_cfg, _d);
 
@@ -369,14 +391,14 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
             uint160(
                 uint256(
                     vm.load(
-                        address(_d.factory),
-                        ERC1967Utils.IMPLEMENTATION_SLOT
+                        address(_d.factory), ERC1967Utils.IMPLEMENTATION_SLOT
                     )
                 )
             )
         );
-        if (liveImpl != _d.factoryLogic)
+        if (liveImpl != _d.factoryLogic) {
             revert WiringMismatch("factory.implementation");
+        }
     }
 
     /// @notice Asserts the factory carries the configuration seeded at initialize.
@@ -386,27 +408,29 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
     ///      against `_cfg` for the same reason the role wiring is.
     /// @param _cfg The intended deploy config.
     /// @param _d The contracts this run resolved.
-    function _verifySeededConfig(
-        DeployConfig memory _cfg,
-        Deployed memory _d
-    ) internal view {
-        if (!_d.factory.approvedAdapter(_d.adapter))
+    function _verifySeededConfig(DeployConfig memory _cfg, Deployed memory _d)
+        internal
+        view
+    {
+        if (!_d.factory.approvedAdapter(_d.adapter)) {
             revert WiringMismatch("factory.approvedAdapter");
+        }
         if (
-            _d.factory.defaultIntegratorShareBps() !=
-            _cfg.defaultIntegratorShareBps
+            _d.factory.defaultIntegratorShareBps()
+                != _cfg.defaultIntegratorShareBps
         ) revert WiringMismatch("factory.defaultIntegratorShareBps");
 
         for (uint256 i; i < _cfg.allowedUnderlyings.length; ++i) {
-            if (!_d.factory.allowedUnderlying(_cfg.allowedUnderlyings[i]))
+            if (!_d.factory.allowedUnderlying(_cfg.allowedUnderlyings[i])) {
                 revert WiringMismatch("factory.allowedUnderlying");
+            }
         }
 
         for (uint256 i; i < FEE_TYPE_COUNT; ++i) {
             (uint16 minBps, uint16 maxBps) = _d.factory.feeBounds(FeeType(i));
             if (
-                minBps != _cfg.feeBounds[i].minBps ||
-                maxBps != _cfg.feeBounds[i].maxBps
+                minBps != _cfg.feeBounds[i].minBps
+                    || maxBps != _cfg.feeBounds[i].maxBps
             ) revert WiringMismatch("factory.feeBounds");
         }
     }
@@ -416,41 +440,39 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
     /// @param _multisig The LI.FI multisig granted proposer and canceller roles.
     /// @param _delaySeconds The governance delay (48h in production).
     /// @return The deployed timelock address.
-    function _deployTimelock(
-        address _multisig,
-        uint256 _delaySeconds
-    ) internal returns (address) {
+    function _deployTimelock(address _multisig, uint256 _delaySeconds)
+        internal
+        returns (address)
+    {
         address[] memory proposers = new address[](1);
         proposers[0] = _multisig;
         address[] memory executors = new address[](1);
         executors[0] = address(0);
 
-        return
-            _deploy(
-                "LiFiVaultWrapperTimelock",
-                abi.encodePacked(
-                    type(TimelockController).creationCode,
-                    abi.encode(_delaySeconds, proposers, executors, address(0))
-                )
-            );
+        return _deploy(
+            "LiFiVaultWrapperTimelock",
+            abi.encodePacked(
+                type(TimelockController).creationCode,
+                abi.encode(_delaySeconds, proposers, executors, address(0))
+            )
+        );
     }
 
     /// @notice Deploys the upgradeable beacon owned by the timelock.
     /// @param _impl The wrapper implementation the beacon points at.
     /// @param _timelock The beacon owner (subsystem governance).
     /// @return The deployed beacon address.
-    function _deployBeacon(
-        address _impl,
-        address _timelock
-    ) internal returns (address) {
-        return
-            _deploy(
-                "LiFiVaultWrapperBeacon",
-                abi.encodePacked(
-                    type(UpgradeableBeacon).creationCode,
-                    abi.encode(_impl, _timelock)
-                )
-            );
+    function _deployBeacon(address _impl, address _timelock)
+        internal
+        returns (address)
+    {
+        return _deploy(
+            "LiFiVaultWrapperBeacon",
+            abi.encodePacked(
+                type(UpgradeableBeacon).creationCode,
+                abi.encode(_impl, _timelock)
+            )
+        );
     }
 
     /// @notice Deploys the factory's TransparentUpgradeableProxy, initialized in the
@@ -472,8 +494,7 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
     ) internal returns (address) {
         bytes memory initData = abi.encodeCall(
             LiFiVaultWrapperFactory.initialize,
-            (
-                FactoryInitParams({
+            (FactoryInitParams({
                     beacon: _beacon,
                     owner: _timelock,
                     emergencyPauser: _cfg.emergencyPauser,
@@ -483,18 +504,16 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
                     allowedUnderlyings: _cfg.allowedUnderlyings,
                     feeBounds: _cfg.feeBounds,
                     defaultIntegratorShareBps: _cfg.defaultIntegratorShareBps
-                })
-            )
+                }))
         );
 
-        return
-            _deploy(
-                "LiFiVaultWrapperFactory",
-                abi.encodePacked(
-                    type(TransparentUpgradeableProxy).creationCode,
-                    abi.encode(_logic, _timelock, initData)
-                )
-            );
+        return _deploy(
+            "LiFiVaultWrapperFactory",
+            abi.encodePacked(
+                type(TransparentUpgradeableProxy).creationCode,
+                abi.encode(_logic, _timelock, initData)
+            )
+        );
     }
 
     /// @notice Reads the ProxyAdmin address from a TransparentUpgradeableProxy's
@@ -503,9 +522,7 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
     /// @return The proxy's ProxyAdmin address.
     function _proxyAdmin(address _proxy) internal view returns (address) {
         return
-            address(
-                uint160(uint256(vm.load(_proxy, ERC1967Utils.ADMIN_SLOT)))
-            );
+            address(uint160(uint256(vm.load(_proxy, ERC1967Utils.ADMIN_SLOT))));
     }
 
     /// @notice The deterministic CREATE3 address `_name` will deploy to under the
@@ -513,11 +530,9 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
     /// @param _name The contract name, appended to deploySalt to form the salt.
     /// @return The predicted contract address.
     function _predict(string memory _name) internal view returns (address) {
-        return
-            create3.getDeployed(
-                deployer,
-                keccak256(abi.encodePacked(saltPrefix, _name))
-            );
+        return create3.getDeployed(
+            deployer, keccak256(abi.encodePacked(saltPrefix, _name))
+        );
     }
 
     /// @notice Deploys `creationCode` through the CREATE3 factory under a per-contract
@@ -525,17 +540,16 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
     /// @param _name The contract name, appended to deploySalt to form the salt.
     /// @param _creationCode The full init code (creation bytecode + abi-encoded constructor args).
     /// @return deployed The deterministic contract address.
-    function _deploy(
-        string memory _name,
-        bytes memory _creationCode
-    ) internal returns (address deployed) {
+    function _deploy(string memory _name, bytes memory _creationCode)
+        internal
+        returns (address deployed)
+    {
         address predicted = _predict(_name);
         bytes32 salt = keccak256(abi.encodePacked(saltPrefix, _name));
 
         if (predicted.code.length != 0) {
             emit log_named_address(
-                string.concat(_name, " already deployed"),
-                predicted
+                string.concat(_name, " already deployed"), predicted
             );
             return predicted;
         }

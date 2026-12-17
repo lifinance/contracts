@@ -5,7 +5,8 @@
  * already live in the repo — diamond.json, config/clearSigningProposal.json,
  * config/whitelist.json and a short list of well-known signatures (Timelock,
  * Safe admin, ERC20) — so the signing UI does not pay an HTTP round trip for
- * selectors we ship ourselves. Selectors that are genuinely unknown locally
+ * selectors we ship ourselves. A caller that knows the contract can also read
+ * its Foundry artifact in out/. Selectors that are genuinely unknown locally
  * are resolved through the Sourcify 4byte API in a single batched request and
  * persisted to .cache/selector-signatures.json, so any given selector hits
  * the network at most once per machine.
@@ -43,6 +44,7 @@ const WELL_KNOWN_SIGNATURES: readonly string[] = [
   'diamondCut((address,uint8,bytes4[])[],address,bytes)',
   'batchSetContractSelectorWhitelist(address[],bytes4[],bool)',
   'registerPeripheryContract(string,address)',
+  'setAttestableSelector(bytes4,bool)',
   // TimelockController
   'schedule(address,uint256,bytes,bytes32,bytes32,uint256)',
   'scheduleBatch(address[],uint256[],bytes[],bytes32,bytes32,uint256)',
@@ -71,6 +73,21 @@ const WELL_KNOWN_SIGNATURES: readonly string[] = [
   'transferOwnership(address)',
   'acceptOwnership()',
   'renounceOwnership()',
+  // Solady Ownable two-step handover, and catapultar's IntentExecutor solver
+  // set, which the Safe calls directly on contracts LI.FI does not deploy
+  'requestOwnershipHandover()',
+  'completeOwnershipHandover(address)',
+  'cancelOwnershipHandover()',
+  'setSolver(address,bool)',
+  // AcrossFacetPackedV4 relayer entry-points. Every other diamond selector is
+  // covered by config/clearSigningProposal.json, but the Packed/Min variants are
+  // deliberately excluded from it (docs/ClearSigningProposal.md), so a diamondCut
+  // adding the facet would show them as unknown whenever diamond.json is absent
+  // — which it is on a fresh checkout, being generated and gitignored.
+  'startBridgeTokensViaAcrossV4ERC20Packed()',
+  'startBridgeTokensViaAcrossV4NativePacked()',
+  'startBridgeTokensViaAcrossV4ERC20Min((bytes8,bytes32,bytes32,uint64,bytes32,uint256,bytes32,uint32,uint32,uint32,bytes),bytes32,uint256)',
+  'startBridgeTokensViaAcrossV4NativeMin((bytes8,bytes32,bytes32,uint64,bytes32,uint256,bytes32,uint32,uint32,uint32,bytes))',
 ]
 
 function normalizeSelector(selector: string): string {
@@ -84,8 +101,11 @@ function normalizeSelector(selector: string): string {
  * 4byte responses) rather than deriving the selector from the signature — so a
  * hand-edited typo or a poisoned cache degrades to "unknown selector" in the
  * signing UI instead of a wrong-but-plausible function name.
+ * @param selector - The 4-byte selector, with or without `0x`, any case
+ * @param signature - The signature claimed for it
+ * @returns False when it does not hash back, or does not parse
  */
-function isVerifiedSelectorSignature(
+export function isVerifiedSelectorSignature(
   selector: string,
   signature: string
 ): boolean {
@@ -270,6 +290,48 @@ export function getLocalSelectorInfo(
   return getLocalRegistry().get(normalizeSelector(selector))
 }
 
+const SOLIDITY_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/u
+
+/**
+ * Reads a contract's `methodIdentifiers` from its Foundry artifact at
+ * `out/<Name>.sol/<Name>.json` — the only local source that names every
+ * external function, public getters included. Never touches the network.
+ *
+ * @param contractName - Contract name; anything but a Solidity identifier yields nothing
+ * @param outDir - Foundry output directory (defaults to `out/` under the cwd)
+ * @returns Selector → info for every pair whose signature hashes back to its
+ *   selector; empty when the artifact is missing or unreadable
+ */
+export function getArtifactSelectorInfo(
+  contractName: string,
+  outDir: string = path.join(process.cwd(), 'out')
+): Map<string, ISelectorInfo> {
+  const map = new Map<string, ISelectorInfo>()
+  if (!SOLIDITY_IDENTIFIER.test(contractName)) return map
+  const relativePath = path.join(`${contractName}.sol`, `${contractName}.json`)
+  const source = path.join('out', relativePath)
+  try {
+    const artifactPath = path.join(outDir, relativePath)
+    if (!fs.existsSync(artifactPath)) return map
+    const artifact: unknown = JSON.parse(fs.readFileSync(artifactPath, 'utf8'))
+    if (!isRecord(artifact) || !isRecord(artifact.methodIdentifiers)) return map
+    for (const [signature, selector] of Object.entries(
+      artifact.methodIdentifiers
+    )) {
+      if (typeof selector !== 'string') continue
+      if (!isVerifiedSelectorSignature(selector, signature)) continue
+      setIfAbsent(map, selector, {
+        name: nameFromSignature(signature),
+        signature,
+        source,
+      })
+    }
+  } catch (error) {
+    consola.debug(`selector-registry: ${source} skipped: ${error}`)
+  }
+  return map
+}
+
 /** Base URL for the Sourcify 4byte lookup (openchain.xyz-compatible API). */
 const FOURBYTE_BATCH_LOOKUP_BASE =
   'https://api.4byte.sourcify.dev/signature-database/v1/lookup'
@@ -360,7 +422,8 @@ function getRunCache(cachePath: string): Map<string, string | null> {
  * Resolves selectors to signatures via the Sourcify 4byte API, batched into
  * as few requests as possible. Positive results are persisted to
  * .cache/selector-signatures.json (misses are only remembered in-process).
- * Network failures degrade to an empty/partial result — never a throw.
+ * Network failures degrade to an empty/partial result and a warning naming
+ * the selectors — never a throw.
  */
 export async function resolveSelectorsViaFourByte(
   selectors: string[],
@@ -408,7 +471,14 @@ export async function resolveSelectorsViaFourByte(
         ','
       )}&filter=true`
       const response = await fetcher(url)
-      if (!response.ok) continue
+      if (!response.ok) {
+        consola.warn(
+          `selector-registry: 4byte lookup for ${batch.join(
+            ', '
+          )} returned HTTP ${response.status} — these selectors stay unnamed`
+        )
+        continue
+      }
       const raw: unknown = await response.json()
       for (const [selector, signature] of parseFourByteBatchResponse(
         raw,
@@ -416,7 +486,11 @@ export async function resolveSelectorsViaFourByte(
       ))
         fetched.set(selector, signature)
     } catch (error) {
-      consola.debug(`selector-registry: 4byte lookup failed: ${error}`)
+      consola.warn(
+        `selector-registry: 4byte lookup for ${batch.join(', ')} failed: ${
+          error instanceof Error ? error.message : String(error)
+        } — these selectors stay unnamed`
+      )
     }
   }
 

@@ -11,13 +11,14 @@ import * as path from 'path'
 
 import { formatAddressForNetworkCliDisplay } from '@lifi/tron-devkit'
 import { consola } from 'consola'
-import type { Abi, Address, Hex } from 'viem'
+import type { Abi, AbiParameter, Address, Hex } from 'viem'
 import {
   bytesToHex,
   decodeFunctionData,
   getAddress,
   keccak256,
   parseAbi,
+  parseAbiItem,
   stringToHex,
   toFunctionSelector,
 } from 'viem'
@@ -27,8 +28,20 @@ import { EnvironmentEnum, type SupportedChain } from '../../common/types'
 import { getDeployments } from '../../utils/deploymentHelpers'
 import { normalizeAddressForNetwork } from '../../utils/normalizeAddressStringForViem'
 import { buildExplorerContractPageUrl } from '../../utils/viemScriptHelpers'
+import type {
+  FacetCutActionEnum,
+  IFacetCutEntry,
+} from '../codehash/cut-classification'
 import { tronHexSuffix } from '../tron/helpers/tronHexSuffix'
 
+import {
+  asPrintable,
+  colorAroundNotices,
+  fieldNotice,
+  MAX_ARG_JSON_CHARS,
+  MAX_FIELD_CHARS,
+  printableField,
+} from './printable-field'
 import { decodeDiamondCut } from './safe-utils'
 import {
   getLocalSelectorInfo,
@@ -60,11 +73,13 @@ function getWhitelistJson(): unknown {
   return whitelistCache
 }
 
-function safeNormalizeAddress(address: string): string {
+// Compared as hex so a Tron entry filed in base58 matches the decoded address,
+// and base58 is never case-folded.
+function safeNormalizeAddress(network: string, address: string): string {
   try {
-    return getAddress(address as Address).toLowerCase()
+    return normalizeAddressForNetwork(network, address).toLowerCase()
   } catch {
-    return address.toLowerCase()
+    return address
   }
 }
 
@@ -73,7 +88,18 @@ function computeSelectorFromSignature(signature: string): string {
   return `0x${hash.slice(2, 10)}`
 }
 
-function lookupWhitelistMetaForContractSelector(
+/**
+ * Looks a contract/selector pair up in `config/whitelist.json` for one network.
+ *
+ * The signature is returned as the file stores it; nothing here checks that it
+ * hashes to `selector`.
+ * @param network - `networks.json` key the whitelist entry is filed under
+ * @param contractAddress - The contract, hex or (on Tron) base58
+ * @param selector - The 4-byte selector
+ * @returns The entry's label and signature; empty when the contract is not listed
+ * @throws When `config/whitelist.json` cannot be read or parsed
+ */
+export function lookupWhitelistMetaForContractSelector(
   network: string,
   contractAddress: string,
   selector: string
@@ -82,7 +108,8 @@ function lookupWhitelistMetaForContractSelector(
   if (!isRecord(whitelist)) return {}
 
   const networkKey = network.toLowerCase()
-  const addr = safeNormalizeAddress(contractAddress)
+  const addr = safeNormalizeAddress(network, contractAddress)
+  if (addr === '') return {}
   const sel = selector.toLowerCase()
 
   const peripheryRoot = whitelist['PERIPHERY']
@@ -92,7 +119,7 @@ function lookupWhitelistMetaForContractSelector(
       const entry = peripheryNetwork.find((e) => {
         if (!isRecord(e)) return false
         const address = typeof e.address === 'string' ? e.address : ''
-        return safeNormalizeAddress(address) === addr
+        return safeNormalizeAddress(network, address) === addr
       })
       if (isRecord(entry)) {
         const entryName =
@@ -129,7 +156,7 @@ function lookupWhitelistMetaForContractSelector(
       const contractEntry = contractsByNetwork.find((c) => {
         if (!isRecord(c)) return false
         const address = typeof c.address === 'string' ? c.address : ''
-        return safeNormalizeAddress(address) === addr
+        return safeNormalizeAddress(network, address) === addr
       })
       if (!isRecord(contractEntry)) continue
       let signature: string | undefined
@@ -244,7 +271,8 @@ async function getTargetSuffix(
 
 async function getPeripheryDeploymentCheckSuffix(
   network: string,
-  peripheryName: string,
+  storedName: string,
+  printableName: string,
   peripheryAddress: string
 ): Promise<string> {
   let providedNormalized: Address
@@ -258,14 +286,14 @@ async function getPeripheryDeploymentCheckSuffix(
   }
   const deployments = await getDeploymentsRecord(network)
   if (!deployments) return ` \u001b[90m(deployments unavailable)\u001b[0m`
-  const expectedRaw = deployments[peripheryName]
+  const expectedRaw = deployments[storedName]
   if (typeof expectedRaw !== 'string' || !expectedRaw)
-    return ` \u001b[90m(no deployments entry for '${peripheryName}')\u001b[0m`
+    return ` \u001b[90m(no deployments entry for '${printableName}')\u001b[0m`
   let expectedNormalized: Address
   try {
     expectedNormalized = normalizeAddressForNetwork(network, expectedRaw.trim())
   } catch {
-    return ` \u001b[31m(❌ invalid deployments address for '${peripheryName}')\u001b[0m`
+    return ` \u001b[31m(❌ invalid deployments address for '${printableName}')\u001b[0m`
   }
   if (expectedNormalized.toLowerCase() === providedNormalized.toLowerCase())
     return ` \u001b[32m(✅ matches deployments)\u001b[0m`
@@ -409,7 +437,9 @@ export async function formatBatchSetContractSelectorWhitelist(
       // than showing the ✓ the whitelist path earns.
       const source = local?.source ?? '4byte.sourcify.dev'
       consola.info(
-        `${pre}      - \u001b[33m${selector}\u001b[0m \u001b[36m${fallbackSignature}\u001b[0m \u001b[90m(via ${source})\u001b[0m`
+        `${pre}      - \u001b[33m${selector}\u001b[0m \u001b[36m${printableField(
+          fallbackSignature
+        )}\u001b[0m \u001b[90m(via ${source})\u001b[0m`
       )
     })
   })
@@ -434,7 +464,9 @@ function getDiamondAbi(): Abi | undefined {
  * Resolves a function selector to the matching ABI item from diamond.json (Diamond ABI).
  * Used to decode payloads dynamically instead of hardcoding selectors.
  */
-function getDiamondAbiItemForSelector(selector: string): Abi[number] | null {
+export function getDiamondAbiItemForSelector(
+  selector: string
+): Abi[number] | null {
   const abi = getDiamondAbi()
   if (!abi) return null
   const normalizedSelector = selector.toLowerCase()
@@ -451,8 +483,52 @@ function getDiamondAbiItemForSelector(selector: string): Abi[number] | null {
 }
 
 /**
- * Renders one decoded ABI argument for display.
+ * One decoded scalar as printable text plus whatever that cost.
  *
+ * A `string` ABI argument of a legitimately encoded call is arbitrary text the
+ * proposer chose — `registerPeripheryContract(string,address)` decodes cleanly
+ * with an ESC in its name — so it cannot reach the operator's terminal raw.
+ *
+ * Bounded unconditionally, and deliberately not by the value's shape: hex here
+ * is no more likely to be a payload than a `string` argument the proposer
+ * chose.
+ *
+ * On the signing path that costs nothing, because the bytes under the
+ * signature are disclosed by the unclipped `Data:` field in
+ * `confirm-safe-tx.ts` rather than by this line. That is not true of
+ * `execute-pending-timelock-tx.ts`, which reaches here through
+ * `formatTimelockScheduleBatch` and prints no `Data:` field before the Execute
+ * prompt — rule 201 forbids it — so a `bytes` argument longer than
+ * {@link MAX_FIELD_CHARS} is clipped there with nowhere else on screen to read
+ * it. The notice fires and clipping is the safe direction, but the operator
+ * decides on a partial value: a known gap, alongside the `diamondCut` and
+ * `scheduleBatch` element-count gaps, not a property this bound is safe
+ * because of.
+ * @param value - The decoded scalar
+ * @param network - When set, an address is rendered in the network's format
+ * @returns The text to print and the notice describing any repair
+ */
+function renderScalarArg(
+  value: string,
+  network?: string
+): { text: string; notice: string } {
+  if (
+    network !== undefined &&
+    value.startsWith('0x') &&
+    /^0x[a-fA-F0-9]{40}$/.test(value)
+  )
+    return {
+      text: `${formatAddressForNetworkCliDisplay(
+        network,
+        value
+      )}${tronHexSuffix(network, value)}`,
+      notice: '',
+    }
+  return asPrintable(value, MAX_FIELD_CHARS)
+}
+
+/**
+ * Renders one decoded ABI argument for display.
  * @param arg - Decoded argument value (may be a bigint, tuple, or array).
  * @param network - When set, addresses are rendered in the network's format.
  * @returns Display string for the argument.
@@ -465,24 +541,35 @@ export function formatDecodedArg(arg: unknown, network?: string): string {
   // leaving the operator approving a payload they were never shown. Nested
   // strings recurse so an address inside a tuple gets the same per-network
   // rendering as a top-level one instead of staying raw hex.
-  if (typeof arg === 'object')
-    return JSON.stringify(arg, (_key, value: unknown) => {
+  if (typeof arg === 'object') {
+    let repaired = false
+    const json = JSON.stringify(arg, (_key, value: unknown) => {
       if (typeof value === 'bigint') return value.toString()
-      if (typeof value === 'string') return formatDecodedArg(value, network)
+      if (typeof value === 'string') {
+        const { text, notice } = renderScalarArg(value, network)
+        if (notice) repaired = true
+        return text
+      }
       return value
     })
-  const s = String(arg)
-  if (
-    network !== undefined &&
-    s.startsWith('0x') &&
-    /^0x[a-fA-F0-9]{40}$/.test(s)
-  ) {
-    return `${formatAddressForNetworkCliDisplay(network, s)}${tronHexSuffix(
-      network,
-      s
-    )}`
+    // One notice after the JSON rather than per element: inside a JSON string
+    // `JSON.stringify` escapes its colour codes into visible text and the
+    // disclosure reads as part of the value.
+    //
+    // Bounding each element leaves the aggregate unbounded: the element count
+    // is encoded in the calldata, so an array scrolls the proposal off the
+    // screen without any single value being long enough to clip.
+    const { text, notice } = asPrintable(json, MAX_ARG_JSON_CHARS)
+    return `${text}${
+      repaired
+        ? fieldNotice(
+            'a value inside this argument was sanitised or clipped for display'
+          )
+        : ''
+    }${notice}`
   }
-  return s
+  const { text, notice } = renderScalarArg(String(arg), network)
+  return `${text}${notice}`
 }
 
 /**
@@ -559,9 +646,11 @@ export async function formatTimelockScheduleBatch(
   consola.info('Timelock ScheduleBatch Details:')
   consola.info('-'.repeat(80))
   consola.info(`Operations:  \u001b[32m${n}\u001b[0m${mismatch}`)
-  consola.info(`Predecessor: \u001b[32m${String(predecessor)}\u001b[0m`)
-  consola.info(`Salt:        \u001b[32m${String(salt)}\u001b[0m`)
-  consola.info(`Delay:       \u001b[32m${String(delay)}\u001b[0m seconds`)
+  consola.info(`Predecessor: \u001b[32m${printableField(predecessor)}\u001b[0m`)
+  consola.info(`Salt:        \u001b[32m${printableField(salt)}\u001b[0m`)
+  consola.info(
+    `Delay:       \u001b[32m${printableField(delay)}\u001b[0m seconds`
+  )
   consola.info('-'.repeat(80))
   for (let i = 0; i < n; i++) {
     const target = targets[i]
@@ -569,12 +658,35 @@ export async function formatTimelockScheduleBatch(
     const payload = payloads[i]
     const idx = String(i).padStart(2, '0')
     const targetRaw = String(target ?? '')
-    const targetDisplay = formatAddressForNetworkCliDisplay(network, targetRaw)
+    // A target is either a valid address for this network or it is not. A valid
+    // one cannot carry an escape, so it is formatted and keeps its name and
+    // explorer link. An invalid one must not be sanitised into a different
+    // address that still looks like one — the same mistake as keying a
+    // deployments lookup on repaired text — so it is shown as stored, with a
+    // notice and without a name or link: there is nothing left to vouch for,
+    // and a link built from a non-address is worse than no link.
+    let targetDisplay: string
     let targetNameSuffix = ''
-    if (typeof target === 'string')
-      targetNameSuffix = await getTargetSuffix(network, target)
+    try {
+      const normalisedTarget = normalizeAddressForNetwork(
+        network,
+        targetRaw.trim()
+      )
+      targetDisplay = formatAddressForNetworkCliDisplay(
+        network,
+        normalisedTarget
+      )
+      targetNameSuffix = await getTargetSuffix(network, normalisedTarget)
+    } catch {
+      targetDisplay = printableField(targetRaw)
+      targetNameSuffix = fieldNotice(
+        `not a valid address for ${network} — shown as stored, and no explorer link`
+      )
+    }
     const valueStr =
-      typeof value === 'bigint' ? value.toString() : String(value ?? '0')
+      typeof value === 'bigint'
+        ? value.toString()
+        : printableField(value ?? '0')
     const payloadStr =
       typeof payload === 'string' ? (payload as Hex) : ('0x' as Hex)
     const selector =
@@ -583,7 +695,7 @@ export async function formatTimelockScheduleBatch(
       `[${idx}] target=\u001b[32m${targetDisplay}\u001b[0m${targetNameSuffix}`
     )
     consola.info(`     value=\u001b[32m${valueStr}\u001b[0m`)
-    consola.info(`     selector=\u001b[36m${selector}\u001b[0m`)
+    consola.info(`     selector=\u001b[36m${printableField(selector)}\u001b[0m`)
     if (context && payloadStr && payloadStr !== '0x') {
       consola.info('     Decoded call:')
       const nestedContext: IFormatDecodedTxContext = {
@@ -593,11 +705,14 @@ export async function formatTimelockScheduleBatch(
       await formatDecodedTxDataForDisplay(payloadStr, nestedContext)
     } else {
       const pretty = tryFormatDiamondPayload(payloadStr, network)
-      if (pretty) consola.info(`     call=\u001b[34m${pretty}\u001b[0m`)
+      if (pretty) consola.info(`     call=${colorAroundNotices('34', pretty)}`)
       else {
-        const preview =
-          payloadStr.length > 96 ? `${payloadStr.slice(0, 96)}…` : payloadStr
-        consola.info(`     payload=\u001b[90m${preview}\u001b[0m`)
+        consola.info(
+          `     payload=\u001b[90m${printableField(
+            payloadStr,
+            RAW_PAYLOAD_PREVIEW_CHARS
+          )}\u001b[0m`
+        )
       }
     }
   }
@@ -611,11 +726,23 @@ export const ABI_DIAMOND_CUT = parseAbi([
 const ABI_SCHEDULE_BATCH = parseAbi([
   'function scheduleBatch(address[],uint256[],bytes[],bytes32,bytes32,uint256)',
 ])
+const ABI_SCHEDULE_SINGLE = parseAbi([
+  'function schedule(address,uint256,bytes,bytes32,bytes32,uint256)',
+])
+const ABI_EXECUTE_BATCH = parseAbi([
+  'function executeBatch(address[],uint256[],bytes[],bytes32,bytes32)',
+])
+const ABI_EXECUTE_SINGLE = parseAbi([
+  'function execute(address,uint256,bytes,bytes32,bytes32)',
+])
 const ABI_BATCH_SET_CONTRACT_SELECTOR_WHITELIST = parseAbi([
   'function batchSetContractSelectorWhitelist(address[],bytes4[],bool)',
 ])
 const ABI_REGISTER_PERIPHERY_CONTRACT = parseAbi([
   'function registerPeripheryContract(string,address)',
+])
+const ABI_SET_ATTESTABLE_SELECTOR = parseAbi([
+  'function setAttestableSelector(bytes4,bool)',
 ])
 // grantRole / revokeRole / renounceRole share the (bytes32,address) shape
 const ABI_ACCESS_CONTROL_ROLE = parseAbi([
@@ -709,12 +836,19 @@ export async function decodeTransactionData(
       }
     return {}
   } catch (error) {
-    consola.warn(`Error decoding transaction data: ${error}`)
+    // `.message`, not the error: `asPrintable` reports an object as "stored as
+    // an object, not a string", which is true of every `Error` and says nothing
+    // about the row.
+    consola.warn(
+      `Error decoding transaction data: ${printableField(
+        error instanceof Error ? error.message : error
+      )}`
+    )
     return {}
   }
 }
 
-function getAbiForKnownFunction(functionName: string): Abi | null {
+export function getAbiForKnownFunction(functionName: string): Abi | null {
   const name = functionName.split('(')[0]?.trim() ?? functionName
   switch (name) {
     case 'diamondCut':
@@ -725,6 +859,8 @@ function getAbiForKnownFunction(functionName: string): Abi | null {
       return ABI_BATCH_SET_CONTRACT_SELECTOR_WHITELIST
     case 'registerPeripheryContract':
       return ABI_REGISTER_PERIPHERY_CONTRACT
+    case 'setAttestableSelector':
+      return ABI_SET_ATTESTABLE_SELECTOR
     case 'grantRole':
     case 'revokeRole':
     case 'renounceRole':
@@ -749,13 +885,37 @@ export async function formatRoleChange(
     typeof account === 'string' ? account : String(account ?? '')
   const roleName = getRoleName(roleStr)
   const roleLabel = roleName ? ` \u001b[33m(${roleName})\u001b[0m` : ''
-  consola.info(`${pre}Function: \u001b[34m${functionName}\u001b[0m`)
-  consola.info(`${pre}  Role:   \u001b[32m${roleStr}\u001b[0m${roleLabel}`)
+  consola.info(
+    `${pre}Function: \u001b[34m${printableField(functionName)}\u001b[0m`
+  )
+  consola.info(
+    `${pre}  Role:   \u001b[32m${printableField(roleStr)}\u001b[0m${roleLabel}`
+  )
   const accountDisplay = formatAddressForNetworkCliDisplay(network, accountStr)
   const accountSuffix = await getTargetSuffix(network, accountStr)
   consola.info(
     `${pre}  Account: \u001b[32m${accountDisplay}\u001b[0m${accountSuffix}`
   )
+}
+
+/** Code points of a nested raw payload shown when nothing decoded it. */
+const RAW_PAYLOAD_PREVIEW_CHARS = 96
+/** Code points of the raw `data` shown when nothing decoded it. */
+const RAW_DATA_PREVIEW_CHARS = 66
+
+/**
+ * The stored calldata as a bounded, printable preview.
+ *
+ * `data` is typed `Hex` but reaches every caller through a cast off the stored
+ * row, so it holds whatever the row holds — and this preview prints one screen
+ * above the sanitised detail block, closer to the sign prompt than anything the
+ * signer is told to check.
+ * @param data - The calldata as stored
+ * @returns The coloured preview, with any notice outside the colour
+ */
+const rawDataPreview = (data: unknown): string => {
+  const { text, notice } = asPrintable(data, RAW_DATA_PREVIEW_CHARS)
+  return `\u001b[90m${text}\u001b[0m${notice}`
 }
 
 /**
@@ -821,8 +981,8 @@ export async function formatDecodedTxDataForDisplay(
         typeof initCalldataRaw === 'string'
           ? (initCalldataRaw as Hex)
           : initCalldataRaw instanceof Uint8Array
-          ? bytesToHex(initCalldataRaw)
-          : ('0x' as Hex)
+            ? bytesToHex(initCalldataRaw)
+            : ('0x' as Hex)
       const hasInitCall =
         initAddress &&
         String(initAddress) !== '0x0000000000000000000000000000000000000000' &&
@@ -857,12 +1017,40 @@ export async function formatDecodedTxDataForDisplay(
       decoded.args &&
       decoded.args.length >= 2
     ) {
-      log(`Function: \u001b[34m${decoded.functionName}\u001b[0m`)
-      const peripheryName = String(decoded.args[0] ?? '')
+      log(
+        `Function: \u001b[34m${printableField(decoded.functionName)}\u001b[0m`
+      )
+      // The name is a `string` ABI argument, so a call that decodes cleanly
+      // and is encoded exactly as this repository would encode it still
+      // carries whatever text the proposer chose. Disclosed here rather than
+      // cleaned by the caller, so the line that prints it is the line that
+      // reports it.
+      const storedPeripheryName = String(decoded.args[0] ?? '')
+      // Bounded: a contract name is a label, and one long enough to scroll the
+      // target address and the deployments verdict off the screen is a flood
+      // rather than information. The lookup below still keys on the whole
+      // stored value, so clipping the display cannot change the verdict.
+      const { text: peripheryName, notice: peripheryNotice } = asPrintable(
+        storedPeripheryName,
+        MAX_FIELD_CHARS
+      )
       const peripheryAddress = String(decoded.args[1] ?? '')
-      log(`Periphery Name: \u001b[33m${peripheryName}\u001b[0m`)
+      // Never yellow: the notice appended after this value is, and a signer
+      // cannot tell a warning from the value it warns about in one colour.
+      log(
+        `Periphery Name: ${colorAroundNotices(
+          '32',
+          peripheryName
+        )}${peripheryNotice}`
+      )
+      // Keyed on the stored name, never the printable one. Sanitising can turn
+      // a name the record does not hold into one it does — a zero-width space
+      // inside it is simply removed — and the check would then print a ✅ about
+      // a value the calldata does not contain. What is shown and what is
+      // decided come off the same argument, but not off the same string.
       const deploymentSuffix = await getPeripheryDeploymentCheckSuffix(
         network,
+        storedPeripheryName,
         peripheryName,
         peripheryAddress
       )
@@ -888,7 +1076,9 @@ export async function formatDecodedTxDataForDisplay(
     }
 
     if (decoded?.functionName) {
-      log(`Function: \u001b[34m${decoded.functionName}\u001b[0m`)
+      log(
+        `Function: \u001b[34m${printableField(decoded.functionName)}\u001b[0m`
+      )
       const args = decoded.args
       if (args && args.length > 0) {
         const abiItem = getDiamondAbiItemForSelector(data.slice(0, 10))
@@ -906,8 +1096,13 @@ export async function formatDecodedTxDataForDisplay(
               ? (input as { name: string }).name
               : undefined
           const label = paramName ? paramName : `[${index}]`
+          // Blue, as the sibling value lines are — and never yellow, which
+          // the notices this value can carry mid-string already use.
           log(
-            `  ${label}: \u001b[33m${formatDecodedArg(arg, network)}\u001b[0m`
+            `  ${label}: ${colorAroundNotices(
+              '34',
+              formatDecodedArg(arg, network)
+            )}`
           )
         })
       } else {
@@ -919,19 +1114,370 @@ export async function formatDecodedTxDataForDisplay(
     if (functionName) {
       const pretty = tryFormatDiamondPayload(data, network)
       if (pretty) {
-        log(`Call: \u001b[34m${pretty}\u001b[0m`)
+        log(`Call: ${colorAroundNotices('34', pretty)}`)
         return
       }
-      log(`Function: \u001b[34m${functionName}\u001b[0m`)
+      log(`Function: \u001b[34m${printableField(functionName)}\u001b[0m`)
       return
     }
 
-    const preview = data.length > 66 ? `${data.slice(0, 66)}…` : data
-    log(`Data (raw): \u001b[90m${preview}\u001b[0m`)
+    log(`Data (raw): ${rawDataPreview(data)}`)
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error)
-    log(`Failed to decode data: ${msg}`)
-    const preview = data.length > 66 ? `${data.slice(0, 66)}…` : data
-    log(`Data (raw): \u001b[90m${preview}\u001b[0m`)
+    // viem quotes its input back in the message, so the row's own bytes reach
+    // this line even when nothing above printed them.
+    log(
+      `Failed to decode data: ${printableField(
+        error instanceof Error ? error.message : error
+      )}`
+    )
+    log(`Data (raw): ${rawDataPreview(data)}`)
   }
 }
+
+/** One `diamondCut` call recovered from a proposal's calldata. */
+export interface IDiamondCutCall {
+  cuts: IFacetCutEntry[]
+  /** Checksummed `_init` target; the zero address when the cut sets none. */
+  init: string
+}
+
+/** One `registerPeripheryContract` call recovered from a proposal's calldata. */
+export interface IPeripheryRegistration {
+  /** The name the registry would hold the address under. */
+  name: string
+  /** Checksummed address the registration installs. */
+  address: string
+}
+
+export interface ICollectedDiamondCuts {
+  /** Every `diamondCut` found, in the order the calldata carries them. */
+  calls: IDiamondCutCall[]
+  /**
+   * Every periphery registration found, in the order the calldata carries them.
+   *
+   * Carried beside the cuts rather than among them: a registration performs no
+   * `FacetCut`, so a collector reporting only cuts leaves the one address such
+   * a proposal installs ungated while the gate renders not-applicable.
+   */
+  registrations: IPeripheryRegistration[]
+  /**
+   * Reasons the calldata must not be signed whatever any codehash result says.
+   * Populated when a cut is present in bytes this module cannot decode.
+   */
+  refusals: string[]
+  /**
+   * Selectors of frames this decoder could not open, whether or not they carried
+   * the cut selector. Surfaced rather than discarded because "we did not read
+   * these bytes" and "these bytes hold no cut" are different facts, and only the
+   * second may be rendered as an affirmative pass.
+   */
+  unopened: string[]
+  /**
+   * Function names of frames the local selector registry resolved and that
+   * install nothing, in the order the calldata carries them.
+   *
+   * "Known" is the repo's own registry (diamond.json, the clear-signing
+   * formats, whitelist.json, the well-known Timelock/Safe signatures) — the
+   * same source section 1 renders from, and never the 4byte network fallback,
+   * because a directory hit proves nothing about what a call installs. A known
+   * signature that declares a dynamic `bytes` argument is still `unopened`
+   * unless this decoder walks it as an envelope: that argument is where a frame
+   * hides, and only a frame this decoder opened may be vouched for.
+   */
+  knownCalls: string[]
+}
+
+const selectorOf = (abi: Abi): string =>
+  toFunctionSelector(
+    abi.find((item) => item.type === 'function') as Parameters<
+      typeof toFunctionSelector
+    >[0]
+  )
+
+const DIAMOND_CUT_SELECTOR = selectorOf(ABI_DIAMOND_CUT).toLowerCase()
+const SCHEDULE_BATCH_SELECTOR = selectorOf(ABI_SCHEDULE_BATCH).toLowerCase()
+const SCHEDULE_SINGLE_SELECTOR = selectorOf(ABI_SCHEDULE_SINGLE).toLowerCase()
+const EXECUTE_BATCH_SELECTOR = selectorOf(ABI_EXECUTE_BATCH).toLowerCase()
+const EXECUTE_SINGLE_SELECTOR = selectorOf(ABI_EXECUTE_SINGLE).toLowerCase()
+const REGISTER_PERIPHERY_SELECTOR = selectorOf(
+  ABI_REGISTER_PERIPHERY_CONTRACT
+).toLowerCase()
+
+/** Deep enough for the envelopes in use, shallow enough to bound the walk. */
+const MAX_ENVELOPE_DEPTH = 4
+
+const carriesDynamicBytes = (params: readonly AbiParameter[]): boolean =>
+  params.some(
+    (param) =>
+      /^bytes(\[\d*\])*$/.test(param.type) ||
+      ('components' in param && carriesDynamicBytes(param.components))
+  )
+
+/**
+ * The name of a call the local registry knows and whose arguments cannot hold
+ * a frame, or undefined when the selector must stay on the unopened path.
+ *
+ * @param selector - the lower-cased 4-byte selector of a frame
+ */
+const knownNonInstallingCall = (selector: string): string | undefined => {
+  const local = getLocalSelectorInfo(selector)
+  if (!local) return undefined
+  let inputs: readonly AbiParameter[]
+  try {
+    const item = parseAbiItem(`function ${local.signature}`)
+    if (item.type !== 'function') return undefined
+    inputs = item.inputs
+  } catch {
+    return undefined
+  }
+  return carriesDynamicBytes(inputs) ? undefined : local.name
+}
+
+const asHex = (value: unknown): Hex =>
+  typeof value === 'string'
+    ? (value as Hex)
+    : value instanceof Uint8Array
+      ? bytesToHex(value)
+      : ('0x' as Hex)
+
+/**
+ * @param entry - one decoded `FacetCut` tuple, as viem returns it
+ */
+const readCutEntry = (entry: unknown): IFacetCutEntry | undefined => {
+  const tuple = Array.isArray(entry)
+    ? entry
+    : isRecord(entry)
+      ? [entry.facetAddress, entry.action]
+      : undefined
+  if (!tuple) return undefined
+  const [facetAddress, action] = tuple
+  if (typeof facetAddress !== 'string') return undefined
+  const numeric = typeof action === 'bigint' ? Number(action) : action
+  if (typeof numeric !== 'number' || !Number.isInteger(numeric))
+    return undefined
+  let checksummed: string
+  try {
+    checksummed = getAddress(facetAddress)
+  } catch {
+    return undefined
+  }
+  // Cast rather than validated: `classifyCut` refuses an action outside the
+  // enum, and swallowing it here would hand it a shorter list instead.
+  return { facetAddress: checksummed, action: numeric as FacetCutActionEnum }
+}
+
+/**
+ * Recovers every contract a proposal's calldata would install: each
+ * `diamondCut` it would perform, and each `registerPeripheryContract` it
+ * carries.
+ *
+ * The cut is decoded with {@link ABI_DIAMOND_CUT}, the same ABI the display path
+ * renders from, so the structure vouched for and the structure shown are one
+ * decode of one value. Pass one in-memory value and never a re-read of its
+ * source: the calldata of the transaction that gets signed, which is the same
+ * bytes the display decoded.
+ *
+ * Two properties keep it from reporting "no cut" about calldata that has one.
+ *
+ * The hex is lower-cased before anything looks at a selector. Upper-casing the
+ * nibbles changes no byte, so the EIP-712 hash and the executed cut are
+ * identical — but viem's selector match is case-sensitive, so a case-shifted
+ * proposal would decode to nothing while installing exactly what the honest
+ * form does.
+ *
+ * And every frame this decoder could not open is recorded, at any depth. The
+ * wrapper list below is a snapshot; a cut one level inside something not on it
+ * is refused rather than passed over, which is a statement about frames rather
+ * than about the outer selector.
+ *
+ * @param data - the proposal's calldata, `0x`-prefixed
+ * @returns The cuts and registrations found, and any reason the calldata must
+ *   not be signed
+ */
+export const collectDiamondCutTargets = (
+  data: Hex | undefined
+): ICollectedDiamondCuts => {
+  const calls: IDiamondCutCall[] = []
+  const registrations: IPeripheryRegistration[] = []
+  if (!data || data === '0x')
+    return { calls, registrations, refusals: [], unopened: [], knownCalls: [] }
+
+  const hex = data.toLowerCase()
+  if (!/^0x([0-9a-f]{2})*$/.test(hex))
+    return {
+      calls: [],
+      registrations: [],
+      unopened: [],
+      knownCalls: [],
+      refusals: [
+        `This proposal's calldata is not well-formed hex (${
+          data.length
+        } characters starting ${data.slice(
+          0,
+          12
+        )}), so it cannot be decoded or judged. A signature is refused rather than treating undecodable bytes as carrying no cut.`,
+      ],
+    }
+
+  // Frames this decoder could not open, so the refusal below can say so.
+  const unopened: string[] = []
+  const knownCalls: string[] = []
+
+  const walk = (payload: string, depth: number): void => {
+    // An empty payload is a legitimate value-only entry in a batch, not a
+    // frame that failed to open.
+    if (payload === '0x' || payload === '') return
+    if (payload.length < 10) {
+      unopened.push(`a ${(payload.length - 2) / 2}-byte payload`)
+      return
+    }
+    if (depth > MAX_ENVELOPE_DEPTH) {
+      unopened.push(
+        `${payload.slice(0, 10)} nested more than ${MAX_ENVELOPE_DEPTH} deep`
+      )
+      return
+    }
+
+    const selector = payload.slice(0, 10)
+    const framed = payload as Hex
+
+    if (selector === DIAMOND_CUT_SELECTOR) {
+      let decoded
+      try {
+        decoded = decodeFunctionData({ abi: ABI_DIAMOND_CUT, data: framed })
+      } catch (error) {
+        unopened.push(`${selector} (${message(error)})`)
+        return
+      }
+      const entries = Array.isArray(decoded.args?.[0]) ? decoded.args[0] : []
+      const cuts = entries
+        .map(readCutEntry)
+        .filter((entry): entry is IFacetCutEntry => entry !== undefined)
+      if (cuts.length !== entries.length) {
+        unopened.push(`${selector} (a cut entry could not be read)`)
+        return
+      }
+      const initRaw = decoded.args?.[1]
+      let init: string
+      try {
+        init = getAddress(String(initRaw) as `0x${string}`)
+      } catch {
+        unopened.push(`${selector} (its _init target is not an address)`)
+        return
+      }
+      calls.push({ cuts, init })
+      return
+    }
+
+    if (selector === SCHEDULE_BATCH_SELECTOR) {
+      let decoded
+      try {
+        decoded = decodeFunctionData({ abi: ABI_SCHEDULE_BATCH, data: framed })
+      } catch (error) {
+        unopened.push(`${selector} (${message(error)})`)
+        return
+      }
+      const payloads = Array.isArray(decoded.args?.[2]) ? decoded.args[2] : []
+      for (const nested of payloads)
+        walk(asHex(nested).toLowerCase(), depth + 1)
+      return
+    }
+
+    if (selector === SCHEDULE_SINGLE_SELECTOR) {
+      let decoded
+      try {
+        decoded = decodeFunctionData({ abi: ABI_SCHEDULE_SINGLE, data: framed })
+      } catch (error) {
+        unopened.push(`${selector} (${message(error)})`)
+        return
+      }
+      walk(asHex(decoded.args?.[2]).toLowerCase(), depth + 1)
+      return
+    }
+
+    if (selector === EXECUTE_BATCH_SELECTOR) {
+      let decoded
+      try {
+        decoded = decodeFunctionData({ abi: ABI_EXECUTE_BATCH, data: framed })
+      } catch (error) {
+        unopened.push(`${selector} (${message(error)})`)
+        return
+      }
+      const payloads = Array.isArray(decoded.args?.[2]) ? decoded.args[2] : []
+      for (const nested of payloads)
+        walk(asHex(nested).toLowerCase(), depth + 1)
+      return
+    }
+
+    if (selector === EXECUTE_SINGLE_SELECTOR) {
+      let decoded
+      try {
+        decoded = decodeFunctionData({ abi: ABI_EXECUTE_SINGLE, data: framed })
+      } catch (error) {
+        unopened.push(`${selector} (${message(error)})`)
+        return
+      }
+      walk(asHex(decoded.args?.[2]).toLowerCase(), depth + 1)
+      return
+    }
+
+    if (selector === REGISTER_PERIPHERY_SELECTOR) {
+      let decoded
+      try {
+        decoded = decodeFunctionData({
+          abi: ABI_REGISTER_PERIPHERY_CONTRACT,
+          data: framed,
+        })
+      } catch (error) {
+        unopened.push(`${selector} (${message(error)})`)
+        return
+      }
+      const [name, address] = decoded.args ?? []
+      let checksummed: string
+      try {
+        checksummed = getAddress(String(address) as `0x${string}`)
+      } catch {
+        unopened.push(`${selector} (its registered address is not an address)`)
+        return
+      }
+      registrations.push({ name: String(name), address: checksummed })
+      return
+    }
+
+    // Known and carrying no nested calldata: a role change, a whitelist entry,
+    // a delay update. Its arguments may hold the four bytes of the diamondCut
+    // selector without hiding a cut, which is why the registry and not the
+    // byte scan decides.
+    const known = knownNonInstallingCall(selector)
+    if (known) {
+      knownCalls.push(known)
+      return
+    }
+
+    unopened.push(selector)
+  }
+
+  walk(hex, 0)
+
+  // Keyed on a frame that could not be opened, never on the outer selector: a
+  // cut nested inside an unknown envelope beneath a `scheduleBatch` is the
+  // shape an outer-selector test cannot see.
+  const refusals =
+    unopened.length > 0 && hex.includes(DIAMOND_CUT_SELECTOR.slice(2))
+      ? [
+          `This proposal's calldata carries the diamondCut selector ${DIAMOND_CUT_SELECTOR}, and this decoder could not open ${unopened.join(
+            ', '
+          )} — so a cut inside it can be neither shown nor checked. Signing is refused rather than treating an unreadable frame as carrying no cut.`,
+        ]
+      : []
+
+  return { calls, registrations, refusals, unopened, knownCalls }
+}
+
+/**
+ * @param error - whatever a decode threw
+ */
+const message = (error: unknown): string =>
+  error instanceof Error
+    ? (error.message.split('\n')[0] ?? 'undecodable')
+    : String(error)

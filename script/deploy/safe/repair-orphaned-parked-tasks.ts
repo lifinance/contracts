@@ -11,11 +11,13 @@
  *
  * Dry-run by default; pass `--yes` to apply.
  */
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { type Collection } from 'mongodb'
 
-import 'dotenv/config'
+import { isEntrypoint } from '../../utils/is-entrypoint'
+
+import '../../utils/loadEnv'
 
 import {
   getParkedTasksCollection,
@@ -24,6 +26,7 @@ import {
   type IParkedTask,
 } from './parked-tasks'
 import { getSafeMongoCollection, type ISafeTxDocument } from './safe-utils'
+import { runMain } from './cli-flags'
 
 export interface IRepairResult {
   readonly orphans: number
@@ -177,4 +180,4 @@ const main = defineCommand({
   },
 })
 
-if (import.meta.main) runMain(main)
+if (isEntrypoint(import.meta.url)) runMain(main)

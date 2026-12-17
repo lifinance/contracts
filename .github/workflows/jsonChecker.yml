@@ -2,6 +2,8 @@
 # - validates JSON syntax of files in config/ and deployments/, plus a fixed set of well-known JSON files
 # - enforces a 5 MB per-file size limit
 # - rejects symlinks so a symlinked file cannot bypass validation
+# - rejects a key declared twice in the same object, which jsonlint accepts and
+#   every parser resolves by keeping only the last copy
 # - known limitations: only the directories and files listed in the workflow are checked; JSON under other paths is not validated here
 
 name: JSON Checker
@@ -20,15 +22,15 @@ jobs:
     steps:
       # Step 1: Checkout code
       - name: Checkout code
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       # Step 2: Set up Node.js
       - name: Set up Node.js
-        uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 20
+          node-version-file: .nvmrc
 
       # Step 3: Install jsonlint
       - name: Install jsonlint
@@ -99,5 +101,33 @@ jobs:
           validate_json "script/deploy/_targetState.json"
           echo -e "\033[32m_targetState.json validated.\033[0m"
 
-          validate_json "script/deploy/resources/deployRequirements.json"
-          echo -e "\033[32mdeployRequirements.json validated.\033[0m"
+          ##### Whole directories, not just deployRequirements.json: the duplicate-key
+          ##### step below scans both, and it reads key tokens rather than parsing, so
+          ##### a malformed file there passes it. Only jsonlint refuses one.
+          validate_json "script/deploy/resources"
+          echo -e "\033[32mAll files in folder script/deploy/resources/ validated.\033[0m"
+
+          validate_json "script/deploy/immutables"
+          echo -e "\033[32mAll files in folder script/deploy/immutables/ validated.\033[0m"
+
+      # Step 5: Reject duplicate keys, which jsonlint accepts
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check for duplicate JSON keys
+        ##### The jsonlint step's paths, plus the two directories whose JSON
+        ##### carries deploy expectations: there a dropped key degrades to an
+        ##### authoring warning, so nothing else would report it.
+        run: |
+          bunx tsx ./script/deploy/resources/verify-json-duplicate-keys.ts \
+            config \
+            deployments \
+            audit/auditLog.json \
+            script/deploy/_targetState.json \
+            script/deploy/resources \
+            script/deploy/immutables

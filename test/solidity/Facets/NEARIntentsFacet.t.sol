@@ -2,21 +2,33 @@
 pragma solidity ^0.8.17;
 
 import { TestBaseFacet, LibSwap } from "../utils/TestBaseFacet.sol";
-import { TestWhitelistManagerBase } from "../utils/TestWhitelistManagerBase.sol";
-import { TestNearIntentsBackendSig } from "../utils/TestNearIntentsBackendSig.sol";
+import {
+    TestWhitelistManagerBase
+} from "../utils/TestWhitelistManagerBase.sol";
+import {
+    TestNearIntentsBackendSig
+} from "../utils/TestNearIntentsBackendSig.sol";
 import { NEARIntentsFacet } from "lifi/Facets/NEARIntentsFacet.sol";
-import { InvalidReceiver, InvalidAmount, InformationMismatch, InvalidConfig, InvalidNonEVMReceiver } from "lifi/Errors/GenericErrors.sol";
+import {
+    InvalidCallData,
+    InvalidReceiver,
+    InvalidAmount,
+    InformationMismatch,
+    InvalidConfig,
+    InvalidNonEVMReceiver
+} from "lifi/Errors/GenericErrors.sol";
 
 error QuoteAlreadyConsumed();
 error QuoteExpired();
 error InvalidSignature();
+error InvalidDestinationAsset();
 
 /// @title TestNEARIntentsFacet
 /// @author LI.FI (https://li.fi)
 /// @notice Test contract wrapper for NEARIntentsFacet
-/// @custom:version 1.0.0
+/// @custom:version 3.0.0
 contract TestNEARIntentsFacet is NEARIntentsFacet, TestWhitelistManagerBase {
-    constructor(address _backendSigner) NEARIntentsFacet(_backendSigner) {}
+    constructor(address _backendSigner) NEARIntentsFacet(_backendSigner) { }
 
     function setQuoteConsumed(bytes32 _quoteId) external {
         Storage storage s = _getStorage();
@@ -35,7 +47,7 @@ contract TestNEARIntentsFacet is NEARIntentsFacet, TestWhitelistManagerBase {
 /// @title NEARIntentsFacetTest
 /// @author LI.FI (https://li.fi)
 /// @notice Test suite for NEARIntentsFacet
-/// @custom:version 1.0.0
+/// @custom:version 3.0.0
 contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
     TestNEARIntentsFacet internal nearIntentsFacet;
 
@@ -47,13 +59,18 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
         address sendingAssetId,
         uint256 amount,
         uint256 deadline,
-        uint256 minAmountOut
+        uint256 minAmountOut,
+        bytes32 destinationAsset
     );
 
     // Test constants
     bytes32 internal constant TEST_QUOTE_ID = keccak256("test-quote-1");
     address internal constant TEST_DEPOSIT_ADDRESS =
         0x0000000000000000000000000000000000000DeA;
+    /// @dev Destination asset of the reference quote: USDC on the destination chain,
+    ///      left-padded to 32 bytes exactly as the backend encodes it.
+    bytes32 internal constant TEST_DESTINATION_ASSET =
+        bytes32(uint256(uint160(0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48)));
 
     NEARIntentsFacet.NEARIntentsData internal validNearData;
 
@@ -61,7 +78,8 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
         customBlockNumberForForking = 19767662;
         initTestBase();
 
-        backendSignerPrivateKey = 0x1234567890123456789012345678901234567890123456789012345678901234;
+        backendSignerPrivateKey =
+        0x1234567890123456789012345678901234567890123456789012345678901234;
         backendSignerAddress = vm.addr(backendSignerPrivateKey);
 
         // Deploy facet with backend signer
@@ -69,37 +87,32 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
 
         // Register selectors with diamond
         bytes4[] memory functionSelectors = new bytes4[](5);
-        functionSelectors[0] = nearIntentsFacet
-            .startBridgeTokensViaNEARIntents
-            .selector;
-        functionSelectors[1] = nearIntentsFacet
-            .swapAndStartBridgeTokensViaNEARIntents
-            .selector;
+        functionSelectors[0] =
+        nearIntentsFacet.startBridgeTokensViaNEARIntents.selector;
+        functionSelectors[1] =
+        nearIntentsFacet.swapAndStartBridgeTokensViaNEARIntents.selector;
         functionSelectors[2] = nearIntentsFacet.isQuoteConsumed.selector;
-        functionSelectors[3] = nearIntentsFacet
-            .addAllowedContractSelector
-            .selector;
+        functionSelectors[3] =
+        nearIntentsFacet.addAllowedContractSelector.selector;
         functionSelectors[4] = nearIntentsFacet.setQuoteConsumed.selector;
 
         addFacet(diamond, address(nearIntentsFacet), functionSelectors);
         nearIntentsFacet = TestNEARIntentsFacet(address(diamond));
         nearIntentsVerifyingContract = address(nearIntentsFacet);
         nearIntentsRefundRecipient = USER_SENDER;
+        nearIntentsDestinationAsset = TEST_DESTINATION_ASSET;
 
         // Setup whitelist for swaps
         nearIntentsFacet.addAllowedContractSelector(
-            ADDRESS_UNISWAP,
-            uniswap.swapExactTokensForTokens.selector
+            ADDRESS_UNISWAP, uniswap.swapExactTokensForTokens.selector
         );
         nearIntentsFacet.addAllowedContractSelector(
-            ADDRESS_UNISWAP,
-            uniswap.swapTokensForExactETH.selector
+            ADDRESS_UNISWAP, uniswap.swapTokensForExactETH.selector
         );
 
         // Set facet address in test base
         setFacetAddressInTestBase(
-            address(nearIntentsFacet),
-            "NEARIntentsFacet"
+            address(nearIntentsFacet), "NEARIntentsFacet"
         );
 
         // adjust bridgeData
@@ -124,27 +137,29 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
         if (isNative) {
             nearIntentsFacet.startBridgeTokensViaNEARIntents{
                 value: bridgeData.minAmount
-            }(bridgeData, validNearData);
+            }(
+                bridgeData, validNearData
+            );
         } else {
             nearIntentsFacet.startBridgeTokensViaNEARIntents(
-                bridgeData,
-                validNearData
+                bridgeData, validNearData
             );
         }
     }
 
-    function initiateSwapAndBridgeTxWithFacet(
-        bool isNative
-    ) internal override {
+    function initiateSwapAndBridgeTxWithFacet(bool isNative)
+        internal
+        override
+    {
         if (isNative) {
             nearIntentsFacet.swapAndStartBridgeTokensViaNEARIntents{
                 value: swapData[0].fromAmount
-            }(bridgeData, swapData, validNearData);
+            }(
+                bridgeData, swapData, validNearData
+            );
         } else {
             nearIntentsFacet.swapAndStartBridgeTokensViaNEARIntents(
-                bridgeData,
-                swapData,
-                validNearData
+                bridgeData, swapData, validNearData
             );
         }
     }
@@ -286,7 +301,8 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
             bridgeData.sendingAssetId,
             bridgeData.minAmount,
             validNearData.deadline,
-            validNearData.minAmountOut
+            validNearData.minAmountOut,
+            validNearData.destinationAsset
         );
 
         vm.expectEmit(true, true, true, true, address(diamond));
@@ -294,8 +310,7 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
 
         // Execute
         nearIntentsFacet.startBridgeTokensViaNEARIntents(
-            bridgeData,
-            validNearData
+            bridgeData, validNearData
         );
         vm.stopPrank();
 
@@ -340,7 +355,8 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
             bridgeData.sendingAssetId,
             bridgeData.minAmount,
             validNearData.deadline,
-            validNearData.minAmountOut
+            validNearData.minAmountOut,
+            validNearData.destinationAsset
         );
 
         vm.expectEmit(true, true, true, true, address(diamond));
@@ -349,14 +365,13 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
         // Execute
         nearIntentsFacet.startBridgeTokensViaNEARIntents{
             value: bridgeData.minAmount
-        }(bridgeData, validNearData);
+        }(
+            bridgeData, validNearData
+        );
         vm.stopPrank();
 
         // Assert balances
-        assertEq(
-            USER_SENDER.balance,
-            userBalanceBefore - bridgeData.minAmount
-        );
+        assertEq(USER_SENDER.balance, userBalanceBefore - bridgeData.minAmount);
         assertEq(
             TEST_DEPOSIT_ADDRESS.balance,
             depositBalanceBefore + bridgeData.minAmount
@@ -375,8 +390,7 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
 
         vm.expectRevert(QuoteAlreadyConsumed.selector);
         nearIntentsFacet.startBridgeTokensViaNEARIntents(
-            bridgeData,
-            validNearData
+            bridgeData, validNearData
         );
         vm.stopPrank();
     }
@@ -388,9 +402,7 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
         vm.startPrank(USER_SENDER);
         vm.expectRevert(QuoteAlreadyConsumed.selector);
         nearIntentsFacet.swapAndStartBridgeTokensViaNEARIntents(
-            bridgeData,
-            swapData,
-            validNearData
+            bridgeData, swapData, validNearData
         );
         vm.stopPrank();
     }
@@ -415,8 +427,7 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
         // The modifier onlyValidQuote checks deadline first, throwing QuoteExpired
         vm.expectRevert(QuoteExpired.selector);
         nearIntentsFacet.startBridgeTokensViaNEARIntents(
-            bridgeData,
-            validNearData
+            bridgeData, validNearData
         );
         vm.stopPrank();
     }
@@ -430,20 +441,14 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
         vm.startPrank(USER_SENDER);
         vm.expectRevert(QuoteExpired.selector);
         nearIntentsFacet.swapAndStartBridgeTokensViaNEARIntents(
-            bridgeData,
-            swapData,
-            validNearData
+            bridgeData, swapData, validNearData
         );
         vm.stopPrank();
     }
 
     function testRevert_InvalidDepositAddress() public {
         validNearData = _generateValidNearData(
-            address(0),
-            bridgeData,
-            block.chainid,
-            TEST_QUOTE_ID,
-            990 * 10 ** 6
+            address(0), bridgeData, block.chainid, TEST_QUOTE_ID, 990 * 10 ** 6
         );
 
         vm.startPrank(USER_SENDER);
@@ -451,8 +456,7 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
 
         vm.expectRevert(InvalidReceiver.selector);
         nearIntentsFacet.startBridgeTokensViaNEARIntents(
-            bridgeData,
-            validNearData
+            bridgeData, validNearData
         );
         vm.stopPrank();
     }
@@ -465,8 +469,7 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
 
         vm.expectRevert(InvalidReceiver.selector);
         nearIntentsFacet.startBridgeTokensViaNEARIntents(
-            bridgeData,
-            validNearData
+            bridgeData, validNearData
         );
         vm.stopPrank();
     }
@@ -478,8 +481,7 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
 
         vm.expectRevert(InvalidAmount.selector);
         nearIntentsFacet.startBridgeTokensViaNEARIntents(
-            bridgeData,
-            validNearData
+            bridgeData, validNearData
         );
         vm.stopPrank();
     }
@@ -495,19 +497,19 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
 
         vm.expectRevert(InformationMismatch.selector);
         nearIntentsFacet.swapAndStartBridgeTokensViaNEARIntents(
-            bridgeData,
-            swapDataEmpty,
-            validNearData
+            bridgeData, swapDataEmpty, validNearData
         );
         vm.stopPrank();
     }
 
     /// Edge Case Tests ///
 
-    function test_RefundsExcessNativeToken() public {
+    function test_RefundsExcessNativeToRefundRecipient() public {
+        address refundRecipient = address(0xBEEF);
         bridgeData.sendingAssetId = address(0);
         bridgeData.minAmount = 1 ether;
 
+        nearIntentsRefundRecipient = refundRecipient;
         validNearData = _generateValidNearData(
             TEST_DEPOSIT_ADDRESS,
             bridgeData,
@@ -520,7 +522,8 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
 
         vm.startPrank(USER_SENDER);
 
-        uint256 balanceBefore = USER_SENDER.balance;
+        uint256 senderBalanceBefore = USER_SENDER.balance;
+        uint256 refundRecipientBalanceBefore = refundRecipient.balance;
 
         // Expect events
         vm.expectEmit(true, true, true, true, address(diamond));
@@ -531,7 +534,8 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
             bridgeData.sendingAssetId,
             bridgeData.minAmount,
             validNearData.deadline,
-            validNearData.minAmountOut
+            validNearData.minAmountOut,
+            validNearData.destinationAsset
         );
 
         vm.expectEmit(true, true, true, true, address(diamond));
@@ -539,22 +543,26 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
 
         nearIntentsFacet.startBridgeTokensViaNEARIntents{
             value: 1 ether + excessAmount
-        }(bridgeData, validNearData);
+        }(
+            bridgeData, validNearData
+        );
 
-        // Should have refunded excess
-        assertEq(USER_SENDER.balance, balanceBefore - 1 ether);
         vm.stopPrank();
+
+        assertEq(
+            USER_SENDER.balance, senderBalanceBefore - 1 ether - excessAmount
+        );
+        assertEq(
+            refundRecipient.balance,
+            refundRecipientBalanceBefore + excessAmount
+        );
     }
 
     function test_HandlesMinimalAmounts() public {
         bridgeData.minAmount = 1; // 1 wei equivalent
 
         validNearData = _generateValidNearData(
-            TEST_DEPOSIT_ADDRESS,
-            bridgeData,
-            block.chainid,
-            TEST_QUOTE_ID,
-            1
+            TEST_DEPOSIT_ADDRESS, bridgeData, block.chainid, TEST_QUOTE_ID, 1
         );
 
         vm.startPrank(USER_SENDER);
@@ -569,15 +577,15 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
             bridgeData.sendingAssetId,
             bridgeData.minAmount,
             validNearData.deadline,
-            validNearData.minAmountOut
+            validNearData.minAmountOut,
+            validNearData.destinationAsset
         );
 
         vm.expectEmit(true, true, true, true, address(diamond));
         emit LiFiTransferStarted(bridgeData);
 
         nearIntentsFacet.startBridgeTokensViaNEARIntents(
-            bridgeData,
-            validNearData
+            bridgeData, validNearData
         );
         vm.stopPrank();
 
@@ -611,15 +619,15 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
             bridgeData.sendingAssetId,
             bridgeData.minAmount,
             validNearData.deadline,
-            validNearData.minAmountOut
+            validNearData.minAmountOut,
+            validNearData.destinationAsset
         );
 
         vm.expectEmit(true, true, true, true, address(diamond));
         emit LiFiTransferStarted(bridgeData);
 
         nearIntentsFacet.startBridgeTokensViaNEARIntents(
-            bridgeData,
-            validNearData
+            bridgeData, validNearData
         );
         vm.stopPrank();
 
@@ -639,7 +647,8 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
             bridgeData.sendingAssetId,
             bridgeData.minAmount,
             validNearData.deadline,
-            validNearData.minAmountOut
+            validNearData.minAmountOut,
+            validNearData.destinationAsset
         );
 
         vm.expectEmit(true, true, true, true, address(diamond));
@@ -647,14 +656,13 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
 
         // First bridge
         nearIntentsFacet.startBridgeTokensViaNEARIntents(
-            bridgeData,
-            validNearData
+            bridgeData, validNearData
         );
 
         // Second bridge with different quoteId
         bytes32 newQuoteId = keccak256("test-quote-2");
-        NEARIntentsFacet.NEARIntentsData
-            memory newNearData = _generateValidNearData(
+        NEARIntentsFacet.NEARIntentsData memory newNearData =
+            _generateValidNearData(
                 TEST_DEPOSIT_ADDRESS,
                 bridgeData,
                 block.chainid,
@@ -671,15 +679,15 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
             bridgeData.sendingAssetId,
             bridgeData.minAmount,
             newNearData.deadline,
-            newNearData.minAmountOut
+            newNearData.minAmountOut,
+            newNearData.destinationAsset
         );
 
         vm.expectEmit(true, true, true, true, address(diamond));
         emit LiFiTransferStarted(bridgeData);
 
         nearIntentsFacet.startBridgeTokensViaNEARIntents(
-            bridgeData,
-            newNearData
+            bridgeData, newNearData
         );
         vm.stopPrank();
 
@@ -698,7 +706,8 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
 
     function testRevert_InvalidSignature() public {
         // Generate invalid signature with wrong private key
-        uint256 wrongPrivateKey = 0x9999999999999999999999999999999999999999999999999999999999999999;
+        uint256 wrongPrivateKey =
+            0x9999999999999999999999999999999999999999999999999999999999999999;
 
         validNearData = _generateValidNearDataWithPrivateKey(
             TEST_DEPOSIT_ADDRESS,
@@ -714,8 +723,7 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
 
         vm.expectRevert(InvalidSignature.selector);
         nearIntentsFacet.startBridgeTokensViaNEARIntents(
-            bridgeData,
-            validNearData
+            bridgeData, validNearData
         );
         vm.stopPrank();
     }
@@ -739,8 +747,7 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
         // The modifier onlyValidQuote checks deadline with > comparison, throwing QuoteExpired
         vm.expectRevert(QuoteExpired.selector);
         nearIntentsFacet.startBridgeTokensViaNEARIntents(
-            bridgeData,
-            validNearData
+            bridgeData, validNearData
         );
         vm.stopPrank();
     }
@@ -775,7 +782,8 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
             bridgeData.sendingAssetId,
             bridgeData.minAmount,
             validNearData.deadline,
-            validNearData.minAmountOut
+            validNearData.minAmountOut,
+            validNearData.destinationAsset
         );
 
         // Expect special non-EVM event
@@ -790,8 +798,7 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
         emit LiFiTransferStarted(bridgeData);
 
         nearIntentsFacet.startBridgeTokensViaNEARIntents(
-            bridgeData,
-            validNearData
+            bridgeData, validNearData
         );
         vm.stopPrank();
 
@@ -834,7 +841,8 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
             bridgeData.sendingAssetId,
             bridgeData.minAmount,
             validNearData.deadline,
-            validNearData.minAmountOut
+            validNearData.minAmountOut,
+            validNearData.destinationAsset
         );
 
         // Expect special non-EVM event
@@ -846,15 +854,11 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
         );
 
         nearIntentsFacet.swapAndStartBridgeTokensViaNEARIntents(
-            bridgeData,
-            swapData,
-            validNearData
+            bridgeData, swapData, validNearData
         );
         vm.stopPrank();
 
-        assertTrue(
-            usdc.balanceOf(TEST_DEPOSIT_ADDRESS) > depositBalanceBefore
-        );
+        assertTrue(usdc.balanceOf(TEST_DEPOSIT_ADDRESS) > depositBalanceBefore);
         assertTrue(nearIntentsFacet.isQuoteConsumed(validNearData.quoteId));
     }
 
@@ -875,8 +879,7 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
 
         vm.expectRevert(InvalidNonEVMReceiver.selector);
         nearIntentsFacet.startBridgeTokensViaNEARIntents(
-            bridgeData,
-            validNearData
+            bridgeData, validNearData
         );
         vm.stopPrank();
     }
@@ -896,9 +899,7 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
         vm.startPrank(USER_SENDER);
         vm.expectRevert(InvalidNonEVMReceiver.selector);
         nearIntentsFacet.swapAndStartBridgeTokensViaNEARIntents(
-            bridgeData,
-            swapData,
-            validNearData
+            bridgeData, swapData, validNearData
         );
         vm.stopPrank();
     }
@@ -913,10 +914,8 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
         path[0] = ADDRESS_DAI;
         path[1] = ADDRESS_USDC;
 
-        uint256[] memory amounts = uniswap.getAmountsIn(
-            defaultUSDCAmount,
-            path
-        );
+        uint256[] memory amounts =
+            uniswap.getAmountsIn(defaultUSDCAmount, path);
         uint256 amountIn = amounts[0];
         // Feed 10% more DAI so Uniswap returns > defaultUSDCAmount
         uint256 amountInWithSlippage = (amountIn * 110) / 100;
@@ -943,24 +942,20 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
         vm.startPrank(USER_SENDER);
         dai.approve(address(diamond), swapData[0].fromAmount);
 
-        // Generate nearData with custom refund recipient
-        NEARIntentsFacet.NEARIntentsData
-            memory customNearData = _generateValidNearData(
+        nearIntentsRefundRecipient = refundRecipient;
+        NEARIntentsFacet.NEARIntentsData memory customNearData =
+            _generateValidNearData(
                 TEST_DEPOSIT_ADDRESS,
                 bridgeData,
                 block.chainid,
                 TEST_QUOTE_ID,
                 990 * 10 ** 6
             );
-        customNearData.refundRecipient = refundRecipient;
 
         // Compute exact expected positive slippage (deterministic on pinned fork)
-        uint256[] memory amountsOut = uniswap.getAmountsOut(
-            amountInWithSlippage,
-            path
-        );
-        uint256 expectedPositiveSlippage = amountsOut[1] -
-            bridgeData.minAmount;
+        uint256[] memory amountsOut =
+            uniswap.getAmountsOut(amountInWithSlippage, path);
+        uint256 expectedPositiveSlippage = amountsOut[1] - bridgeData.minAmount;
 
         uint256 depositBalanceBefore = usdc.balanceOf(TEST_DEPOSIT_ADDRESS);
         uint256 refundRecipientBalanceBefore = usdc.balanceOf(refundRecipient);
@@ -974,13 +969,12 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
             bridgeData.sendingAssetId,
             bridgeData.minAmount,
             customNearData.deadline,
-            customNearData.minAmountOut
+            customNearData.minAmountOut,
+            customNearData.destinationAsset
         );
 
         nearIntentsFacet.swapAndStartBridgeTokensViaNEARIntents(
-            bridgeData,
-            swapData,
-            customNearData
+            bridgeData, swapData, customNearData
         );
         vm.stopPrank();
 
@@ -1027,7 +1021,8 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
             bridgeData.sendingAssetId,
             bridgeData.minAmount,
             validNearData.deadline,
-            validNearData.minAmountOut
+            validNearData.minAmountOut,
+            validNearData.destinationAsset
         );
 
         // Expect special non-EVM event
@@ -1042,12 +1037,545 @@ contract NEARIntentsFacetTest is TestBaseFacet, TestNearIntentsBackendSig {
         emit LiFiTransferStarted(bridgeData);
 
         nearIntentsFacet.startBridgeTokensViaNEARIntents{ value: 1 ether }(
-            bridgeData,
-            validNearData
+            bridgeData, validNearData
         );
         vm.stopPrank();
 
         assertEq(TEST_DEPOSIT_ADDRESS.balance, depositBalanceBefore + 1 ether);
         assertTrue(nearIntentsFacet.isQuoteConsumed(validNearData.quoteId));
+    }
+
+    /// Destination Asset Tests ///
+
+    function test_CanSwapAndBridgeWithDestinationAsset() public {
+        bridgeData.hasSourceSwaps = true;
+        setDefaultSwapDataSingleDAItoUSDC();
+
+        validNearData = _generateValidNearData(
+            TEST_DEPOSIT_ADDRESS,
+            bridgeData,
+            block.chainid,
+            TEST_QUOTE_ID,
+            990 * 10 ** 6
+        );
+
+        vm.startPrank(USER_SENDER);
+        dai.approve(address(diamond), swapData[0].fromAmount);
+
+        uint256 depositBalanceBefore = usdc.balanceOf(TEST_DEPOSIT_ADDRESS);
+
+        vm.expectEmit(true, true, true, true, address(diamond));
+        emit NEARIntentsBridgeStarted(
+            bridgeData.transactionId,
+            validNearData.quoteId,
+            validNearData.depositAddress,
+            bridgeData.sendingAssetId,
+            bridgeData.minAmount,
+            validNearData.deadline,
+            validNearData.minAmountOut,
+            TEST_DESTINATION_ASSET
+        );
+
+        nearIntentsFacet.swapAndStartBridgeTokensViaNEARIntents(
+            bridgeData, swapData, validNearData
+        );
+        vm.stopPrank();
+
+        assertEq(
+            usdc.balanceOf(TEST_DEPOSIT_ADDRESS),
+            depositBalanceBefore + bridgeData.minAmount
+        );
+        assertTrue(nearIntentsFacet.isQuoteConsumed(validNearData.quoteId));
+    }
+
+    /// @dev Pins the on-chain typehash constant to the literal EIP-712 type string,
+    ///      including the positions of `destinationAsset` and `refundRecipient`. A reordered or stale constant
+    ///      makes the facet reject this signature.
+    function test_AcceptsSignatureOverLiteralPayloadTypeString() public {
+        bytes32 typeHash = keccak256(
+            "NEARIntentsPayload(bytes32 transactionId,uint256 minAmount,bytes32 receiver,address depositAddress,uint256 destinationChainId,address sendingAssetId,uint256 deadline,bytes32 quoteId,uint256 minAmountOut,bytes32 destinationAsset,address refundRecipient)"
+        );
+        uint256 deadline = block.timestamp + 1 hours;
+        uint256 minAmountOut = 990 * 10 ** 6;
+
+        bytes32 structHash = keccak256(
+            abi.encode(
+                typeHash,
+                bridgeData.transactionId,
+                bridgeData.minAmount,
+                bytes32(uint256(uint160(bridgeData.receiver))),
+                TEST_DEPOSIT_ADDRESS,
+                bridgeData.destinationChainId,
+                bridgeData.sendingAssetId,
+                deadline,
+                TEST_QUOTE_ID,
+                minAmountOut,
+                TEST_DESTINATION_ASSET,
+                USER_SENDER
+            )
+        );
+
+        validNearData = NEARIntentsFacet.NEARIntentsData({
+            nonEVMReceiver: bytes32(0),
+            destinationAsset: TEST_DESTINATION_ASSET,
+            depositAddress: TEST_DEPOSIT_ADDRESS,
+            quoteId: TEST_QUOTE_ID,
+            deadline: deadline,
+            minAmountOut: minAmountOut,
+            refundRecipient: USER_SENDER,
+            signature: _signDigest(
+                backendSignerPrivateKey,
+                _digest(_buildDomainSeparator(block.chainid), structHash)
+            )
+        });
+
+        vm.startPrank(USER_SENDER);
+        usdc.approve(address(diamond), bridgeData.minAmount);
+
+        nearIntentsFacet.startBridgeTokensViaNEARIntents(
+            bridgeData, validNearData
+        );
+        vm.stopPrank();
+
+        assertTrue(nearIntentsFacet.isQuoteConsumed(TEST_QUOTE_ID));
+    }
+
+    /// @dev A v1.0.0 signature commits to every field except `destinationAsset` and
+    ///      `refundRecipient`, so a solver could settle the quote in any asset. It must be rejected.
+    function testRevert_InvalidSignatureOverLegacyPayloadWithoutDestinationAsset()
+        public
+    {
+        uint256 deadline = block.timestamp + 1 hours;
+        uint256 minAmountOut = 990 * 10 ** 6;
+
+        bytes32 legacyStructHash = keccak256(
+            abi.encode(
+                keccak256(
+                    "NEARIntentsPayload(bytes32 transactionId,uint256 minAmount,bytes32 receiver,address depositAddress,uint256 destinationChainId,address sendingAssetId,uint256 deadline,bytes32 quoteId,uint256 minAmountOut)"
+                ),
+                bridgeData.transactionId,
+                bridgeData.minAmount,
+                bytes32(uint256(uint160(bridgeData.receiver))),
+                TEST_DEPOSIT_ADDRESS,
+                bridgeData.destinationChainId,
+                bridgeData.sendingAssetId,
+                deadline,
+                TEST_QUOTE_ID,
+                minAmountOut
+            )
+        );
+
+        validNearData = NEARIntentsFacet.NEARIntentsData({
+            nonEVMReceiver: bytes32(0),
+            destinationAsset: TEST_DESTINATION_ASSET,
+            depositAddress: TEST_DEPOSIT_ADDRESS,
+            quoteId: TEST_QUOTE_ID,
+            deadline: deadline,
+            minAmountOut: minAmountOut,
+            refundRecipient: USER_SENDER,
+            signature: _signDigest(
+                backendSignerPrivateKey,
+                _digest(_buildDomainSeparator(block.chainid), legacyStructHash)
+            )
+        });
+
+        vm.startPrank(USER_SENDER);
+        usdc.approve(address(diamond), bridgeData.minAmount);
+
+        vm.expectRevert(InvalidSignature.selector);
+
+        nearIntentsFacet.startBridgeTokensViaNEARIntents(
+            bridgeData, validNearData
+        );
+        vm.stopPrank();
+    }
+
+    function testRevert_InvalidDestinationAsset() public {
+        nearIntentsDestinationAsset = bytes32(0);
+        validNearData = _generateValidNearData(
+            TEST_DEPOSIT_ADDRESS,
+            bridgeData,
+            block.chainid,
+            TEST_QUOTE_ID,
+            990 * 10 ** 6
+        );
+
+        vm.startPrank(USER_SENDER);
+        usdc.approve(address(diamond), bridgeData.minAmount);
+
+        vm.expectRevert(InvalidDestinationAsset.selector);
+
+        nearIntentsFacet.startBridgeTokensViaNEARIntents(
+            bridgeData, validNearData
+        );
+        vm.stopPrank();
+    }
+
+    function testRevert_InvalidDestinationAssetOnSwapEntrypoint() public {
+        bridgeData.hasSourceSwaps = true;
+        setDefaultSwapDataSingleDAItoUSDC();
+
+        nearIntentsDestinationAsset = bytes32(0);
+        validNearData = _generateValidNearData(
+            TEST_DEPOSIT_ADDRESS,
+            bridgeData,
+            block.chainid,
+            TEST_QUOTE_ID,
+            990 * 10 ** 6
+        );
+
+        vm.startPrank(USER_SENDER);
+        dai.approve(address(diamond), swapData[0].fromAmount);
+
+        vm.expectRevert(InvalidDestinationAsset.selector);
+
+        nearIntentsFacet.swapAndStartBridgeTokensViaNEARIntents(
+            bridgeData, swapData, validNearData
+        );
+        vm.stopPrank();
+    }
+
+    function testRevert_InvalidSignatureOnTamperedDestinationAsset() public {
+        // solver swaps the destination asset for a worthless token it controls
+        validNearData.destinationAsset =
+            bytes32(uint256(uint160(address(0xBADA55))));
+
+        vm.startPrank(USER_SENDER);
+        usdc.approve(address(diamond), bridgeData.minAmount);
+
+        vm.expectRevert(InvalidSignature.selector);
+
+        nearIntentsFacet.startBridgeTokensViaNEARIntents(
+            bridgeData, validNearData
+        );
+        vm.stopPrank();
+    }
+
+    function testRevert_InvalidSignatureOnTamperedDestinationAssetOnSwapEntrypoint()
+        public
+    {
+        bridgeData.hasSourceSwaps = true;
+        setDefaultSwapDataSingleDAItoUSDC();
+
+        validNearData = _generateValidNearData(
+            TEST_DEPOSIT_ADDRESS,
+            bridgeData,
+            block.chainid,
+            TEST_QUOTE_ID,
+            990 * 10 ** 6
+        );
+        validNearData.destinationAsset =
+            bytes32(uint256(uint160(address(0xBADA55))));
+
+        vm.startPrank(USER_SENDER);
+        dai.approve(address(diamond), swapData[0].fromAmount);
+
+        vm.expectRevert(InvalidSignature.selector);
+
+        nearIntentsFacet.swapAndStartBridgeTokensViaNEARIntents(
+            bridgeData, swapData, validNearData
+        );
+        vm.stopPrank();
+    }
+
+    /// Refund Recipient Tests ///
+
+    /// @dev A v2.0.0 signature commits to every field except `refundRecipient`, so the calldata
+    ///      word could differ from the quote's `refundTo`. It must be rejected.
+    function testRevert_InvalidSignatureOverPayloadWithoutRefundRecipient()
+        public
+    {
+        uint256 deadline = block.timestamp + 1 hours;
+        uint256 minAmountOut = 990 * 10 ** 6;
+
+        bytes32 legacyStructHash = keccak256(
+            abi.encode(
+                keccak256(
+                    "NEARIntentsPayload(bytes32 transactionId,uint256 minAmount,bytes32 receiver,address depositAddress,uint256 destinationChainId,address sendingAssetId,uint256 deadline,bytes32 quoteId,uint256 minAmountOut,bytes32 destinationAsset)"
+                ),
+                bridgeData.transactionId,
+                bridgeData.minAmount,
+                bytes32(uint256(uint160(bridgeData.receiver))),
+                TEST_DEPOSIT_ADDRESS,
+                bridgeData.destinationChainId,
+                bridgeData.sendingAssetId,
+                deadline,
+                TEST_QUOTE_ID,
+                minAmountOut,
+                TEST_DESTINATION_ASSET
+            )
+        );
+
+        validNearData = NEARIntentsFacet.NEARIntentsData({
+            nonEVMReceiver: bytes32(0),
+            destinationAsset: TEST_DESTINATION_ASSET,
+            depositAddress: TEST_DEPOSIT_ADDRESS,
+            quoteId: TEST_QUOTE_ID,
+            deadline: deadline,
+            minAmountOut: minAmountOut,
+            refundRecipient: USER_SENDER,
+            signature: _signDigest(
+                backendSignerPrivateKey,
+                _digest(_buildDomainSeparator(block.chainid), legacyStructHash)
+            )
+        });
+
+        vm.startPrank(USER_SENDER);
+        usdc.approve(address(diamond), bridgeData.minAmount);
+
+        vm.expectRevert(InvalidSignature.selector);
+
+        nearIntentsFacet.startBridgeTokensViaNEARIntents(
+            bridgeData, validNearData
+        );
+        vm.stopPrank();
+    }
+
+    function testRevert_InvalidSignatureOnTamperedRefundRecipient() public {
+        // solver redirects refunds to itself after the backend signed the user's address
+        validNearData.refundRecipient = address(0xBADA55);
+
+        vm.startPrank(USER_SENDER);
+        usdc.approve(address(diamond), bridgeData.minAmount);
+
+        vm.expectRevert(InvalidSignature.selector);
+
+        nearIntentsFacet.startBridgeTokensViaNEARIntents(
+            bridgeData, validNearData
+        );
+        vm.stopPrank();
+    }
+
+    function testRevert_InvalidSignatureOnTamperedRefundRecipientOnSwapEntrypoint()
+        public
+    {
+        bridgeData.hasSourceSwaps = true;
+        setDefaultSwapDataSingleDAItoUSDC();
+
+        validNearData = _generateValidNearData(
+            TEST_DEPOSIT_ADDRESS,
+            bridgeData,
+            block.chainid,
+            TEST_QUOTE_ID,
+            990 * 10 ** 6
+        );
+        validNearData.refundRecipient = address(0xBADA55);
+
+        vm.startPrank(USER_SENDER);
+        dai.approve(address(diamond), swapData[0].fromAmount);
+
+        vm.expectRevert(InvalidSignature.selector);
+
+        nearIntentsFacet.swapAndStartBridgeTokensViaNEARIntents(
+            bridgeData, swapData, validNearData
+        );
+        vm.stopPrank();
+    }
+
+    function testRevert_ZeroRefundRecipient() public {
+        nearIntentsRefundRecipient = address(0);
+        validNearData = _generateValidNearData(
+            TEST_DEPOSIT_ADDRESS,
+            bridgeData,
+            block.chainid,
+            TEST_QUOTE_ID,
+            990 * 10 ** 6
+        );
+
+        vm.startPrank(USER_SENDER);
+        usdc.approve(address(diamond), bridgeData.minAmount);
+
+        vm.expectRevert(InvalidCallData.selector);
+
+        nearIntentsFacet.startBridgeTokensViaNEARIntents(
+            bridgeData, validNearData
+        );
+        vm.stopPrank();
+    }
+
+    function testRevert_ZeroRefundRecipientOnSwapEntrypoint() public {
+        bridgeData.hasSourceSwaps = true;
+        setDefaultSwapDataSingleDAItoUSDC();
+
+        nearIntentsRefundRecipient = address(0);
+        validNearData = _generateValidNearData(
+            TEST_DEPOSIT_ADDRESS,
+            bridgeData,
+            block.chainid,
+            TEST_QUOTE_ID,
+            990 * 10 ** 6
+        );
+
+        vm.startPrank(USER_SENDER);
+        dai.approve(address(diamond), swapData[0].fromAmount);
+
+        vm.expectRevert(InvalidCallData.selector);
+
+        nearIntentsFacet.swapAndStartBridgeTokensViaNEARIntents(
+            bridgeData, swapData, validNearData
+        );
+        vm.stopPrank();
+    }
+
+    function test_RefundsSwapLeftoversToRefundRecipient() public {
+        address refundRecipient = address(0xBEEF);
+        bridgeData.hasSourceSwaps = true;
+        bridgeData.sendingAssetId = address(0);
+        bridgeData.minAmount = defaultNativeAmount;
+
+        address[] memory path = new address[](2);
+        path[0] = ADDRESS_USDC;
+        path[1] = ADDRESS_WRAPPED_NATIVE;
+
+        uint256 amountIn = uniswap.getAmountsIn(defaultNativeAmount, path)[0];
+        uint256 leftover = 10 * 10 ** usdc.decimals();
+        uint256 fromAmount = amountIn + leftover;
+
+        delete swapData;
+        swapData.push(
+            LibSwap.SwapData({
+                callTo: address(uniswap),
+                approveTo: address(uniswap),
+                sendingAssetId: ADDRESS_USDC,
+                receivingAssetId: address(0),
+                fromAmount: fromAmount,
+                callData: abi.encodeWithSelector(
+                    uniswap.swapTokensForExactETH.selector,
+                    defaultNativeAmount,
+                    fromAmount,
+                    path,
+                    address(diamond),
+                    block.timestamp + 20 minutes
+                ),
+                requiresDeposit: true
+            })
+        );
+
+        nearIntentsRefundRecipient = refundRecipient;
+        validNearData = _generateValidNearData(
+            TEST_DEPOSIT_ADDRESS,
+            bridgeData,
+            block.chainid,
+            TEST_QUOTE_ID,
+            bridgeData.minAmount - (bridgeData.minAmount / 100)
+        );
+
+        uint256 senderBalanceBefore = usdc.balanceOf(USER_SENDER);
+        uint256 refundRecipientBalanceBefore = usdc.balanceOf(refundRecipient);
+
+        vm.startPrank(USER_SENDER);
+        usdc.approve(address(diamond), fromAmount);
+
+        nearIntentsFacet.swapAndStartBridgeTokensViaNEARIntents(
+            bridgeData, swapData, validNearData
+        );
+        vm.stopPrank();
+
+        assertEq(usdc.balanceOf(USER_SENDER), senderBalanceBefore - fromAmount);
+        assertEq(
+            usdc.balanceOf(refundRecipient),
+            refundRecipientBalanceBefore + leftover
+        );
+        assertEq(usdc.balanceOf(address(diamond)), 0);
+    }
+
+    function test_RefundsExcessNativeToRefundRecipientOnSwapEntrypoint()
+        public
+    {
+        address refundRecipient = address(0xBEEF);
+        uint256 excessAmount = 0.5 ether;
+        bridgeData.hasSourceSwaps = true;
+        setDefaultSwapDataSingleDAItoUSDC();
+
+        nearIntentsRefundRecipient = refundRecipient;
+        validNearData = _generateValidNearData(
+            TEST_DEPOSIT_ADDRESS,
+            bridgeData,
+            block.chainid,
+            TEST_QUOTE_ID,
+            990 * 10 ** 6
+        );
+
+        uint256 senderBalanceBefore = USER_SENDER.balance;
+        uint256 refundRecipientBalanceBefore = refundRecipient.balance;
+
+        vm.startPrank(USER_SENDER);
+        dai.approve(address(diamond), swapData[0].fromAmount);
+
+        nearIntentsFacet.swapAndStartBridgeTokensViaNEARIntents{
+            value: excessAmount
+        }(
+            bridgeData, swapData, validNearData
+        );
+        vm.stopPrank();
+
+        assertEq(USER_SENDER.balance, senderBalanceBefore - excessAmount);
+        assertEq(
+            refundRecipient.balance,
+            refundRecipientBalanceBefore + excessAmount
+        );
+    }
+
+    function test_RefundsNativeSwapLeftoversToRefundRecipient() public {
+        address refundRecipient = address(0xBEEF);
+        bridgeData.hasSourceSwaps = true;
+
+        nearIntentsFacet.addAllowedContractSelector(
+            ADDRESS_UNISWAP, uniswap.swapETHForExactTokens.selector
+        );
+
+        address[] memory path = new address[](2);
+        path[0] = ADDRESS_WRAPPED_NATIVE;
+        path[1] = ADDRESS_USDC;
+
+        uint256 amountIn = uniswap.getAmountsIn(bridgeData.minAmount, path)[0];
+        uint256 leftover = 0.1 ether;
+        uint256 fromAmount = amountIn + leftover;
+
+        delete swapData;
+        swapData.push(
+            LibSwap.SwapData({
+                callTo: address(uniswap),
+                approveTo: address(uniswap),
+                sendingAssetId: address(0),
+                receivingAssetId: ADDRESS_USDC,
+                fromAmount: fromAmount,
+                callData: abi.encodeWithSelector(
+                    uniswap.swapETHForExactTokens.selector,
+                    bridgeData.minAmount,
+                    path,
+                    address(diamond),
+                    block.timestamp + 20 minutes
+                ),
+                requiresDeposit: true
+            })
+        );
+
+        nearIntentsRefundRecipient = refundRecipient;
+        validNearData = _generateValidNearData(
+            TEST_DEPOSIT_ADDRESS,
+            bridgeData,
+            block.chainid,
+            TEST_QUOTE_ID,
+            990 * 10 ** 6
+        );
+
+        uint256 senderBalanceBefore = USER_SENDER.balance;
+        uint256 refundRecipientBalanceBefore = refundRecipient.balance;
+
+        vm.startPrank(USER_SENDER);
+
+        nearIntentsFacet.swapAndStartBridgeTokensViaNEARIntents{
+            value: fromAmount
+        }(
+            bridgeData, swapData, validNearData
+        );
+        vm.stopPrank();
+
+        assertEq(USER_SENDER.balance, senderBalanceBefore - fromAmount);
+        assertEq(
+            refundRecipient.balance, refundRecipientBalanceBefore + leftover
+        );
+        assertEq(address(diamond).balance, 0);
     }
 }

@@ -1,9 +1,9 @@
 /**
  * Companion-periphery reminder for facet deployments (EXSC-785).
  *
- * A bridge facet only covers the source side; destination calls need its companion Receiver on the
- * same chain. Rolling out a facet to a new chain and forgetting the Receiver silently disables
- * destination swaps there.
+ * Some facets need a companion periphery contract registered on the same chain, e.g. a bridge
+ * facet's Receiver for destination calls. Rolling out such a facet to a new chain and forgetting
+ * the companion silently breaks what it provides there.
  *
  * The deploy pipeline prints a NON-FATAL reminder when a facet being deployed has a declared
  * companion (`config/global.json` → `facetPeripheryCouplings`) that is absent from the network's
@@ -15,10 +15,10 @@
  *   bunx tsx script/deploy/resources/facetCompanionReminder.ts <ContractName> <network> <environment>
  * Prints the reminder when a companion is missing, otherwise prints nothing. Always exits 0.
  */
-import { existsSync, readFileSync, realpathSync } from 'fs'
+import { existsSync, readFileSync } from 'fs'
 import { isAbsolute, relative, resolve } from 'path'
-import { fileURLToPath } from 'url'
 
+import { isEntrypoint } from '../../utils/is-entrypoint'
 import { DEPLOYMENT_FILE_SUFFIX } from '../shared/constants'
 import {
   evaluateFacetPeripheryCouplings,
@@ -54,10 +54,10 @@ export function buildCompanionReminder(
 
   const wanted = [...new Set(missing.map((r) => r.companion))]
   return (
-    `⚠️  ${contractName} handles the source side only — destination calls on ${network} need ` +
+    `⚠️  ${contractName} does not work on its own — on ${network} it needs ` +
     `${wanted.join(
       ', '
-    )}, which is not in the deploy log. Deploy and register the companion ` +
+    )}, which is not in the deploy log. Make sure it is deployed and registered ` +
     `before enabling routes, or the health check will flag this network ` +
     `(config/global.json → facetPeripheryCouplings).`
   )
@@ -136,17 +136,4 @@ function runCli(): void {
   if (reminder) console.log(reminder)
 }
 
-/**
- * Run the CLI only when this file is executed directly (bunx tsx ...), not when imported by tests.
- */
-function isDirectRun(): boolean {
-  const entry = process.argv[1]
-  if (!entry) return false
-  try {
-    return realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url))
-  } catch {
-    return false
-  }
-}
-
-if (isDirectRun()) runCli()
+if (isEntrypoint(import.meta.url)) runCli()

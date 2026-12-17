@@ -13,6 +13,9 @@
   "arbitrumnova": {
     "relayDepository": "0x4cd00e387622c35bddb9b4c962c136462338bc31"
   },
+  "arc": {
+    "relayDepository": "0x4cd00e387622c35bddb9b4c962c136462338bc31"
+  },
   "avalanche": {
     "relayDepository": "0x4cd00e387622c35bddb9b4c962c136462338bc31"
   },
@@ -25,15 +28,6 @@
   "base": {
     "relayDepository": "0x4cd00e387622c35bddb9b4c962c136462338bc31"
   },
-  "blast": {
-    "relayDepository": "0x4cd00e387622c35bddb9b4c962c136462338bc31"
-  },
-  "boba": {
-    "relayDepository": "0x4cd00e387622c35bddb9b4c962c136462338bc31"
-  },
-  "bob": {
-    "relayDepository": "0x4cd00e387622c35bddb9b4c962c136462338bc31"
-  },
   "bsc": {
     "relayDepository": "0x4cd00e387622c35bddb9b4c962c136462338bc31"
   },
@@ -43,13 +37,13 @@
   "cronos": {
     "relayDepository": "0x59916da825d2d2ec1bf878d71c88826f6633ecca"
   },
+  "elysium": {
+    "relayDepository": "0x4cd00e387622c35bddb9b4c962c136462338bc31"
+  },
   "flow": {
     "relayDepository": "0x4cd00e387622c35bddb9b4c962c136462338bc31"
   },
   "gnosis": {
-    "relayDepository": "0x4cd00e387622c35bddb9b4c962c136462338bc31"
-  },
-  "gravity": {
     "relayDepository": "0x4cd00e387622c35bddb9b4c962c136462338bc31"
   },
   "hyperevm": {
@@ -59,9 +53,6 @@
     "relayDepository": "0x4cd00e387622c35bddb9b4c962c136462338bc31"
   },
   "katana": {
-    "relayDepository": "0x4cd00e387622c35bddb9b4c962c136462338bc31"
-  },
-  "lisk": {
     "relayDepository": "0x4cd00e387622c35bddb9b4c962c136462338bc31"
   },
   "linea": {

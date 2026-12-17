@@ -54,14 +54,15 @@
  * send the alerts.
  */
 
-import 'dotenv/config'
+import '../../utils/loadEnv'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { isAddress } from 'viem'
 
 import { EnvironmentEnum, type SupportedChain } from '../../common/types'
 import { getDeployments } from '../../utils/deploymentHelpers'
+import { isEntrypoint } from '../../utils/is-entrypoint'
 import { redactErrorReason } from '../../utils/redactUrls'
 import { isUnattendedRun, SlackNotifier } from '../../utils/slack-notifier'
 import { getEnvVar } from '../../utils/utils'
@@ -81,6 +82,7 @@ import {
   type ParkedTaskStatus,
 } from './parked-tasks'
 import { getSafeMongoCollection, type SafeTxStatus } from './safe-utils'
+import { runMain } from './cli-flags'
 
 /** Default cold-network TTL before a "still open" alert fires (spec §14 Q10). */
 const DEFAULT_TTL_DAYS = 60
@@ -323,7 +325,7 @@ export function shouldCancelDeprecated(
  * @returns `live` tasks for the on-chain path, `deprecated` ones for abandonment.
  */
 export function partitionByNetworkStatus<
-  T extends Pick<IParkedTask, 'network'>
+  T extends Pick<IParkedTask, 'network'>,
 >(
   tasks: readonly T[],
   activeNetworks: ReadonlySet<string>
@@ -1023,8 +1025,8 @@ async function reconcileAll(
           removableAddresses.has(address) && !nameMismatch
             ? true
             : refusalReason !== undefined
-            ? false
-            : undefined
+              ? false
+              : undefined
         const decision = reconcileDecision(task, {
           facetPresentOnChain: presentOnChain,
           proposalStatus,
@@ -1347,5 +1349,6 @@ const main = defineCommand({
 })
 
 // Guard so importing the pure decisions (reconcile-parked-tasks.test.ts) does not
-// launch the CLI; runs only when executed directly (mirrors list-timelock-queue.ts).
-if (import.meta.main) runMain(main)
+// launch the CLI. A guard that wrongly answers false lets `--cancel-deprecated --yes`
+// exit 0 having cancelled nothing ([CONV:NODE-RUNTIME-APIS]).
+if (isEntrypoint(import.meta.url)) runMain(main)

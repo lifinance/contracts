@@ -29,7 +29,7 @@
 
 import { randomBytes } from 'crypto'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { config } from 'dotenv'
 import { BigNumber } from 'ethers'
@@ -57,8 +57,9 @@ import {
   getUniswapSwapDataERC20ToERC20,
   setupEnvironment,
 } from './utils/demoScriptHelpers'
+import { runMain } from '../deploy/safe/cli-flags'
 
-config()
+config({ quiet: true })
 
 type Scenario =
   | 'base-to-unichain'
@@ -414,7 +415,7 @@ const cli = defineCommand({
                 args: [
                   ILiFi.BridgeDataStruct,
                   LibSwap.SwapDataStruct[],
-                  SupersetFacet.SupersetDataStruct
+                  SupersetFacet.SupersetDataStruct,
                 ],
                 options?: { value: bigint }
               ) => Promise<Hex>

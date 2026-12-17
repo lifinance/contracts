@@ -2,15 +2,27 @@
 pragma solidity ^0.8.29;
 
 import { Test } from "forge-std/Test.sol";
-import { TimelockController } from "@openzeppelin/contracts/governance/TimelockController.sol";
-import { UpgradeableBeacon } from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
+import {
+    TimelockController
+} from "@openzeppelin/contracts/governance/TimelockController.sol";
+import {
+    UpgradeableBeacon
+} from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
 import { Ownable } from "@openzeppelin/contracts/access/Ownable.sol";
-import { LiFiVaultWrapperFactory } from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
+import {
+    LiFiVaultWrapperFactory
+} from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
 import { ERC4626Adapter } from "lifi/VaultWrapper/adapters/ERC4626Adapter.sol";
-import { ProxyAdmin } from "@openzeppelin/contracts/proxy/transparent/ProxyAdmin.sol";
-import { ITransparentUpgradeableProxy } from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
-import { VaultWrapperFactoryDeployer } from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
+import {
+    ProxyAdmin
+} from "@openzeppelin/contracts/proxy/transparent/ProxyAdmin.sol";
+import {
+    ITransparentUpgradeableProxy
+} from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
+import {
+    VaultWrapperFactoryDeployer
+} from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
 
 /// @notice Upgrade target proving a factory-logic upgrade takes effect: extends the
 ///         factory (identical storage layout) and adds a version() selector absent
@@ -46,10 +58,7 @@ contract VaultWrapperTimelockTest is Test {
         executors[0] = address(0);
 
         timelock = new TimelockController(
-            MIN_DELAY,
-            proposers,
-            executors,
-            address(0)
+            MIN_DELAY, proposers, executors, address(0)
         );
 
         // The timelock owns the beacon, the factory, and the factory proxy's ProxyAdmin,
@@ -96,8 +105,7 @@ contract VaultWrapperTimelockTest is Test {
 
     function test_SlowPathExecutesAfterDelay() public {
         bytes memory data = abi.encodeCall(
-            factory.setAdapterApproved,
-            (address(adapter), true)
+            factory.setAdapterApproved, (address(adapter), true)
         );
 
         _schedule(address(factory), data);
@@ -109,17 +117,12 @@ contract VaultWrapperTimelockTest is Test {
 
     function testRevert_SlowPathExecuteBeforeDelay() public {
         bytes memory data = abi.encodeCall(
-            factory.setAdapterApproved,
-            (address(adapter), true)
+            factory.setAdapterApproved, (address(adapter), true)
         );
 
         _schedule(address(factory), data);
         bytes32 id = timelock.hashOperation(
-            address(factory),
-            0,
-            data,
-            bytes32(0),
-            bytes32(0)
+            address(factory), 0, data, bytes32(0), bytes32(0)
         );
 
         vm.prank(multisig);
@@ -128,8 +131,8 @@ contract VaultWrapperTimelockTest is Test {
                 TimelockController.TimelockUnexpectedOperationState.selector,
                 id,
                 bytes32(
-                    uint256(1) <<
-                        uint8(TimelockController.OperationState.Ready)
+                    uint256(1)
+                        << uint8(TimelockController.OperationState.Ready)
                 )
             )
         );
@@ -141,8 +144,7 @@ contract VaultWrapperTimelockTest is Test {
         vm.prank(multisig);
         vm.expectRevert(
             abi.encodeWithSelector(
-                Ownable.OwnableUnauthorizedAccount.selector,
-                multisig
+                Ownable.OwnableUnauthorizedAccount.selector, multisig
             )
         );
 
@@ -151,8 +153,7 @@ contract VaultWrapperTimelockTest is Test {
 
     function test_PermissionlessExecuteByStranger() public {
         bytes memory data = abi.encodeCall(
-            factory.setUnderlyingAllowed,
-            (makeAddr("underlying"), true)
+            factory.setUnderlyingAllowed, (makeAddr("underlying"), true)
         );
 
         _schedule(address(factory), data);
@@ -166,17 +167,12 @@ contract VaultWrapperTimelockTest is Test {
 
     function test_CancelBeforeExecute() public {
         bytes memory data = abi.encodeCall(
-            factory.setAdapterApproved,
-            (address(adapter), true)
+            factory.setAdapterApproved, (address(adapter), true)
         );
 
         _schedule(address(factory), data);
         bytes32 id = timelock.hashOperation(
-            address(factory),
-            0,
-            data,
-            bytes32(0),
-            bytes32(0)
+            address(factory), 0, data, bytes32(0), bytes32(0)
         );
         assertTrue(timelock.isOperationPending(id));
 
@@ -189,17 +185,12 @@ contract VaultWrapperTimelockTest is Test {
 
     function testRevert_ExecuteAfterCancel() public {
         bytes memory data = abi.encodeCall(
-            factory.setAdapterApproved,
-            (address(adapter), true)
+            factory.setAdapterApproved, (address(adapter), true)
         );
 
         _schedule(address(factory), data);
         bytes32 id = timelock.hashOperation(
-            address(factory),
-            0,
-            data,
-            bytes32(0),
-            bytes32(0)
+            address(factory), 0, data, bytes32(0), bytes32(0)
         );
 
         vm.prank(multisig);
@@ -213,8 +204,8 @@ contract VaultWrapperTimelockTest is Test {
                 TimelockController.TimelockUnexpectedOperationState.selector,
                 id,
                 bytes32(
-                    uint256(1) <<
-                        uint8(TimelockController.OperationState.Ready)
+                    uint256(1)
+                        << uint8(TimelockController.OperationState.Ready)
                 )
             )
         );
@@ -226,10 +217,8 @@ contract VaultWrapperTimelockTest is Test {
 
     function test_BeaconUpgradeViaTimelock() public {
         LiFiVaultWrapper newImpl = new LiFiVaultWrapper(address(factory));
-        bytes memory data = abi.encodeCall(
-            beacon.upgradeTo,
-            (address(newImpl))
-        );
+        bytes memory data =
+            abi.encodeCall(beacon.upgradeTo, (address(newImpl)));
 
         _schedule(address(beacon), data);
         vm.warp(block.timestamp + MIN_DELAY);
@@ -244,8 +233,7 @@ contract VaultWrapperTimelockTest is Test {
         vm.prank(multisig);
         vm.expectRevert(
             abi.encodeWithSelector(
-                Ownable.OwnableUnauthorizedAccount.selector,
-                multisig
+                Ownable.OwnableUnauthorizedAccount.selector, multisig
             )
         );
 
@@ -305,15 +293,12 @@ contract VaultWrapperTimelockTest is Test {
         vm.prank(multisig);
         vm.expectRevert(
             abi.encodeWithSelector(
-                Ownable.OwnableUnauthorizedAccount.selector,
-                multisig
+                Ownable.OwnableUnauthorizedAccount.selector, multisig
             )
         );
 
         admin.upgradeAndCall(
-            ITransparentUpgradeableProxy(address(factory)),
-            newLogic,
-            ""
+            ITransparentUpgradeableProxy(address(factory)), newLogic, ""
         );
     }
 
@@ -330,8 +315,7 @@ contract VaultWrapperTimelockTest is Test {
         vm.prank(multisig);
         vm.expectRevert(
             abi.encodeWithSelector(
-                Ownable.OwnableUnauthorizedAccount.selector,
-                multisig
+                Ownable.OwnableUnauthorizedAccount.selector, multisig
             )
         );
 
@@ -340,10 +324,8 @@ contract VaultWrapperTimelockTest is Test {
 
     function test_PauserRotationViaTimelock() public {
         address newPauser = makeAddr("newPauser");
-        bytes memory data = abi.encodeCall(
-            factory.setEmergencyPauser,
-            (newPauser)
-        );
+        bytes memory data =
+            abi.encodeCall(factory.setEmergencyPauser, (newPauser));
 
         _schedule(address(factory), data);
         vm.warp(block.timestamp + MIN_DELAY);
@@ -359,11 +341,9 @@ contract VaultWrapperTimelockTest is Test {
         timelock.schedule(target, 0, data, bytes32(0), bytes32(0), MIN_DELAY);
     }
 
-    function _execute(
-        address caller,
-        address target,
-        bytes memory data
-    ) internal {
+    function _execute(address caller, address target, bytes memory data)
+        internal
+    {
         vm.prank(caller);
         timelock.execute(target, 0, data, bytes32(0), bytes32(0));
     }

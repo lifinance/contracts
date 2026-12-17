@@ -6,13 +6,16 @@ import {
   describe,
   expect,
   it,
+  spyOn,
   // eslint-disable-next-line import/no-unresolved
 } from 'bun:test'
+import { consola } from 'consola'
 import { toFunctionSelector } from 'viem'
 
 import {
   buildSelectorMapFromClearSigningFormats,
   buildSelectorMapFromWhitelist,
+  getArtifactSelectorInfo,
   getLocalSelectorInfo,
   parseFourByteBatchResponse,
   resolveSelectorsViaFourByte,
@@ -35,13 +38,46 @@ describe('getLocalSelectorInfo', () => {
     expect(info?.signature).toBe('transfer(address,uint256)')
   })
 
-  it('resolves a diamond function published in clearSigningProposal.json', () => {
-    // Key taken from config/clearSigningProposal.json formats
-    const selector = toFunctionSelector(
-      'function startBridgeTokensViaAcrossV4ERC20Packed()'
+  it('resolves every diamond function published in clearSigningProposal.json', () => {
+    const proposalPath = path.join(
+      process.cwd(),
+      'config/clearSigningProposal.json'
     )
-    const info = getLocalSelectorInfo(selector)
-    expect(info?.name).toBe('startBridgeTokensViaAcrossV4ERC20Packed')
+    const proposal = JSON.parse(fs.readFileSync(proposalPath, 'utf8')) as {
+      formats: Record<string, unknown>
+    }
+    const signatures = Object.keys(proposal.formats)
+    expect(signatures.length).toBeGreaterThan(0)
+    for (const signature of signatures) {
+      const name = signature.slice(0, signature.indexOf('('))
+      const info = getLocalSelectorInfo(
+        toFunctionSelector(`function ${signature}`)
+      )
+      expect(info?.name).toBe(name)
+    }
+  })
+
+  it('resolves the AcrossV4 packed/min entry-points the proposal omits', () => {
+    // These carry no ERC-7730 entry, so the well-known list is what covers them.
+    // Selectors and signatures cross-checked against the Foundry artifact at
+    // out/AcrossFacetPackedV4.sol. The signature is asserted too: a typo in the
+    // well-known entry would change the selector it registers under, so both
+    // sides of the mapping are pinned. `source` is deliberately not asserted —
+    // diamond.json takes precedence when present, and it is generated, so
+    // pinning the source would fail on any checkout that has run `abi:generate`.
+    const expected: Record<string, string> = {
+      '0x36b92404': 'startBridgeTokensViaAcrossV4ERC20Packed()',
+      '0xc5d60e97': 'startBridgeTokensViaAcrossV4NativePacked()',
+      '0x7260352d':
+        'startBridgeTokensViaAcrossV4ERC20Min((bytes8,bytes32,bytes32,uint64,bytes32,uint256,bytes32,uint32,uint32,uint32,bytes),bytes32,uint256)',
+      '0x72dd147e':
+        'startBridgeTokensViaAcrossV4NativeMin((bytes8,bytes32,bytes32,uint64,bytes32,uint256,bytes32,uint32,uint32,uint32,bytes))',
+    }
+    for (const [selector, signature] of Object.entries(expected)) {
+      const info = getLocalSelectorInfo(selector)
+      expect(info?.name).toBe(signature.slice(0, signature.indexOf('(')))
+      expect(info?.signature).toBe(signature)
+    }
   })
 
   it('is case-insensitive on the selector', () => {
@@ -156,6 +192,91 @@ describe('buildSelectorMapFromWhitelist', () => {
   it('returns an empty map for malformed input', () => {
     expect(buildSelectorMapFromWhitelist(null).size).toBe(0)
     expect(buildSelectorMapFromWhitelist('nope').size).toBe(0)
+  })
+})
+
+describe('getArtifactSelectorInfo', () => {
+  const GETTER = 'LIFI_INTENT_ESCROW_SETTLER_V2()'
+  const GETTER_SELECTOR = toFunctionSelector(GETTER) // 0x6577661f
+
+  function makeOutDir(
+    contractName: string,
+    artifact: string | undefined
+  ): string {
+    const outDir = path.join(
+      fs.mkdtempSync(path.join(os.tmpdir(), 'selector-artifact-')),
+      'out'
+    )
+    const contractDir = path.join(outDir, `${contractName}.sol`)
+    fs.mkdirSync(contractDir, { recursive: true })
+    if (artifact !== undefined)
+      fs.writeFileSync(path.join(contractDir, `${contractName}.json`), artifact)
+    return outDir
+  }
+
+  it('names a public getter from the artifact methodIdentifiers', () => {
+    const outDir = makeOutDir(
+      'EscrowFacet',
+      JSON.stringify({
+        methodIdentifiers: {
+          [GETTER]: GETTER_SELECTOR.slice(2),
+          'transfer(address,uint256)': TRANSFER_SELECTOR.slice(2),
+        },
+      })
+    )
+    const map = getArtifactSelectorInfo('EscrowFacet', outDir)
+    expect(map.get(GETTER_SELECTOR)).toEqual({
+      name: 'LIFI_INTENT_ESCROW_SETTLER_V2',
+      signature: GETTER,
+      source: 'out/EscrowFacet.sol/EscrowFacet.json',
+    })
+    expect(map.get(TRANSFER_SELECTOR)?.name).toBe('transfer')
+  })
+
+  it('drops a pair whose signature does not hash to its selector', () => {
+    const outDir = makeOutDir(
+      'EscrowFacet',
+      JSON.stringify({
+        methodIdentifiers: {
+          'drainEverything()': GETTER_SELECTOR.slice(2),
+          [GETTER]: 12345,
+        },
+      })
+    )
+    expect(getArtifactSelectorInfo('EscrowFacet', outDir).size).toBe(0)
+  })
+
+  it('returns nothing for a missing out directory', () => {
+    const missing = path.join(os.tmpdir(), 'selector-artifact-none', 'out')
+    expect(getArtifactSelectorInfo('EscrowFacet', missing).size).toBe(0)
+  })
+
+  it('returns nothing for a missing artifact', () => {
+    const outDir = makeOutDir('EscrowFacet', undefined)
+    expect(getArtifactSelectorInfo('EscrowFacet', outDir).size).toBe(0)
+  })
+
+  it('returns nothing for unreadable artifact JSON', () => {
+    const outDir = makeOutDir('EscrowFacet', '{ not json')
+    expect(getArtifactSelectorInfo('EscrowFacet', outDir).size).toBe(0)
+  })
+
+  it('returns nothing for an artifact without methodIdentifiers', () => {
+    const outDir = makeOutDir('EscrowFacet', JSON.stringify({ abi: [] }))
+    expect(getArtifactSelectorInfo('EscrowFacet', outDir).size).toBe(0)
+  })
+
+  it('refuses a contract name that is not a Solidity identifier', () => {
+    const artifact = JSON.stringify({
+      methodIdentifiers: { [GETTER]: GETTER_SELECTOR },
+    })
+    const outDir = makeOutDir('EscrowFacet', artifact)
+    // Where `../EscrowFacet` would land if the name were joined unchecked.
+    fs.writeFileSync(path.join(outDir, 'EscrowFacet.json'), artifact)
+    const nested = path.join(outDir, 'nested')
+    fs.mkdirSync(nested)
+    expect(getArtifactSelectorInfo('../EscrowFacet', nested).size).toBe(0)
+    expect(getArtifactSelectorInfo('', outDir).size).toBe(0)
   })
 })
 
@@ -332,5 +453,55 @@ describe('resolveSelectorsViaFourByte', () => {
       fetcher,
     })
     expect(map.get('0xa9059cbb')).toBe('transfer(address,uint256)')
+  })
+
+  async function warningsDuring(run: () => Promise<unknown>): Promise<string> {
+    const warn = spyOn(consola, 'warn').mockImplementation((() => {}) as never)
+    try {
+      await run()
+      return warn.mock.calls.map((call) => String(call[0])).join('\n')
+    } finally {
+      warn.mockRestore()
+    }
+  }
+
+  it('warns with the selectors and the error when the request throws', async () => {
+    const cachePath = makeTmpCachePath()
+    let map = new Map<string, string>()
+    const warned = await warningsDuring(async () => {
+      map = await resolveSelectorsViaFourByte(['0xdeadbee2', '0xdeadbee3'], {
+        cachePath,
+        fetcher: async () => {
+          throw new Error('getaddrinfo ENOTFOUND')
+        },
+      })
+    })
+    expect(map.size).toBe(0)
+    expect(warned).toContain('0xdeadbee2')
+    expect(warned).toContain('0xdeadbee3')
+    expect(warned).toContain('getaddrinfo ENOTFOUND')
+  })
+
+  it('warns with the selectors and the status on a non-OK response', async () => {
+    const cachePath = makeTmpCachePath()
+    let map = new Map<string, string>()
+    const warned = await warningsDuring(async () => {
+      map = await resolveSelectorsViaFourByte(['0xdeadbee4'], {
+        cachePath,
+        fetcher: async () => new Response('busy', { status: 503 }),
+      })
+    })
+    expect(map.size).toBe(0)
+    expect(warned).toContain('0xdeadbee4')
+    expect(warned).toContain('503')
+  })
+
+  it('does not warn when 4byte simply has no signature', async () => {
+    const cachePath = makeTmpCachePath()
+    const { fetcher } = makeFetcher({})
+    const warned = await warningsDuring(() =>
+      resolveSelectorsViaFourByte(['0xdeadbee5'], { cachePath, fetcher })
+    )
+    expect(warned).toBe('')
   })
 })

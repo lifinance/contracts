@@ -16,33 +16,35 @@ contract MockZeroAdapter is IYieldAdapter {
         return 0;
     }
 
-    function deposit(
-        address,
-        address,
-        uint256
-    ) external pure returns (uint256) {
+    function deposit(address, address, uint256)
+        external
+        pure
+        returns (uint256)
+    {
         return 0;
     }
 
-    function withdraw(
-        address,
-        address,
-        uint256
-    ) external pure returns (uint256) {
+    function withdraw(address, address, uint256)
+        external
+        pure
+        returns (uint256)
+    {
         return 0;
     }
 
-    function maxWithdrawableValue(
-        address,
-        address
-    ) external pure returns (uint256) {
+    function maxWithdrawableValue(address, address)
+        external
+        pure
+        returns (uint256)
+    {
         return 0;
     }
 
-    function maxDepositableValue(
-        address,
-        address
-    ) external pure returns (uint256) {
+    function maxDepositableValue(address, address)
+        external
+        pure
+        returns (uint256)
+    {
         return 0;
     }
 }

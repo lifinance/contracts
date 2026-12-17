@@ -2,18 +2,34 @@
 pragma solidity ^0.8.29;
 
 import { Test } from "forge-std/Test.sol";
-import { UpgradeableBeacon } from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
-import { BeaconProxy } from "@openzeppelin/contracts/proxy/beacon/BeaconProxy.sol";
-import { OwnableUpgradeable } from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
+import {
+    UpgradeableBeacon
+} from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
+import {
+    BeaconProxy
+} from "@openzeppelin/contracts/proxy/beacon/BeaconProxy.sol";
+import {
+    OwnableUpgradeable
+} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import { ERC20 } from "solmate/tokens/ERC20.sol";
 import { MockERC20 } from "solmate/test/utils/mocks/MockERC20.sol";
 import { MockERC4626 } from "solmate/test/utils/mocks/MockERC4626.sol";
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
-import { ILiFiVaultWrapper } from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapper.sol";
+import {
+    ILiFiVaultWrapper
+} from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapper.sol";
 import { ERC4626Adapter } from "lifi/VaultWrapper/adapters/ERC4626Adapter.sol";
-import { FeeConfig, FeeType } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { defaultReceivers } from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
-import { MockAccessGate, RevertingAccessGate } from "test/solidity/VaultWrapper/mocks/MockAccessGate.sol";
+import {
+    FeeConfig,
+    FeeType
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    defaultReceivers
+} from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
+import {
+    MockAccessGate,
+    RevertingAccessGate
+} from "test/solidity/VaultWrapper/mocks/MockAccessGate.sol";
 
 /// @notice ERC-4626 underlying with its own caller allowlist, standing in for a
 ///         permissioned third-party vault: the wrapper (the underlying's direct holder)
@@ -24,29 +40,32 @@ contract GatedUnderlying is MockERC4626 {
 
     mapping(address => bool) public allowlisted;
 
-    constructor(ERC20 _asset) MockERC4626(_asset, "Gated Yield", "gTKN") {}
+    constructor(ERC20 _asset) MockERC4626(_asset, "Gated Yield", "gTKN") { }
 
     function setAllowlisted(address _account, bool _value) external {
         allowlisted[_account] = _value;
     }
 
-    function deposit(
-        uint256 _assets,
-        address _to
-    ) public override returns (uint256) {
-        if (!allowlisted[msg.sender])
+    function deposit(uint256 _assets, address _to)
+        public
+        override
+        returns (uint256)
+    {
+        if (!allowlisted[msg.sender]) {
             revert NotOnUnderlyingAllowlist(msg.sender);
+        }
 
         return super.deposit(_assets, _to);
     }
 
-    function withdraw(
-        uint256 _assets,
-        address _to,
-        address _owner
-    ) public override returns (uint256) {
-        if (!allowlisted[msg.sender])
+    function withdraw(uint256 _assets, address _to, address _owner)
+        public
+        override
+        returns (uint256)
+    {
+        if (!allowlisted[msg.sender]) {
             revert NotOnUnderlyingAllowlist(msg.sender);
+        }
 
         return super.withdraw(_assets, _to, _owner);
     }
@@ -88,8 +107,7 @@ contract LiFiVaultWrapperAccessTest is Test {
         underlying = new MockERC4626(asset, "Yield Token", "yTKN");
         adapter = new ERC4626Adapter();
         beacon = new UpgradeableBeacon(
-            address(new LiFiVaultWrapper(address(this))),
-            address(this)
+            address(new LiFiVaultWrapper(address(this))), address(this)
         );
         gate = new MockAccessGate();
         wrapper = _newWrapper(address(underlying), address(gate), 0);
@@ -100,11 +118,7 @@ contract LiFiVaultWrapperAccessTest is Test {
     /// Gate wiring ///
 
     function test_ZeroGateIsFullyPermissionless() public {
-        LiFiVaultWrapper open = _newWrapper(
-            address(underlying),
-            address(0),
-            0
-        );
+        LiFiVaultWrapper open = _newWrapper(address(underlying), address(0), 0);
         assertEq(open.accessGate(), address(0));
 
         // No party is on any list; deposit, transfer, and withdraw all pass.
@@ -168,8 +182,7 @@ contract LiFiVaultWrapperAccessTest is Test {
     function testRevert_SetAccessGateOnlyOwner() public {
         vm.expectRevert(
             abi.encodeWithSelector(
-                OwnableUpgradeable.OwnableUnauthorizedAccount.selector,
-                carol
+                OwnableUpgradeable.OwnableUnauthorizedAccount.selector, carol
             )
         );
 
@@ -186,8 +199,7 @@ contract LiFiVaultWrapperAccessTest is Test {
 
         vm.expectRevert(
             abi.encodeWithSelector(
-                ILiFiVaultWrapper.AccountNotAllowed.selector,
-                carol
+                ILiFiVaultWrapper.AccountNotAllowed.selector, carol
             )
         );
         wrapper.deposit(DEPOSIT, carol);
@@ -202,8 +214,7 @@ contract LiFiVaultWrapperAccessTest is Test {
 
         vm.expectRevert(
             abi.encodeWithSelector(
-                ILiFiVaultWrapper.AccountNotAllowed.selector,
-                carol
+                ILiFiVaultWrapper.AccountNotAllowed.selector, carol
             )
         );
         wrapper.mint(1e18, carol);
@@ -232,9 +243,7 @@ contract LiFiVaultWrapperAccessTest is Test {
 
         vm.expectRevert(
             abi.encodeWithSelector(
-                ILiFiVaultWrapper.TransferNotAllowed.selector,
-                alice,
-                carol
+                ILiFiVaultWrapper.TransferNotAllowed.selector, alice, carol
             )
         );
 
@@ -259,9 +268,7 @@ contract LiFiVaultWrapperAccessTest is Test {
 
         vm.expectRevert(
             abi.encodeWithSelector(
-                ILiFiVaultWrapper.TransferNotAllowed.selector,
-                alice,
-                carol
+                ILiFiVaultWrapper.TransferNotAllowed.selector, alice, carol
             )
         );
 
@@ -276,9 +283,7 @@ contract LiFiVaultWrapperAccessTest is Test {
         // Both endpoints allowed, policy says no transfers at all.
         vm.expectRevert(
             abi.encodeWithSelector(
-                ILiFiVaultWrapper.TransferNotAllowed.selector,
-                alice,
-                bob
+                ILiFiVaultWrapper.TransferNotAllowed.selector, alice, bob
             )
         );
 
@@ -294,8 +299,7 @@ contract LiFiVaultWrapperAccessTest is Test {
 
         vm.expectRevert(
             abi.encodeWithSelector(
-                ILiFiVaultWrapper.AccountSanctioned.selector,
-                alice
+                ILiFiVaultWrapper.AccountSanctioned.selector, alice
             )
         );
 
@@ -309,8 +313,7 @@ contract LiFiVaultWrapperAccessTest is Test {
 
         vm.expectRevert(
             abi.encodeWithSelector(
-                ILiFiVaultWrapper.AccountSanctioned.selector,
-                alice
+                ILiFiVaultWrapper.AccountSanctioned.selector, alice
             )
         );
 
@@ -324,8 +327,7 @@ contract LiFiVaultWrapperAccessTest is Test {
 
         vm.expectRevert(
             abi.encodeWithSelector(
-                ILiFiVaultWrapper.AccountSanctioned.selector,
-                bob
+                ILiFiVaultWrapper.AccountSanctioned.selector, bob
             )
         );
 
@@ -364,8 +366,8 @@ contract LiFiVaultWrapperAccessTest is Test {
         wrapper.distributeFees();
 
         assertGt(
-            wrapper.balanceOf(integratorWallet) +
-                wrapper.balanceOf(lifiRecipient),
+            wrapper.balanceOf(integratorWallet)
+                + wrapper.balanceOf(lifiRecipient),
             0
         );
         assertEq(wrapper.lifiFeeShares(), 0);
@@ -464,8 +466,7 @@ contract LiFiVaultWrapperAccessTest is Test {
 
         vm.expectRevert(
             abi.encodeWithSelector(
-                GatedUnderlying.NotOnUnderlyingAllowlist.selector,
-                address(w)
+                GatedUnderlying.NotOnUnderlyingAllowlist.selector, address(w)
             )
         );
         w.deposit(DEPOSIT, alice);
@@ -483,8 +484,7 @@ contract LiFiVaultWrapperAccessTest is Test {
 
         vm.expectRevert(
             abi.encodeWithSelector(
-                GatedUnderlying.NotOnUnderlyingAllowlist.selector,
-                address(w)
+                GatedUnderlying.NotOnUnderlyingAllowlist.selector, address(w)
             )
         );
 

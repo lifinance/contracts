@@ -28,10 +28,11 @@ contract MockAccessGate is IAccessGate {
         return allowed[_account];
     }
 
-    function isTransferable(
-        address _from,
-        address _to
-    ) external view returns (bool) {
+    function isTransferable(address _from, address _to)
+        external
+        view
+        returns (bool)
+    {
         return transfersAllowed && allowed[_from] && allowed[_to];
     }
 

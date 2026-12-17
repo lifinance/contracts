@@ -122,20 +122,23 @@ export interface INetwork {
   feeManagerAddress?: string
 }
 
-/** Parsed subset of `foundry.toml` used by script helpers that read default compiler/EVM settings. */
-export interface IFoundryTomlConfig {
-  profile?: {
-    default?: {
-      solc_version?: string
-      evm_version?: string
-      optimizer_runs?: number
-    }
-  }
+/**
+ * `[profile.default]` settings of `foundry.toml` read by script helpers for
+ * default compiler/EVM settings.
+ */
+export interface IFoundryProfileDefaultConfig {
+  solc_version?: string
+  evm_version?: string
+  optimizer_runs?: number
 }
 
-export type IFoundryProfileDefaultConfig = NonNullable<
-  NonNullable<IFoundryTomlConfig['profile']>['default']
->
+/** `deployments/<network>.diamond.json`: facets keyed by address, periphery by name. */
+export interface IDiamondDeploymentLog {
+  LiFiDiamond: {
+    Facets: Record<string, { Name: string; Version: string }>
+    Periphery: Record<string, string>
+  }
+}
 
 /**
  * Whitelist configuration structure for DEX and Periphery contracts
@@ -166,6 +169,10 @@ export interface IWhitelistConfig {
 /**
  * Target state JSON structure for health checks
  * Maps network names to their production/staging deployment states
+ *
+ * @remarks The value is `"latest"` (follow the repo's `@custom:version`) unless the network
+ *   is deliberately pinned to a semver. Membership is the statement the key makes; consumers
+ *   that ask "which contracts belong on this chain" read the keys and ignore the value.
  */
 export type TargetState = Record<
   string,
@@ -189,6 +196,31 @@ export interface IDeploymentResult {
   version: string
   status?: 'success' | 'failed' | 'existing'
 }
+
+/** How a deploy script treats a contract already recorded for its network. */
+export type ExistingDeploymentMode =
+  | {
+      kind: 'codeMatch'
+      /** Why the code at `address` is not this checkout's build, or undefined when it is. */
+      describeMismatch: (address: string) => Promise<string | undefined>
+    }
+  | {
+      kind: 'redeploy'
+      /** Why the contract is deployed even if a recorded address holds this build. */
+      reason: string
+    }
+  | {
+      kind: 'keepRecorded'
+      /** Why an address recorded for the network is reused whatever its code. */
+      reason: string
+      /** Whether any code is deployed at `address`; a recorded address without code is refused. */
+      hasCode: (address: string) => Promise<boolean>
+    }
+  | {
+      kind: 'proposeOnly'
+      /** Throws unless the code at `address` is this checkout's build of the contract. */
+      assertThisBuild: (address: string) => Promise<void>
+    }
 
 export interface INetworkInfo {
   network: string
@@ -248,6 +280,8 @@ export interface IChainCallResult {
   gasUsed?: bigint
   /** Human-readable explorer URL for CLI display. */
   explorerUrl?: string
+  /** Signed transaction bytes, when the caller signed locally (EVM local account); lets the same tx be re-broadcast elsewhere. */
+  rawTransaction?: Hex
 }
 
 /** Result of simulating a contract call (dry-run). */

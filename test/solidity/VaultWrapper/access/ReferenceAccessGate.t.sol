@@ -3,7 +3,9 @@ pragma solidity ^0.8.29;
 
 import { Test } from "forge-std/Test.sol";
 import { Ownable } from "@openzeppelin/contracts/access/Ownable.sol";
-import { ReferenceAccessGate } from "lifi/VaultWrapper/access/ReferenceAccessGate.sol";
+import {
+    ReferenceAccessGate
+} from "lifi/VaultWrapper/access/ReferenceAccessGate.sol";
 
 contract ReferenceAccessGateTest is Test {
     ReferenceAccessGate internal gate;
@@ -26,8 +28,7 @@ contract ReferenceAccessGateTest is Test {
     function testRevert_ConstructedWithZeroOwner() public {
         vm.expectRevert(
             abi.encodeWithSelector(
-                Ownable.OwnableInvalidOwner.selector,
-                address(0)
+                Ownable.OwnableInvalidOwner.selector, address(0)
             )
         );
         new ReferenceAccessGate(address(0), false);
@@ -154,8 +155,7 @@ contract ReferenceAccessGateTest is Test {
         vm.prank(alice);
         vm.expectRevert(
             abi.encodeWithSelector(
-                Ownable.OwnableUnauthorizedAccount.selector,
-                alice
+                Ownable.OwnableUnauthorizedAccount.selector, alice
             )
         );
         gate.setAllowlisted(bob, true);

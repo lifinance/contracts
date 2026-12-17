@@ -2,20 +2,39 @@
 pragma solidity ^0.8.29;
 
 import { Test } from "forge-std/Test.sol";
-import { UpgradeableBeacon } from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
-import { BeaconProxy } from "@openzeppelin/contracts/proxy/beacon/BeaconProxy.sol";
-import { Initializable } from "@openzeppelin/contracts/proxy/utils/Initializable.sol";
-import { OwnableUpgradeable } from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
-import { ReentrancyGuard } from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {
+    UpgradeableBeacon
+} from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
+import {
+    BeaconProxy
+} from "@openzeppelin/contracts/proxy/beacon/BeaconProxy.sol";
+import {
+    Initializable
+} from "@openzeppelin/contracts/proxy/utils/Initializable.sol";
+import {
+    OwnableUpgradeable
+} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
+import {
+    ReentrancyGuard
+} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import { ERC20 } from "solmate/tokens/ERC20.sol";
 import { MockERC20 } from "solmate/test/utils/mocks/MockERC20.sol";
 import { MockERC4626 } from "solmate/test/utils/mocks/MockERC4626.sol";
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
-import { ILiFiVaultWrapper } from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapper.sol";
+import {
+    ILiFiVaultWrapper
+} from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapper.sol";
 import { ERC4626Adapter } from "lifi/VaultWrapper/adapters/ERC4626Adapter.sol";
 import { FeeConfig } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { defaultReceivers } from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
-import { MockZeroAdapter } from "test/solidity/VaultWrapper/mocks/MockZeroAdapter.sol";
+import {
+    defaultReceivers
+} from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
+import {
+    MockZeroAdapter
+} from "test/solidity/VaultWrapper/mocks/MockZeroAdapter.sol";
+import {
+    MockERC4626Underlying
+} from "test/solidity/VaultWrapper/mocks/MockERC4626Underlying.sol";
 
 /// @notice ERC-4626 underlying that can be armed to revert or re-enter the wrapper on
 ///         deposit, used to test delegatecall revert bubbling and the reentrancy guard.
@@ -31,22 +50,35 @@ contract HostileUnderlying is MockERC4626 {
     Mode public mode;
     LiFiVaultWrapper public wrapper;
 
-    constructor(ERC20 _asset) MockERC4626(_asset, "Hostile", "HOST") {}
+    constructor(ERC20 _asset) MockERC4626(_asset, "Hostile", "HOST") { }
 
     function arm(Mode _mode, LiFiVaultWrapper _wrapper) external {
         mode = _mode;
         wrapper = _wrapper;
     }
 
-    function deposit(
-        uint256 _assets,
-        address _to
-    ) public override returns (uint256) {
+    function deposit(uint256 _assets, address _to)
+        public
+        override
+        returns (uint256)
+    {
         if (mode == Mode.Revert) revert Boom();
-        if (mode == Mode.Reenter)
+        if (mode == Mode.Reenter) {
             wrapper.withdraw(1, address(this), address(this));
+        }
 
         return super.deposit(_assets, _to);
+    }
+}
+
+/// @notice Yield source whose `symbol()` consumes all the gas it is given.
+contract GasBurningSymbolVault is MockERC4626Underlying {
+    constructor(address _asset) MockERC4626Underlying(_asset) { }
+
+    function symbol() external pure returns (string memory) {
+        assembly {
+            invalid()
+        }
     }
 }
 
@@ -75,24 +107,21 @@ contract LossyVault {
         withdrawSendBps = _bps;
     }
 
-    function deposit(
-        uint256 _assets,
-        address _receiver
-    ) external returns (uint256 shares) {
+    function deposit(uint256 _assets, address _receiver)
+        external
+        returns (uint256 shares)
+    {
         ASSET_TOKEN.transferFrom(
-            msg.sender,
-            address(this),
-            (_assets * depositPullBps) / 10_000
+            msg.sender, address(this), (_assets * depositPullBps) / 10_000
         );
         shares = _assets;
         balanceOf[_receiver] += shares;
     }
 
-    function withdraw(
-        uint256 _assets,
-        address _receiver,
-        address _owner
-    ) external returns (uint256 shares) {
+    function withdraw(uint256 _assets, address _receiver, address _owner)
+        external
+        returns (uint256 shares)
+    {
         shares = _assets;
         balanceOf[_owner] -= shares;
         ASSET_TOKEN.transfer(_receiver, (_assets * withdrawSendBps) / 10_000);
@@ -153,8 +182,7 @@ contract LiFiVaultWrapperTest is Test {
         underlying = new MockERC4626(asset, "Yield Token", "yTKN");
         adapter = new ERC4626Adapter();
         beacon = new UpgradeableBeacon(
-            address(new LiFiVaultWrapper(address(this))),
-            address(this)
+            address(new LiFiVaultWrapper(address(this))), address(this)
         );
         wrapper = _newWrapper(address(underlying));
     }
@@ -174,7 +202,7 @@ contract LiFiVaultWrapperTest is Test {
         // 18-decimal asset: derived offset 0 is floored at the 6 minimum, so shares
         // are 24 decimals (see MIN_DECIMALS_OFFSET).
         assertEq(wrapper.decimals(), 24);
-        assertEq(wrapper.name(), "LI.FI Earn TKN");
+        assertEq(wrapper.name(), "LI.FI Earn TKN via yTKN");
         assertEq(wrapper.symbol(), "lfTKN");
     }
 
@@ -195,10 +223,7 @@ contract LiFiVaultWrapperTest is Test {
 
         vm.expectEmit(true, true, true, true);
         emit VaultWrapperConfigured(
-            address(asset),
-            address(underlying),
-            address(adapter),
-            vaultAdmin
+            address(asset), address(underlying), address(adapter), vaultAdmin
         );
 
         new BeaconProxy(address(beacon), initCall);
@@ -312,53 +337,105 @@ contract LiFiVaultWrapperTest is Test {
     function testRevert_FeeGettersRejectInvalidFeeType() public {
         vm.expectRevert(
             abi.encodeWithSelector(
-                ILiFiVaultWrapper.InvalidFeeType.selector,
-                uint8(4)
+                ILiFiVaultWrapper.InvalidFeeType.selector, uint8(4)
             )
         );
         wrapper.feeRate(4);
 
         vm.expectRevert(
             abi.encodeWithSelector(
-                ILiFiVaultWrapper.InvalidFeeType.selector,
-                uint8(4)
+                ILiFiVaultWrapper.InvalidFeeType.selector, uint8(4)
             )
         );
         wrapper.feeEnabled(4);
     }
 
     function test_NameAndSymbolDeriveFromAssetSymbol() public view {
-        assertEq(wrapper.name(), "LI.FI Earn TKN");
+        assertEq(wrapper.name(), "LI.FI Earn TKN via yTKN");
         assertEq(wrapper.symbol(), "lfTKN");
     }
 
     function test_NameAndSymbolFallBackWhenAssetHasNoSymbol() public {
         MockERC20 noSymbolAsset = new MockERC20("No Symbol", "", 18);
-        MockERC4626 noSymbolUnderlying = new MockERC4626(
-            noSymbolAsset,
-            "Yield",
-            "yNS"
-        );
-        FeeConfig memory fees;
-        bytes memory initCall = abi.encodeCall(
-            LiFiVaultWrapper.initialize,
-            (
-                address(noSymbolUnderlying),
-                address(adapter),
-                vaultAdmin,
-                _splits8000(),
-                fees,
-                defaultReceivers(),
-                address(0)
-            )
-        );
+        MockERC4626 noSymbolUnderlying =
+            new MockERC4626(noSymbolAsset, "Yield", "yNS");
 
-        LiFiVaultWrapper w = LiFiVaultWrapper(
-            address(new BeaconProxy(address(beacon), initCall))
-        );
+        LiFiVaultWrapper w = _newWrapper(address(noSymbolUnderlying));
 
-        assertEq(w.name(), "LI.FI Earn VW");
+        assertEq(w.name(), "LI.FI Earn VW via yNS");
         assertEq(w.symbol(), "lfVW");
+    }
+
+    function test_NameDistinguishesYieldSourcesOverSameAsset() public {
+        MockERC4626 sparkVault = new MockERC4626(asset, "Spark", "sparkTKN");
+        MockERC4626 fluidVault = new MockERC4626(asset, "Fluid", "fTKN");
+
+        LiFiVaultWrapper viaSpark = _newWrapper(address(sparkVault));
+        LiFiVaultWrapper viaFluid = _newWrapper(address(fluidVault));
+
+        assertEq(viaSpark.name(), "LI.FI Earn TKN via sparkTKN");
+        assertEq(viaFluid.name(), "LI.FI Earn TKN via fTKN");
+        assertEq(viaSpark.symbol(), "lfTKN");
+        assertEq(viaFluid.symbol(), "lfTKN");
+    }
+
+    function test_NameOmitsYieldSourceWhenUnderlyingHasNoSymbol() public {
+        MockERC4626 emptySymbolVault = new MockERC4626(asset, "Empty", "");
+        MockERC4626Underlying noSymbolFnVault =
+            new MockERC4626Underlying(address(asset));
+
+        LiFiVaultWrapper emptySymbol = _newWrapper(address(emptySymbolVault));
+        LiFiVaultWrapper noSymbolFn = _newWrapper(address(noSymbolFnVault));
+
+        assertEq(emptySymbol.name(), "LI.FI Earn TKN");
+        assertEq(emptySymbol.symbol(), "lfTKN");
+        assertEq(noSymbolFn.name(), "LI.FI Earn TKN");
+        assertEq(noSymbolFn.symbol(), "lfTKN");
+    }
+
+    function test_NameTruncatesOversizedUnderlyingSymbol() public {
+        address vault = address(new MockERC4626Underlying(address(asset)));
+        bytes memory oversized = new bytes(5000);
+        for (uint256 i; i < oversized.length; ++i) {
+            oversized[i] = "A";
+        }
+        vm.mockCall(
+            vault,
+            abi.encodeWithSignature("symbol()"),
+            abi.encode(string(oversized))
+        );
+
+        LiFiVaultWrapper w = _newWrapper(vault);
+
+        assertEq(
+            bytes(w.name()).length, bytes("LI.FI Earn TKN via ").length + 1000
+        );
+        assertEq(w.symbol(), "lfTKN");
+    }
+
+    function test_NameOmitsYieldSourceWhenUnderlyingSymbolBurnsAllGas()
+        public
+    {
+        address vault = address(new GasBurningSymbolVault(address(asset)));
+
+        LiFiVaultWrapper w = _newWrapper(vault);
+
+        assertEq(w.name(), "LI.FI Earn TKN");
+        assertEq(w.symbol(), "lfTKN");
+    }
+
+    function test_NameReadsBytes32UnderlyingSymbol() public {
+        address vault = address(new MockERC4626Underlying(address(asset)));
+        vm.mockCall(
+            vault,
+            abi.encodeWithSignature("symbol()"),
+            abi.encode(bytes32("MKR"))
+        );
+
+        LiFiVaultWrapper w = _newWrapper(vault);
+
+        assertEq(w.name(), "LI.FI Earn TKN via MKR");
+        assertEq(w.symbol(), "lfTKN");
     }
 
     /// Deposit / pass-through ///
@@ -632,9 +709,10 @@ contract LiFiVaultWrapperTest is Test {
         return [uint16(8000), 8000, 8000, 8000];
     }
 
-    function _newWrapper(
-        address _underlying
-    ) internal returns (LiFiVaultWrapper w) {
+    function _newWrapper(address _underlying)
+        internal
+        returns (LiFiVaultWrapper w)
+    {
         FeeConfig memory fees;
         bytes memory initCall = abi.encodeCall(
             LiFiVaultWrapper.initialize,

@@ -1,87 +1,86 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bunx tsx
+
+import { readFile } from 'node:fs/promises'
 
 import {
   MIN_BALANCE_WARNING,
   TronContractDeployer,
   createTronWeb,
-  evmHexToTronBase58,
   getTronRPCConfig,
-  getTronWebCodecOnlyForNetwork,
+  tronAddressToHex,
   type ITronDeploymentConfig,
   type TronTvmNetworkName,
 } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
+import type { TronWeb } from 'tronweb'
 
 import type { IDeploymentResult, SupportedChain } from '../../common/types'
 import { EnvironmentEnum } from '../../common/types'
 import { getPrivateKeyForEnvironment } from '../../demoScripts/utils/demoScriptHelpers'
+import { redactUrls } from '../../utils/redactUrls'
 import {
   getEnvVar,
   saveDiamondDeployment,
   getEnvironment,
   checkExistingDeployment,
   confirmDeployment,
+  findContractAddress,
   printDeploymentSummary,
   displayNetworkInfo,
   updateDiamondJsonBatch,
 } from '../../utils/utils'
+import {
+  flagIsOn,
+  readBooleanFlag,
+  refuseAmbiguousFlags,
+  runMain,
+} from '../safe/cli-flags'
 import { getContractVersion } from '../shared/getContractVersion'
 import { getCoreFacets } from '../shared/globalContractLists'
 
+import { buildForgeArtifactsOrThrow } from './assertTronToolchain'
+import {
+  assertDiamondConstructorShape,
+  resolveCoreFacetConstructorArgs,
+  DIAMOND_CONSTRUCTOR_PARAMS,
+  type DiamondConstructorArgs,
+} from './helpers/coreFacetConstructorArgs'
+import { DIAMOND, selectCoreContracts } from './helpers/coreFacetSelection'
 import {
   deployContractWithLogging,
+  keepUnlessNamed,
+  tronExistingDeploymentMode,
   validateBalance,
   waitBetweenDeployments,
 } from './tronUtils.js'
+import type { TDiamondPlan } from './types'
 
 /**
- * Get constructor arguments for a facet
- * This function prepares constructor arguments without requiring a private key
+ * Decides what the run does with LiFiDiamond: a named diamond is reused or redeployed like
+ * any other contract; an unnamed one is never replaced, and a run whose `--only` leaves it
+ * out deploys none.
  */
-async function getConstructorArgs(
-  facetName: string,
-  network: string,
-  networksConfig: any
-): Promise<any[]> {
-  if (facetName === 'EmergencyPauseFacet') {
-    // EmergencyPauseFacet requires pauserWallet address
-    const globalConfig = await Bun.file('config/global.json').json()
-    const pauserWallet = globalConfig.pauserWallet // EVM 0x address
-    const pauserWalletTron = globalConfig.tronWallets?.pauserWallet // Tron base58 address
-
-    if (!pauserWallet)
-      throw new Error('pauserWallet not found in config/global.json')
-
-    // Use original hex format (0x...) for constructor args
-    // The ABI encoder needs this format for proper encoding
-    const displayAddr =
-      pauserWalletTron ||
-      evmHexToTronBase58(getTronWebCodecOnlyForNetwork(network), pauserWallet)
-    consola.info(`Using pauserWallet: ${displayAddr} (hex: ${pauserWallet})`)
-    return [pauserWallet]
-  } else if (facetName === 'GenericSwapFacetV3') {
-    // GenericSwapFacetV3 requires native token address
-    const nativeAddress = networksConfig[network]?.nativeAddress
-
-    if (!nativeAddress)
-      throw new Error(
-        'nativeAddress not found for tron in config/networks.json'
-      )
-
-    // Convert to base58 for display purposes only
-    const tronBase58 = evmHexToTronBase58(
-      getTronWebCodecOnlyForNetwork(network),
-      nativeAddress
-    )
-
-    consola.info(
-      `Using native token address: ${tronBase58} (hex: ${nativeAddress})`
-    )
-    return [nativeAddress]
+async function planDiamond(
+  network: SupportedChain,
+  selection: { named: boolean; onlyGiven: boolean },
+  deployFlags: { proposeOnly: boolean; forceRedeploy: boolean },
+  tronWeb: TronWeb
+): Promise<TDiamondPlan> {
+  if (selection.onlyGiven && !selection.named) {
+    const recorded = await findContractAddress(network, DIAMOND)
+    if (!recorded || recorded.fromOtherNetwork) return { action: 'skip' }
   }
-
-  return []
+  const existing = await checkExistingDeployment(
+    network,
+    DIAMOND,
+    selection.named
+      ? tronExistingDeploymentMode(deployFlags, DIAMOND, tronWeb)
+      : keepUnlessNamed(tronWeb)
+  )
+  return existing.exists && existing.address && !existing.shouldRedeploy
+    ? { action: 'reuse', address: existing.address }
+    : { action: 'deploy' }
 }
 
 /**
@@ -91,13 +90,23 @@ async function deployCoreFacetsImpl(options: {
   dryRun: boolean
   verbose: boolean
   delaySeconds: number
+  skipConfirmation: boolean
+  forceRedeploy: boolean
+  onlyContracts: string[] | undefined
 }) {
   consola.start('TRON Core Facets Deployment')
+  const { facets: coreFacets, diamondNamed } = selectCoreContracts(
+    getCoreFacets({ exclude: ['GasZipFacet'] }),
+    options.onlyContracts
+  )
+  buildForgeArtifactsOrThrow()
 
   const environment = getEnvironment()
 
   // Load networks configuration once
-  const networksConfig = await Bun.file('config/networks.json').json()
+  const networksConfig = JSON.parse(
+    await readFile('config/networks.json', 'utf8')
+  )
 
   // Get network configuration from networks.json
   // Use tronshasta for staging/testnet, tron for production
@@ -118,7 +127,7 @@ async function deployCoreFacetsImpl(options: {
   // Get RPC URL and API key configuration (automatically handles TronGrid API key)
   const { rpcUrl, headers } = getTronRPCConfig(networkName, options.verbose)
 
-  consola.info(`RPC URL: ${rpcUrl}`)
+  consola.info(`RPC URL: ${redactUrls(rpcUrl)}`)
 
   // Get the correct private key based on environment
   let privateKey: string
@@ -144,7 +153,6 @@ async function deployCoreFacetsImpl(options: {
     privateKey,
     verbose: options.verbose,
     dryRun: options.dryRun,
-    safetyMargin: 1.5,
     maxRetries: 3,
     confirmationTimeout: 120000,
     headers,
@@ -167,21 +175,18 @@ async function deployCoreFacetsImpl(options: {
   // Validate balance
   await validateBalance(tronWeb, MIN_BALANCE_WARNING)
 
-  // Get core facets list
-  const coreFacets = getCoreFacets({ exclude: ['GasZipFacet'] })
-
-  // Add LiFiDiamond to the contracts list for confirmation
-  const allContracts = [...coreFacets, 'LiFiDiamond']
-
-  // Confirm deployment FIRST
-  const shouldContinue = await confirmDeployment(
+  confirmDeployment(
     environment,
     network,
-    allContracts
+    [
+      ...coreFacets,
+      ...(diamondNamed || !options.onlyContracts ? [DIAMOND] : []),
+    ],
+    { skipConfirmation: options.skipConfirmation, broadcasts: !options.dryRun }
   )
-  if (!shouldContinue) {
-    consola.info('Deployment cancelled')
-    process.exit(0)
+  const deployFlags = {
+    proposeOnly: false,
+    forceRedeploy: options.forceRedeploy,
   }
 
   // Now check for existing deployments (sequentially to avoid event listener warnings)
@@ -190,23 +195,55 @@ async function deployCoreFacetsImpl(options: {
     consola.info(`  ${i + 1}. ${facet}`)
   })
 
-  const existingDeployments = []
+  const existingDeployments: {
+    exists: boolean
+    address: string | null
+    shouldRedeploy: boolean
+  }[] = []
   for (const facet of coreFacets) {
     const deployment = await checkExistingDeployment(
       network,
       facet,
-      options.dryRun
+      tronExistingDeploymentMode(deployFlags, facet, tronWeb)
     )
     existingDeployments.push(deployment)
   }
 
-  const hasExisting = existingDeployments.some((d) => d.exists)
-  if (hasExisting) {
-    consola.info('\nExisting deployments found:')
+  const reused = (d: (typeof existingDeployments)[number]) =>
+    d.exists && d.address !== null && !d.shouldRedeploy
+  if (existingDeployments.some(reused)) {
+    consola.info('\nReusing existing deployments:')
     existingDeployments.forEach((d, index) => {
-      if (d.exists) consola.info(`  ✓ ${coreFacets[index]}: ${d.address}`)
+      if (reused(d)) consola.info(`  ✓ ${coreFacets[index]}: ${d.address}`)
     })
   }
+  // Resolved before the first deployment, and only for facets that will be
+  // deployed: a facet whose arguments cannot be built stops the run while
+  // nothing has been spent
+  const constructorArgsByFacet = await resolveCoreFacetConstructorArgs(
+    coreFacets.filter((_, index) => {
+      const existing = existingDeployments[index]
+      return !(existing?.exists && existing.address && !existing.shouldRedeploy)
+    }),
+    network,
+    networksConfig
+  )
+
+  const diamondPlan = await planDiamond(
+    network,
+    { named: diamondNamed, onlyGiven: options.onlyContracts !== undefined },
+    deployFlags,
+    tronWeb
+  )
+  // The diamond is deployed after every facet, so a mismatch in its constructor
+  // surfaces only once they have all been paid for.
+  if (diamondPlan.action === 'deploy')
+    await assertDiamondConstructorShape(
+      DIAMOND,
+      network,
+      DIAMOND_CONSTRUCTOR_PARAMS.length
+    )
+
   // Deploy facets
   const deploymentResults: IDeploymentResult[] = []
   const facetAddresses: Record<string, { address: string; version: string }> =
@@ -239,12 +276,9 @@ async function deployCoreFacetsImpl(options: {
     consola.info(`\n📦 Deploying ${facet}...`)
 
     try {
-      // Get constructor arguments
-      const constructorArgs = await getConstructorArgs(
-        facet,
-        network,
-        networksConfig
-      )
+      const constructorArgs = constructorArgsByFacet.get(facet)
+      if (!constructorArgs)
+        throw new Error(`No constructor arguments resolved for ${facet}`)
 
       // Deploy the facet
       const result = await deployContractWithLogging(
@@ -284,25 +318,16 @@ async function deployCoreFacetsImpl(options: {
     }
   }
 
-  // Deploy LiFiDiamond
-  const diamondName = 'LiFiDiamond'
-  consola.info(`\n💎 Deploying ${diamondName}...`)
-
-  const existingDiamond = await checkExistingDeployment(
-    network,
-    diamondName,
-    options.dryRun
-  )
-  if (
-    existingDiamond.exists &&
-    existingDiamond.address &&
-    !existingDiamond.shouldRedeploy
-  ) {
-    consola.info(`⏭️  Skipping ${diamondName} (already deployed)`)
-    const version = await getContractVersion(diamondName)
+  if (diamondPlan.action === 'skip')
+    consola.info(
+      `\n⏭️  Skipping ${DIAMOND} (not named in --only and none recorded for ${network})`
+    )
+  else if (diamondPlan.action === 'reuse') {
+    consola.info(`\n⏭️  Skipping ${DIAMOND} (already deployed)`)
+    const version = await getContractVersion(DIAMOND)
     deploymentResults.push({
-      contract: diamondName,
-      address: existingDiamond.address,
+      contract: DIAMOND,
+      address: diamondPlan.address,
       version,
       txId: '',
       cost: 0,
@@ -310,22 +335,39 @@ async function deployCoreFacetsImpl(options: {
     })
   } else
     try {
+      consola.info(`\n💎 Deploying ${DIAMOND}...`)
       // Get owner address (deployer address)
       const ownerAddress = networkInfo.address
+      const ownerHex = tronAddressToHex(tronWeb, ownerAddress)
 
-      // Convert to hex format for constructor
-      const ownerHexRaw = tronWeb.address.toHex(ownerAddress)
-      const ownerHex = ownerHexRaw.startsWith('0x')
-        ? ownerHexRaw
-        : `0x${ownerHexRaw}`
+      const diamondCutFacet = facetAddresses['DiamondCutFacet']
+      if (!diamondCutFacet)
+        throw new Error(
+          `${DIAMOND} takes the DiamondCutFacet address, but DiamondCutFacet has no address in this run — its deployment failed, or --only did not name it. The diamond cannot be assembled without it.`
+        )
+
+      const diamondCutFacetHex = tronAddressToHex(
+        tronWeb,
+        diamondCutFacet.address
+      )
 
       consola.info(`Using owner address: ${ownerAddress} (hex: ${ownerHex})`)
+      consola.info(
+        `Using DiamondCutFacet: ${diamondCutFacet.address} (hex: ${diamondCutFacetHex})`
+      )
+
+      // Keyed by the same const the pre-flight probe counts, so adding a
+      // parameter there fails to compile until it is supplied here too.
+      const diamondArgs: DiamondConstructorArgs = {
+        owner: ownerHex,
+        diamondCutFacet: diamondCutFacetHex,
+      }
 
       // Deploy the Diamond
       const result = await deployContractWithLogging(
         deployer,
-        diamondName,
-        [ownerHex], // Pass owner address as constructor argument
+        DIAMOND,
+        DIAMOND_CONSTRUCTOR_PARAMS.map((param) => diamondArgs[param]),
         options.dryRun,
         network
       )
@@ -351,9 +393,9 @@ async function deployCoreFacetsImpl(options: {
     } catch (error: unknown) {
       const errorMessage =
         error instanceof Error ? error.message : String(error)
-      consola.error(`Failed to deploy ${diamondName}: ${errorMessage}`)
+      consola.error(`Failed to deploy ${DIAMOND}: ${errorMessage}`)
       deploymentResults.push({
-        contract: diamondName,
+        contract: DIAMOND,
         address: '',
         version: '',
         txId: '',
@@ -361,17 +403,6 @@ async function deployCoreFacetsImpl(options: {
         status: 'failed',
       })
     }
-
-  // If diamond already existed, still update the diamond JSON with facet addresses
-  if (existingDiamond.exists && existingDiamond.address && !options.dryRun) {
-    // Update diamond JSON files
-    const facetEntries = Object.entries(facetAddresses).map(([name, data]) => ({
-      name,
-      address: data.address,
-      version: data.version,
-    }))
-    await updateDiamondJsonBatch(facetEntries, network)
-  }
 
   // Use new utility for summary
   printDeploymentSummary(deploymentResults, options.dryRun)
@@ -382,6 +413,7 @@ async function deployCoreFacetsImpl(options: {
 }
 
 const deployCommand = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'deploy-core-facets',
     description: 'Deploy core facets to Tron network',
@@ -390,7 +422,6 @@ const deployCommand = defineCommand({
     dryRun: {
       type: 'boolean',
       description: 'Simulate deployment without executing',
-      default: false,
     },
     verbose: {
       type: 'boolean',
@@ -400,13 +431,27 @@ const deployCommand = defineCommand({
     delaySeconds: {
       type: 'string',
       description: 'Number of seconds to wait between deployments (default: 5)',
-      default: '5',
+    },
+    skipConfirmation: {
+      type: 'boolean',
+      description:
+        'Confirm a production deploy up front; production refuses to broadcast without it',
+    },
+    only: {
+      type: 'string',
+      description:
+        'Comma-separated core facets to deploy (e.g. DiamondLoupeFacet). A recorded LiFiDiamond is kept unless named here (with DiamondCutFacet); a named one is redeployed only with --forceRedeploy, since every diamond has the same code.',
+    },
+    forceRedeploy: {
+      type: 'boolean',
+      description:
+        'Deploy even when the recorded address holds this build, e.g. after a constructor argument changed; combine with --only',
     },
   },
   async run({ args }) {
     try {
       // Also check environment variables for backward compatibility
-      let dryRun = args.dryRun
+      let dryRun = flagIsOn(args.dryRun)
       let verbose = args.verbose
 
       try {
@@ -425,13 +470,13 @@ const deployCommand = defineCommand({
       let delaySeconds = 5 // default
       try {
         // First try command line argument
-        if (args.delaySeconds) {
-          const parsed = parseInt(args.delaySeconds, 10)
+        if (args.delaySeconds !== undefined) {
+          const parsed = parseInt(String(args.delaySeconds), 10)
           if (!isNaN(parsed) && parsed >= 0) {
             delaySeconds = parsed
           } else {
             consola.warn(
-              `Invalid delaySeconds value: ${args.delaySeconds}, using default: 5`
+              `Invalid delaySeconds value: "${args.delaySeconds}", using default: 5`
             )
           }
         }
@@ -443,6 +488,18 @@ const deployCommand = defineCommand({
         dryRun,
         verbose,
         delaySeconds,
+        skipConfirmation: readBooleanFlag(process.argv, {
+          camel: 'skipConfirmation',
+          kebab: 'skip-confirmation',
+        }),
+        forceRedeploy: readBooleanFlag(process.argv, {
+          camel: 'forceRedeploy',
+          kebab: 'force-redeploy',
+        }),
+        onlyContracts: args.only
+          ?.split(',')
+          .map((name) => name.trim())
+          .filter(Boolean),
       })
     } catch (error: unknown) {
       const errorMessage =

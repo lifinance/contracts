@@ -17,11 +17,9 @@ contract MockDepositCappedERC4626 is MockERC4626 {
 
     uint256 public depositCap = type(uint256).max;
 
-    constructor(
-        ERC20 _asset,
-        string memory _name,
-        string memory _symbol
-    ) MockERC4626(_asset, _name, _symbol) {}
+    constructor(ERC20 _asset, string memory _name, string memory _symbol)
+        MockERC4626(_asset, _name, _symbol)
+    { }
 
     function setDepositCap(uint256 _assets) external {
         depositCap = _assets;
@@ -41,19 +39,21 @@ contract MockDepositCappedERC4626 is MockERC4626 {
         return convertToShares(assetCap);
     }
 
-    function deposit(
-        uint256 assets,
-        address receiver
-    ) public override returns (uint256) {
+    function deposit(uint256 assets, address receiver)
+        public
+        override
+        returns (uint256)
+    {
         if (assets > maxDeposit(receiver)) revert DepositExceedsCap();
 
         return super.deposit(assets, receiver);
     }
 
-    function mint(
-        uint256 shares,
-        address receiver
-    ) public override returns (uint256) {
+    function mint(uint256 shares, address receiver)
+        public
+        override
+        returns (uint256)
+    {
         if (shares > maxMint(receiver)) revert DepositExceedsCap();
 
         return super.mint(shares, receiver);

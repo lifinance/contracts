@@ -1,6 +1,5 @@
-#!/usr/bin/env bun
-
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
+import { runMain } from '../deploy/safe/cli-flags'
 
 const main = defineCommand({
   meta: {

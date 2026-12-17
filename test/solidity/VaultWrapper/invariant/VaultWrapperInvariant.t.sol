@@ -3,10 +3,21 @@ pragma solidity ^0.8.29;
 
 import { MockERC20 } from "solmate/test/utils/mocks/MockERC20.sol";
 import { MockERC4626 } from "solmate/test/utils/mocks/MockERC4626.sol";
-import { FeeConfig, DeployParams, FeeReceiver } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { VaultWrapperFactoryStackBase } from "test/solidity/VaultWrapper/VaultWrapperFactoryStackBase.sol";
-import { VaultWrapperInvariantHandler, VaultWrapperCappedSourceInvariantHandler } from "test/solidity/VaultWrapper/invariant/VaultWrapperInvariantHandler.sol";
-import { MockLiquidityCappedERC4626 } from "test/solidity/VaultWrapper/mocks/MockLiquidityCappedERC4626.sol";
+import {
+    FeeConfig,
+    DeployParams,
+    FeeReceiver
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    VaultWrapperFactoryStackBase
+} from "test/solidity/VaultWrapper/VaultWrapperFactoryStackBase.sol";
+import {
+    VaultWrapperInvariantHandler,
+    VaultWrapperCappedSourceInvariantHandler
+} from "test/solidity/VaultWrapper/invariant/VaultWrapperInvariantHandler.sol";
+import {
+    MockLiquidityCappedERC4626
+} from "test/solidity/VaultWrapper/mocks/MockLiquidityCappedERC4626.sol";
 
 /// @notice Shared stateful invariant suite for the assembled vault wrapper (EXSC-421 / S12). A
 ///         handler drives randomized multi-actor sequences — deposits, mints, withdrawals,
@@ -50,9 +61,11 @@ abstract contract VaultWrapperInvariantBase is VaultWrapperFactoryStackBase {
     address internal integrator2 = makeAddr("integrator2");
 
     /// @dev Subclass seam: the underlying source under test. Base = plain unlimited mock.
-    function _deployUnderlying(
-        MockERC20 _asset
-    ) internal virtual returns (MockERC4626) {
+    function _deployUnderlying(MockERC20 _asset)
+        internal
+        virtual
+        returns (MockERC4626)
+    {
         return new MockERC4626(_asset, "Yield Token", "yTKN");
     }
 
@@ -62,14 +75,9 @@ abstract contract VaultWrapperInvariantBase is VaultWrapperFactoryStackBase {
         virtual
         returns (VaultWrapperInvariantHandler)
     {
-        return
-            new VaultWrapperInvariantHandler(
-                wrapper,
-                asset,
-                underlying,
-                factory,
-                vaultAdmin
-            );
+        return new VaultWrapperInvariantHandler(
+            wrapper, asset, underlying, factory, vaultAdmin
+        );
     }
 
     function setUp() public {
@@ -126,10 +134,9 @@ abstract contract VaultWrapperInvariantBase is VaultWrapperFactoryStackBase {
     ///      fee-share balance, and the three fee recipients), so total supply is fully
     ///      accounted for and none is silently minted or burned elsewhere.
     function invariant_shareSupplyFullyAccounted() public view {
-        uint256 sum = wrapper.balanceOf(address(wrapper)) +
-            wrapper.balanceOf(lifiRecipient) +
-            wrapper.balanceOf(integrator1) +
-            wrapper.balanceOf(integrator2);
+        uint256 sum = wrapper.balanceOf(address(wrapper))
+            + wrapper.balanceOf(lifiRecipient) + wrapper.balanceOf(integrator1)
+            + wrapper.balanceOf(integrator2);
         for (uint256 i; i < 3; ++i) {
             sum += wrapper.balanceOf(handler.actors(i));
         }
@@ -147,8 +154,7 @@ abstract contract VaultWrapperInvariantBase is VaultWrapperFactoryStackBase {
     ///      fail-on-revert proof that a `redeem` bounded to `maxRedeem` never reverts.
     function invariant_maxRedeemWithinSourceLiquidity() public view {
         uint256 realizable = adapter.maxWithdrawableValue(
-            address(underlying),
-            address(wrapper)
+            address(underlying), address(wrapper)
         );
         for (uint256 i; i < 3; ++i) {
             assertLe(
@@ -160,34 +166,25 @@ abstract contract VaultWrapperInvariantBase is VaultWrapperFactoryStackBase {
     }
 
     function _deployParams() private view returns (DeployParams memory) {
-        uint16[4] memory rates = [
-            PERF_RATE,
-            MGMT_RATE,
-            DEPOSIT_RATE,
-            WITHDRAWAL_RATE
-        ];
+        uint16[4] memory rates =
+            [PERF_RATE, MGMT_RATE, DEPOSIT_RATE, WITHDRAWAL_RATE];
         FeeReceiver[] memory receivers = new FeeReceiver[](2);
-        receivers[0] = FeeReceiver({
-            wallet: integrator1,
-            bps: RECEIVER_1_BPS
-        });
-        receivers[1] = FeeReceiver({
-            wallet: integrator2,
-            bps: RECEIVER_2_BPS
-        });
+        receivers[0] =
+            FeeReceiver({ wallet: integrator1, bps: RECEIVER_1_BPS });
+        receivers[1] =
+            FeeReceiver({ wallet: integrator2, bps: RECEIVER_2_BPS });
 
-        return
-            DeployParams({
-                namespace: bytes32("LI.FI-Earn"),
-                vaultWrapperAdmin: vaultAdmin,
-                adapter: address(adapter),
-                underlying: address(underlying),
-                nonce: 0,
-                fees: FeeConfig({ rateBps: rates }),
-                integratorShareBps: [SPLIT, SPLIT, SPLIT, SPLIT],
-                accessGate: address(0),
-                receivers: receivers
-            });
+        return DeployParams({
+            namespace: bytes32("LI.FI-Earn"),
+            vaultWrapperAdmin: vaultAdmin,
+            adapter: address(adapter),
+            underlying: address(underlying),
+            nonce: 0,
+            fees: FeeConfig({ rateBps: rates }),
+            integratorShareBps: [SPLIT, SPLIT, SPLIT, SPLIT],
+            accessGate: address(0),
+            receivers: receivers
+        });
     }
 
     /// @dev The handler entrypoints the fuzzer may call; the ghost/actor getters are excluded.
@@ -212,15 +209,17 @@ abstract contract VaultWrapperInvariantBase is VaultWrapperFactoryStackBase {
 }
 
 /// @notice Invariant suite over a plain ERC-4626 source with no liquidity limit.
-contract VaultWrapperInvariantTest is VaultWrapperInvariantBase {}
+contract VaultWrapperInvariantTest is VaultWrapperInvariantBase { }
 
 /// @notice Same invariant suite over a source whose withdrawal liquidity is fuzzed up and
 ///         down — proving the wrapper's liquidity-aware `max*` views never over-report and a
 ///         redeem within `maxRedeem` never reverts even as source liquidity shifts.
 contract VaultWrapperCappedSourceInvariantTest is VaultWrapperInvariantBase {
-    function _deployUnderlying(
-        MockERC20 _asset
-    ) internal override returns (MockERC4626) {
+    function _deployUnderlying(MockERC20 _asset)
+        internal
+        override
+        returns (MockERC4626)
+    {
         return new MockLiquidityCappedERC4626(_asset, "Yield Token", "yTKN");
     }
 
@@ -229,14 +228,9 @@ contract VaultWrapperCappedSourceInvariantTest is VaultWrapperInvariantBase {
         override
         returns (VaultWrapperInvariantHandler)
     {
-        return
-            new VaultWrapperCappedSourceInvariantHandler(
-                wrapper,
-                asset,
-                underlying,
-                factory,
-                vaultAdmin
-            );
+        return new VaultWrapperCappedSourceInvariantHandler(
+            wrapper, asset, underlying, factory, vaultAdmin
+        );
     }
 
     // `withdraw` is deliberately omitted: exact-out withdraw near `maxWithdraw` sits on a
@@ -260,8 +254,7 @@ contract VaultWrapperCappedSourceInvariantTest is VaultWrapperInvariantBase {
         selectors[6] = VaultWrapperInvariantHandler.warp.selector;
         selectors[7] = VaultWrapperInvariantHandler.setFee.selector;
         selectors[8] = VaultWrapperInvariantHandler.togglePause.selector;
-        selectors[9] = VaultWrapperCappedSourceInvariantHandler
-            .setLiquidity
-            .selector;
+        selectors[9] =
+        VaultWrapperCappedSourceInvariantHandler.setLiquidity.selector;
     }
 }

@@ -1,17 +1,20 @@
 # - Verify Floor-Compiler Build
-# - Compiles the deployed contracts (src/) with the minimum pragma compiler (solc 0.8.17)
-#   via the `solc_floor` profile in foundry.toml (every src/ file pins `pragma solidity ^0.8.17`).
+# - Compiles src/ and script/ with the minimum pragma compiler (solc 0.8.17) via the
+#   `solc_floor` profile in foundry.toml (every src/ file pins `pragma solidity ^0.8.17`).
 # - Catches PRs that introduce syntax/features requiring a newer solc: the default profile
 #   pins 0.8.29, so such code would otherwise compile green and silently raise the real floor.
-# - Path-gated: the build job runs only when files that can affect src/ compilation change.
+# - Path-gated: the build job runs only when files that can affect that build change.
 #   A `solc-floor-build-required` aggregator job always reports a final status so this
 #   workflow can stay a required check on `main` branch protection even when the build
 #   job is skipped (see `.agents/rules/500-github-actions.md`).
-# - The profile skips test/script (they trip the legacy pipeline's "stack too deep", a
-#   codegen limit unrelated to floor-feature detection) and matches production codegen.
-# - The Earn Vault Wrapper (src/VaultWrapper/**) is on OpenZeppelin v5 and pins `^0.8.29`,
-#   matching the default compile version, so the ordinary build already floor-checks it;
-#   it is skipped by the `solc_floor` profile (which can only compile the 0.8.17 floor).
+# - script/ is in scope because the london deploy compiles it under this profile. The skip
+#   lives on the command line rather than in the profile, and matches the one the deploy
+#   builds use (`prepareGroupBuild`, `ensureStandardArtifactForSalt`), so nothing a london
+#   deploy compiles is outside this job. `test/**` as a glob, not the `test` alias: the
+#   alias only skips `.t.sol` and would leave the helpers under test/solidity/utils in.
+# - The Earn Vault Wrapper (src/VaultWrapper/** and its deploy scripts) pins `^0.8.29`, the
+#   default compile version, so the ordinary build already floor-checks it. The `solc_floor`
+#   profile skips it, for this job and for the london deploys alike.
 
 name: Verify Floor-Compiler Build
 on:
@@ -48,18 +51,19 @@ jobs:
     outputs:
       forge: ${{ steps.filter.outputs.forge }}
     steps:
-      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false # read-only job; no authenticated git ops after checkout
       - name: Detect relevant changes
         id: filter
-        uses: dorny/paths-filter@de90cc6fb38fc0963ad72b210f1f284cd68cea36 # v3.0.2
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
             forge:
               - 'foundry.toml'
               - 'remappings.txt'
               - 'src/**'
+              - 'script/**/*.sol'
               - 'lib/**'
               - '.gitmodules'
               - '.github/workflows/solc-floor-build.yml'
@@ -83,7 +87,7 @@ jobs:
     permissions:
       contents: read # required to fetch repository contents and submodules
     steps:
-      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
           persist-credentials: false # forge install/build need no authenticated git ops after checkout
@@ -94,13 +98,12 @@ jobs:
       - name: Install forge Dependencies
         run: forge install
 
-      - name: Build src/ with floor compiler (solc 0.8.17)
-        # The `solc_floor` profile pins solc 0.8.17 + evm london and skips test/script.
-        # A failure here means a src/ contract uses a language/syntax feature newer than
-        # the `^0.8.17` floor it declares.
+      - name: Build with floor compiler (solc 0.8.17)
+        # The `solc_floor` profile pins solc 0.8.17 + evm london. A failure here means a file
+        # uses a language/syntax feature newer than the `^0.8.17` floor it declares.
         env:
           FOUNDRY_PROFILE: solc_floor
-        run: forge build
+        run: forge build --skip 'test/**'
 
   solc-floor-build-required:
     # Aggregator job for branch protection. Reports green when the heavy job

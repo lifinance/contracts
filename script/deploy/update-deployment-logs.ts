@@ -1,5 +1,3 @@
-#!/usr/bin/env bun
-
 /**
  * Update Deployment Logs
  *
@@ -12,7 +10,7 @@ import { readFileSync } from 'fs'
 import path from 'path'
 import { createInterface } from 'readline'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import {
   type Collection,
@@ -27,13 +25,19 @@ import { getEnvVar } from '../utils/utils'
 
 import { createDefaultCache } from './shared/deployment-cache'
 import {
+  buildDeploymentUpsert,
+  captureRecordProvenance,
   deploymentRecordEqFilter,
-  getCurrentGitCommitHash,
+  describeDirtyTree,
+  provenanceUpdate,
   type IDeploymentRecord,
   type IUpdateConfig,
   mongoEq,
   RecordTransformer,
 } from './shared/mongo-log-utils'
+import { codehashFromArgs } from './shared/record-codehash'
+import { resolveRecordsToFlag } from './shared/resolve-records-to-flag'
+import { runMain } from './safe/cli-flags'
 
 // Interface for index specifications with old names
 interface IIndexSpec {
@@ -165,9 +169,13 @@ class DeploymentLogManager {
         // Create the new index if it doesn't exist
         if (!existingIndexNames.has(indexSpec.name))
           try {
-            await this.collection.createIndex(indexSpec.key, {
-              name: indexSpec.name,
-            })
+            await this.collection.createIndex(
+              indexSpec.key,
+              {
+                name: indexSpec.name,
+              },
+              undefined
+            )
             consola.info(`Created index: ${indexSpec.name}`)
           } catch (error: any) {
             // If it fails due to duplicate key pattern, that's okay
@@ -188,42 +196,7 @@ class DeploymentLogManager {
   public async upsertDeployment(record: IDeploymentRecord): Promise<void> {
     if (!this.collection) throw new Error('Collection not initialized')
 
-    const filter = {
-      contractName: mongoEq(record.contractName),
-      network: mongoEq(record.network),
-      version: mongoEq(record.version),
-      address: mongoEq(record.address),
-    }
-
-    const update = {
-      $set: {
-        contractName: record.contractName,
-        network: record.network,
-        version: record.version,
-        address: record.address,
-        optimizerRuns: record.optimizerRuns,
-        timestamp: record.timestamp,
-        constructorArgs: record.constructorArgs,
-        salt: record.salt,
-        verified: record.verified,
-        solcVersion: record.solcVersion,
-        evmVersion: record.evmVersion,
-        zkSolcVersion: record.zkSolcVersion,
-        // Never blank a hash: the add CLI writes hashes to Mongo only, so a
-        // JSON-sourced record without one must not erase the Mongo value
-        ...(record.gitCommitHash
-          ? { gitCommitHash: record.gitCommitHash }
-          : {}),
-        contractNetworkKey: record.contractNetworkKey,
-        contractVersionKey: record.contractVersionKey,
-        updatedAt: new Date(),
-      },
-      $setOnInsert: {
-        createdAt: new Date(),
-        // Fresh inserts still carry the field: '' = "predates EXSC-330"
-        ...(record.gitCommitHash ? {} : { gitCommitHash: '' }),
-      },
-    }
+    const { filter, update } = buildDeploymentUpsert(record)
 
     await this.collection.updateOne(filter, update, { upsert: true })
   }
@@ -259,19 +232,14 @@ class DeploymentLogManager {
             solcVersion: record.solcVersion ?? '',
             evmVersion: record.evmVersion ?? '',
             zkSolcVersion: record.zkSolcVersion ?? '',
-            // Exception to JSON-is-source-of-truth: the add CLI writes hashes
-            // to Mongo only, so a JSON record without one must not erase it
-            ...(record.gitCommitHash
-              ? { gitCommitHash: record.gitCommitHash }
-              : {}),
+            ...provenanceUpdate(record).set,
             contractNetworkKey: record.contractNetworkKey,
             contractVersionKey: record.contractVersionKey,
             updatedAt: new Date(),
           },
           $setOnInsert: {
             createdAt: new Date(),
-            // Fresh inserts still carry the field: '' = "predates EXSC-330"
-            ...(record.gitCommitHash ? {} : { gitCommitHash: '' }),
+            ...provenanceUpdate(record).setOnInsert,
           },
         },
         upsert: true,
@@ -715,6 +683,37 @@ const addCommand = defineCommand({
       description: 'EVM version',
       required: false,
     },
+    codehash: {
+      type: 'string',
+      description:
+        'keccak of the exact runtime bytes observed at the address after the deploy',
+      required: false,
+    },
+    'masked-codehash': {
+      type: 'string',
+      description:
+        'keccak of those bytes after the metadata trailer came off and immutables were masked',
+      required: false,
+    },
+    'code-byte-length': {
+      type: 'string',
+      description: 'Runtime code length as deployed, before any stripping',
+      required: false,
+    },
+    'masked-byte-count': {
+      type: 'string',
+      description: 'Bytes excluded from the masked codehash as immutables',
+      required: false,
+    },
+    dryRun: {
+      type: 'boolean',
+      // Every sibling flag here is kebab-cased, so `--dry-run` is the spelling a
+      // caller reaches for, and a `--dry-run` silently read as `false` would
+      // make a dry run a real write.
+      alias: 'dry-run',
+      description:
+        'Print the upsert that would be applied, without connecting to MongoDB',
+    },
   },
   async run({ args }) {
     // Validate environment
@@ -728,6 +727,30 @@ const addCommand = defineCommand({
       consola.error('Verified must be either "true" or "false"')
       process.exit(1)
     }
+
+    const asString = (value: unknown): string | undefined =>
+      typeof value === 'string' ? value : undefined
+    const codehashDecision = codehashFromArgs({
+      codehash: asString(args.codehash),
+      'masked-codehash': asString(args['masked-codehash']),
+      'code-byte-length': asString(args['code-byte-length']),
+      'masked-byte-count': asString(args['masked-byte-count']),
+    })
+    // Info on stdout, and a zero exit: this runs after the deploy, and
+    // `logContractDeploymentInfo` discards stderr unless DEBUG is set and reads
+    // any non-zero status as "the record did not land" — so an error here would
+    // abort the deploy over a field it never asked for, with the reason hidden.
+    if (codehashDecision.requested && !codehashDecision.recordable)
+      consola.info(
+        `Not recording a codehash: ${codehashDecision.reason}. The rest of the record is still being written.`
+      )
+
+    const { captureErrors, ...provenanceFields } = captureRecordProvenance()
+    // Info, not warn: `logContractDeploymentInfo` runs this command with
+    // stderr discarded unless DEBUG is set, and consola sends warnings there —
+    // so a warning about the tree a deploy came from would never be seen.
+    for (const problem of captureErrors ?? [])
+      consola.info(`Provenance capture problem: ${problem}`)
 
     // Create deployment record
     const record: IDeploymentRecord = {
@@ -747,11 +770,36 @@ const addCommand = defineCommand({
         typeof args['zk-solc-version'] === 'string'
           ? args['zk-solc-version']
           : '',
-      gitCommitHash: getCurrentGitCommitHash(),
+      ...provenanceFields,
+      ...(codehashDecision.requested && codehashDecision.recordable
+        ? { codehash: codehashDecision.codehash }
+        : {}),
       createdAt: new Date(),
       updatedAt: new Date(),
       contractNetworkKey: `${args.contract}-${args.network}`,
       contractVersionKey: `${args.contract}-${args.version}`,
+    }
+
+    consola.info(
+      `Deployment provenance: branch ${record.gitBranch}, actor ${
+        record.actor
+      }, dirty ${describeDirtyTree(record)}`
+    )
+    if (record.dirtyTreeScoped?.length)
+      consola.info(
+        `Deployed from a dirty tree: ${record.dirtyTreeScoped.join(', ')}${
+          record.dirtyTreeTruncated ? ', …' : ''
+        }`
+      )
+
+    if (args.dryRun) {
+      consola.info('Dry run: nothing was written to MongoDB')
+      // The upsert, not just the record, because that is what a reviewer needs
+      // to see: which provenance fields reach `$set` and which only `$setOnInsert`.
+      process.stdout.write(
+        `${JSON.stringify(buildDeploymentUpsert(record), null, 2)}\n`
+      )
+      return
     }
 
     const manager = new DeploymentLogManager(
@@ -932,6 +980,97 @@ const updateCommand = defineCommand({
   },
 })
 
+/**
+ * Flags an already-recorded deployment as verified on its block explorer.
+ *
+ * Separate from `update` because the caller that needs this — a verification
+ * run — knows the address it just submitted but not the version the record
+ * carries, and `update` matches on version. Resolving it here keeps the version
+ * out of the verifier's hands, where reading it from local source could
+ * disagree with what was deployed: the Tron fork carries `-tron` versions that
+ * `main` does not.
+ */
+const markVerifiedCommand = defineCommand({
+  meta: {
+    name: 'mark-verified',
+    description: 'Flag an existing deployment record as explorer-verified',
+  },
+  args: {
+    env: {
+      type: 'string',
+      description: 'Environment (staging or production)',
+      default: 'production',
+    },
+    contract: {
+      type: 'string',
+      description: 'Contract name',
+      required: true,
+    },
+    network: {
+      type: 'string',
+      description: 'Network name',
+      required: true,
+    },
+    address: {
+      type: 'string',
+      description: 'Address that was verified, spelled as the record spells it',
+      required: true,
+    },
+  },
+  async run({ args }) {
+    if (args.env !== 'staging' && args.env !== 'production') {
+      consola.error('Environment must be either "staging" or "production"')
+      process.exit(1)
+    }
+
+    const manager = new DeploymentLogManager(
+      config,
+      args.env as keyof typeof EnvironmentEnum
+    )
+
+    let exitCode = 0
+    try {
+      await manager.connect()
+      const records = resolveRecordsToFlag(
+        await manager.queryDeployments({
+          contractName: args.contract,
+          network: args.network,
+        }),
+        args.contract,
+        args.network,
+        args.address
+      )
+      for (const record of records)
+        await manager.updateDeployment(
+          args.contract,
+          args.network,
+          record.version,
+          record.address,
+          { verified: true }
+        )
+      // Kept out of the exit code: the records are written by this point and
+      // the cache is derived from them, so failing here would tell the caller
+      // the contract is still unflagged when it is not.
+      try {
+        await invalidateDeploymentCache(
+          args.env as keyof typeof EnvironmentEnum
+        )
+      } catch (error) {
+        consola.warn(
+          `Flagged ${args.contract} on ${args.network}, but the deployment cache was not invalidated:`,
+          error
+        )
+      }
+    } catch (error) {
+      consola.error('Mark-verified operation failed:', error)
+      exitCode = 1
+    } finally {
+      await manager.disconnect()
+    }
+    if (exitCode !== 0) process.exit(exitCode)
+  },
+})
+
 // Define create-indexes command
 const createIndexesCommand = defineCommand({
   meta: {
@@ -985,6 +1124,7 @@ const main = defineCommand({
     sync: syncCommand,
     add: addCommand,
     update: updateCommand,
+    'mark-verified': markVerifiedCommand,
     'create-indexes': createIndexesCommand,
   },
 })

@@ -2,14 +2,25 @@
 pragma solidity ^0.8.29;
 
 import { Test } from "forge-std/Test.sol";
-import { UpgradeableBeacon } from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
+import {
+    UpgradeableBeacon
+} from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
 import { MockERC20 } from "solmate/test/utils/mocks/MockERC20.sol";
 import { MockERC4626 } from "solmate/test/utils/mocks/MockERC4626.sol";
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
-import { LiFiVaultWrapperFactory } from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
+import {
+    LiFiVaultWrapperFactory
+} from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
 import { ERC4626Adapter } from "lifi/VaultWrapper/adapters/ERC4626Adapter.sol";
-import { FeeType, FeeConfig, DeployParams, FeeReceiver } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { VaultWrapperFactoryDeployer } from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
+import {
+    FeeType,
+    FeeConfig,
+    DeployParams,
+    FeeReceiver
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    VaultWrapperFactoryDeployer
+} from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
 
 interface IReenterHook {
     function onTokensReceived() external;
@@ -21,16 +32,17 @@ interface IReenterHook {
 contract ReenteringHookERC20 is MockERC20 {
     address public hookTarget;
 
-    constructor() MockERC20("Hook", "HK", 18) {}
+    constructor() MockERC20("Hook", "HK", 18) { }
 
     function setHookTarget(address _target) external {
         hookTarget = _target;
     }
 
-    function transfer(
-        address _to,
-        uint256 _amount
-    ) public override returns (bool ok) {
+    function transfer(address _to, uint256 _amount)
+        public
+        override
+        returns (bool ok)
+    {
         ok = super.transfer(_to, _amount);
         if (hookTarget != address(0) && _to == hookTarget) {
             IReenterHook(_to).onTokensReceived();
@@ -93,11 +105,7 @@ contract VaultWrapperFeeReentrancyTest is Test {
         ownerHook = new ReenteringFeeOwner();
 
         (beacon, factory) = VaultWrapperFactoryDeployer.deploy(
-            address(this),
-            owner,
-            makeAddr("pauser"),
-            onboarder,
-            lifiRecipient
+            address(this), owner, makeAddr("pauser"), onboarder, lifiRecipient
         );
 
         vm.startPrank(owner);
@@ -111,10 +119,7 @@ contract VaultWrapperFeeReentrancyTest is Test {
         // receiver, so paying it its asset-side share fires the hook mid-distribution.
         uint16[4] memory rates = [uint16(0), 0, DEP_RATE, WD_RATE];
         FeeReceiver[] memory receivers = new FeeReceiver[](1);
-        receivers[0] = FeeReceiver({
-            wallet: address(ownerHook),
-            bps: 10_000
-        });
+        receivers[0] = FeeReceiver({ wallet: address(ownerHook), bps: 10_000 });
 
         vm.prank(onboarder);
         wrapper = LiFiVaultWrapper(

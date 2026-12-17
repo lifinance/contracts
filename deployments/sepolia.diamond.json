@@ -25,9 +25,9 @@
         "Name": "GenericSwapFacetV3",
         "Version": "2.0.0"
       },
-      "0x8c0D29040A236C8f4b3d3d4f37EaFC2708BE2690": {
+      "0xe99dB2d1D4942C4e1146519314F3d9eBdbc51c8E": {
         "Name": "LiFiIntentEscrowFacetV2",
-        "Version": "1.0.0"
+        "Version": "2.0.0"
       },
       "0x66ceb8416d34e922b3DD31c40628f63Eb56dA481": {
         "Name": "OwnershipFacet",
@@ -44,6 +44,14 @@
       "0xFA322A170966A6e81B1317f01432C885988C661c": {
         "Name": "WithdrawFacet",
         "Version": "1.0.0"
+      },
+      "0x50eB18E9fE614654780B8d173bB900D327053Eb9": {
+        "Name": "AcrossFacetV4",
+        "Version": "1.0.0"
+      },
+      "0xc77CE9338a8Bc180930e0a2bd1427DA8202aD314": {
+        "Name": "AttestedBridgeFacet",
+        "Version": "1.0.0"
       }
     },
     "Periphery": {
@@ -58,7 +66,7 @@
       "Patcher": "",
       "Permit2Proxy": "0xBC2fEd259E6868c85987EDe6bCD2b1C3B9b3C4Bd",
       "ReceiverAcrossV3": "",
-      "ReceiverAcrossV4": "",
+      "ReceiverAcrossV4": "0x51Cd54Fab6Bc72c4c313C7d2DD4E0bE1A4390f44",
       "ReceiverChainflip": "",
       "ReceiverOIF": "0xb12f19241600F50d6429d3bB69A45201eE9e168A",
       "ReceiverStargateV2": "",

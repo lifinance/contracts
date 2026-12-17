@@ -7,7 +7,7 @@ import {
   type Address,
 } from 'viem'
 
-import 'dotenv/config'
+import '../../utils/loadEnv'
 
 import networksConfig from '../../../config/networks.json'
 import {
@@ -610,7 +610,7 @@ async function main() {
 
   // Process all networks in parallel
   const networkResults = await Promise.all(
-    networksToCheck.map((networkName) => {
+    networksToCheck.map(async (networkName) => {
       const networkConfig = networks[networkName]
       if (!networkConfig) {
         const errorStatus: INetworkStatus = {

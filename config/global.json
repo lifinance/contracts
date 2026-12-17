@@ -38,9 +38,9 @@
     "0xb05E63458A51731Aad26BdcD6E12246330E6095F",
     "0x518ee3D0F8AC59deDAc278859A7B8bc13dA360Dc",
     "0x042727b75C80326F3488a6CEd46775EDCe8f1940",
-    "0xFF0cC7DdcE415293c5dE85b8737bC487eff176cF",
     "0xe5552E1a40cBcB95b4905d92907336C06681280c",
-    "0x9740A8E0197689d144B19DA4bDc9eF65fEf11Cda"
+    "0x9740A8E0197689d144B19DA4bDc9eF65fEf11Cda",
+    "0x90D57D459D6d4CA614d7958aEAE794C917a80Db7"
   ],
   "coreFacets": [
     "AccessManagerFacet",
@@ -76,6 +76,10 @@
       {
         "selector": "0x0e8ae67f",
         "signature": "forwardNativeFees((address,uint256)[])"
+      },
+      {
+        "selector": "0x39db035e",
+        "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
       }
     ],
     "GasZipPeriphery": [
@@ -145,14 +149,39 @@
   },
   "whitelistPeripheryNetworks": {
     "LiFiDEXAggregator": [
-      "bob",
-      "lens",
-      "lisk",
-      "opbnb",
       "vana",
       "viction",
       "worldchain"
     ]
+  },
+  "attestableSelectors": {
+    "networks": [
+      "arbitrum",
+      "arbitrumsepolia",
+      "arc",
+      "avalanche",
+      "base",
+      "basesepolia",
+      "bsc",
+      "elysium",
+      "hyperevm",
+      "mainnet",
+      "optimism",
+      "pharos",
+      "plasma",
+      "polygon",
+      "robinhood",
+      "sepolia",
+      "tempo"
+    ],
+    "selectors": {
+      "0xa1f1ce43": "AcrossFacetV4.startBridgeTokensViaAcrossV4((bytes32,string,string,address,address,address,uint256,uint256,bool,bool),(bytes32,bytes32,bytes32,bytes32,uint256,uint128,bytes32,uint32,uint32,uint32,bytes))",
+      "0x1794958f": "AcrossFacetV4.swapAndStartBridgeTokensViaAcrossV4((bytes32,string,string,address,address,address,uint256,uint256,bool,bool),(address,address,address,address,uint256,bytes,bool)[],(bytes32,bytes32,bytes32,bytes32,uint256,uint128,bytes32,uint32,uint32,uint32,bytes))",
+      "0x7dbcf1d9": "LiFiIntentEscrowFacetV2.startBridgeTokensViaLiFiIntentEscrowV2((bytes32,string,string,address,address,address,uint256,uint256,bool,bool),(bytes32,bytes32,address,uint256,uint32,uint32,address,bytes32,bytes32,bytes32,uint128,(address,address,address,address,uint256,bytes,bool)[],bytes))",
+      "0x6d21c5df": "LiFiIntentEscrowFacetV2.swapAndStartBridgeTokensViaLiFiIntentEscrowV2((bytes32,string,string,address,address,address,uint256,uint256,bool,bool),(address,address,address,address,uint256,bytes,bool)[],(bytes32,bytes32,address,uint256,uint32,uint32,address,bytes32,bytes32,bytes32,uint128,(address,address,address,address,uint256,bytes,bool)[],bytes))",
+      "0xf434d6ca": "PolymerCCTPFacet.startBridgeTokensViaPolymerCCTP((bytes32,string,string,address,address,address,uint256,uint256,bool,bool),(uint256,uint256,bytes32,bytes32,uint32,address,bytes))",
+      "0x17917a4e": "PolymerCCTPFacet.swapAndStartBridgeTokensViaPolymerCCTP((bytes32,string,string,address,address,address,uint256,uint256,bool,bool),(address,address,address,address,uint256,bytes,bool)[],(uint256,uint256,bytes32,bytes32,uint32,address,bytes))"
+    }
   },
   "facetPeripheryCouplings": {
     "AcrossFacetV4": {
@@ -164,6 +193,10 @@
     },
     "AcrossV4SwapFacet": {
       "requires": "ReceiverAcrossV4"
+    },
+    "AttestedBridgeFacet": {
+      "requires": "BridgeAttester",
+      "devNotes": "startBridgeAttested reverts AttesterNotRegistered until the Intent Factory BridgeCommitmentLedger is registered under BridgeAttester."
     },
     "ChainflipFacet": {
       "requires": "ReceiverChainflip"

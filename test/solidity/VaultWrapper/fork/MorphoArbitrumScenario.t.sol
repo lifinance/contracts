@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: LGPL-3.0-only
 pragma solidity ^0.8.29;
 
-import { ILiFiVaultWrapper } from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapper.sol";
-import { LibVaultWrapperMath } from "lifi/VaultWrapper/libraries/LibVaultWrapperMath.sol";
+import {
+    ILiFiVaultWrapper
+} from "lifi/VaultWrapper/interfaces/ILiFiVaultWrapper.sol";
+import {
+    LibVaultWrapperMath
+} from "lifi/VaultWrapper/libraries/LibVaultWrapperMath.sol";
 import { FeeType } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { VaultWrapperForkTestBase } from "test/solidity/VaultWrapper/fork/VaultWrapperForkTestBase.sol";
+import {
+    VaultWrapperForkTestBase
+} from "test/solidity/VaultWrapper/fork/VaultWrapperForkTestBase.sol";
 
 /// @notice Multi-actor scenario (EXSC-421 / S12) run over a REAL MetaMorpho vault on
 ///         Arbitrum. Three depositors enter and exit across ~180-day warps while all four
@@ -99,26 +105,21 @@ contract MorphoArbitrumScenarioTest is VaultWrapperForkTestBase {
         _redeem(alice, wrapper.maxRedeem(alice));
 
         assertGt(
-            asset.balanceOf(alice),
-            balBefore,
-            "withdrawal blocked by pause"
+            asset.balanceOf(alice), balBefore, "withdrawal blocked by pause"
         );
     }
 
     /// @dev Deposits `_assets`, asserting the deposit fee exactly and the crystallized
     ///      dilution against an independent recomputation; returns the dilution charged.
-    function _enter(
-        address _from,
-        uint256 _assets
-    ) internal returns (uint256 dilution) {
+    function _enter(address _from, uint256 _assets)
+        internal
+        returns (uint256 dilution)
+    {
         uint256 expectedDilution = _expectedDilution(
-            wrapper.totalSupply(),
-            wrapper.totalAssets()
+            wrapper.totalSupply(), wrapper.totalAssets()
         );
-        uint256 expectedFee = LibVaultWrapperMath.feeOnTotal(
-            _assets,
-            DEPOSIT_RATE
-        );
+        uint256 expectedFee =
+            LibVaultWrapperMath.feeOnTotal(_assets, DEPOSIT_RATE);
         uint256 sharesBefore = _accruedFeeShares();
         uint256 assetsBefore = _accruedFeeAssets();
         uint256 hwmBefore = wrapper.perfHighWaterMarkPps();
@@ -147,19 +148,15 @@ contract MorphoArbitrumScenarioTest is VaultWrapperForkTestBase {
     /// @dev Redeems `_shares`, asserting the crystallized dilution exactly and the withdrawal
     ///      fee (net-of-overage) against the assets actually paid out.
     function _exit(address _from, uint256 _shares) internal {
-        uint256 expectedDilution = _expectedDilution(
-            wrapper.totalSupply(),
-            wrapper.totalAssets()
-        );
+        uint256 expectedDilution =
+            _expectedDilution(wrapper.totalSupply(), wrapper.totalAssets());
         uint256 sharesBefore = _accruedFeeShares();
         uint256 assetsBefore = _accruedFeeAssets();
         uint256 hwmBefore = wrapper.perfHighWaterMarkPps();
 
         uint256 received = _redeem(_from, _shares);
-        uint256 expectedFee = LibVaultWrapperMath.feeOnRaw(
-            received,
-            WITHDRAWAL_RATE
-        );
+        uint256 expectedFee =
+            LibVaultWrapperMath.feeOnRaw(received, WITHDRAWAL_RATE);
 
         assertEq(
             _accruedFeeShares() - sharesBefore,
@@ -224,13 +221,12 @@ contract MorphoArbitrumScenarioTest is VaultWrapperForkTestBase {
         uint256 _lifiPart,
         uint256 _integratorPart
     ) internal pure {
-        uint256 wallet2 = (_integratorPart * RECEIVER_2_BPS) / 10_000;
+        uint256 wallet2 =
+            (_integratorPart * RECEIVER_2_BPS) / 10_000;
         assertEq(_lifiBal, _lifiPart, "lifi payout mismatch");
         assertEq(_wallet2Bal, wallet2, "wallet2 payout mismatch");
         assertEq(
-            _wallet1Bal,
-            _integratorPart - wallet2,
-            "wallet1 payout mismatch"
+            _wallet1Bal, _integratorPart - wallet2, "wallet1 payout mismatch"
         );
     }
 
@@ -266,19 +262,13 @@ contract MorphoArbitrumScenarioTest is VaultWrapperForkTestBase {
             "idle assets stranded"
         );
 
-        uint256 sumFinal = asset.balanceOf(alice) +
-            asset.balanceOf(bob) +
-            asset.balanceOf(carol) +
-            asset.balanceOf(lifiRecipient) +
-            asset.balanceOf(integrator1) +
-            asset.balanceOf(integrator2) +
-            asset.balanceOf(address(wrapper)) +
-            wrapper.totalAssets();
+        uint256 sumFinal = asset.balanceOf(alice) + asset.balanceOf(bob)
+            + asset.balanceOf(carol) + asset.balanceOf(lifiRecipient)
+            + asset.balanceOf(integrator1) + asset.balanceOf(integrator2)
+            + asset.balanceOf(address(wrapper)) + wrapper.totalAssets();
 
         assertGt(
-            sumFinal,
-            3 * FUNDING,
-            "value destroyed or no yield distributed"
+            sumFinal, 3 * FUNDING, "value destroyed or no yield distributed"
         );
     }
 }

@@ -12,7 +12,6 @@
 # - create function that checks if contract is deployed (get bytecode, predict address, check bytecode at address)
 # - return master log to store all deployments (and return latest when inquired)
 # - add use case to only remove a facet
-# - check if use case 4 will also check if a contract is added to diamond already
 # - create use case to deploy and add all periphery (or check if target state use case covers it)
 # - merging two branches with deployments in same network (does it cause merge-conflicts?)
 
@@ -31,6 +30,9 @@ scriptMaster() {
   echo "[info] loading required resources and compiling contracts"
 
   # load env variables
+  # Before `source .env`: the env file blanks what the caller exported.
+  # shellcheck disable=SC1091
+  source script/deploy/shared/captureProposalIntent.sh
   source .env
 
   # load deploy script & helper functions
@@ -39,12 +41,14 @@ scriptMaster() {
   source script/helperFunctions.sh
   source script/deploy/deployFacetAndAddToDiamond.sh
   source script/deploy/deployPeripheryContracts.sh
-  source script/deploy/deployUpgradesToSAFE.sh
   for script in script/tasks/*.sh; do [ -f "$script" ] && source "$script"; done # sources all script in folder script/tasks/
 
   # make sure that all compiled artifacts are current
   if [[ "$COMPILE_ON_STARTUP" == "true" ]]; then
-    forge build
+    if ! assertFoundryVersionOrFail; then
+      return 1
+    fi
+    forge build --skip 'test/**'
   fi
 
   # Warn when SEND_PROPOSALS_DIRECTLY_TO_DIAMOND=true: scripts will send directly to diamond instead of proposing to Safe; use only for new production networks before ownership transfer
@@ -109,16 +113,13 @@ scriptMaster() {
       "1) Deploy one specific contract to one network" \
       "2) Deploy one specific contract to all (not-excluded) networks (=new contract)" \
       "3) Deploy all contracts to one selected network (=new network)" \
-      "4) Deploy all (missing) contracts for all networks (actual vs. target) - NOT YET ACTIVATED" \
       "5) Execute a script" \
       "6) EMERGENCY >> Remove a facet or pause the whole diamond" \
-      "7) Batch update _targetState.json file" \
+      "7) Add or update contract entries in _targetState.json" \
       "8) Verify all unverified contracts" \
       "9) Review deploy status (vs. target state)" \
-      "10) Create updated target state from Google Docs (STAGING or PRODUCTION)" \
       "11) Update diamond log(s)" \
-      "12) Propose upgrade TX to Gnosis SAFE" \
-      "13) Remove facets or periphery from diamond"
+      "12) Remove facets or periphery from diamond"
   )
 
   #---------------------------------------------------------------------------------------------------------------------
@@ -148,7 +149,10 @@ scriptMaster() {
       # Use zksync specific scripts
       DEPLOY_SCRIPT_DIRECTORY="script/deploy/zksync/"
       # Check if the foundry-zksync binaries exist, if not fetch them
-      install_foundry_zksync
+      if ! install_foundry_zksync; then
+        error "failed to install or verify foundry-zksync"
+        return 1
+      fi
       # get user-selected deploy script and contract from list
       SCRIPT=$(ls -1 "$DEPLOY_SCRIPT_DIRECTORY" | sed -e 's/\.zksync.s.sol$//' | grep 'Deploy' | gum filter --placeholder "Deploy Script")
     else
@@ -247,8 +251,6 @@ scriptMaster() {
       echo "[info] <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<< network $NETWORK done"
     done
 
-    playNotificationSound
-
   #---------------------------------------------------------------------------------------------------------------------
   # use case 3: Deploy all contracts to one selected network (=new network)
   elif [[ "$SELECTION" == "3)"* ]]; then
@@ -266,30 +268,13 @@ scriptMaster() {
     # check if last command was executed successfully, otherwise exit script with error message
     checkFailure $? "deploy all contracts to network $NETWORK"
 
-    playNotificationSound
-
-  #---------------------------------------------------------------------------------------------------------------------
-  # use case 4: Deploy all (missing) contracts for all networks (actual vs. target)
-  elif [[ "$SELECTION" == "4)"* ]]; then
-    echo ""
-    echo "[info] selected use case: Deploy all (missing) contracts for all networks"
-
-    error "this use case is not yet implemented"
-    exit 1
-
-    #TODO: activate once log and target state are populated
-    # go through each entry in target state and check if contract is deployed in correct version
-    # updateAllContractsToTargetState
-
-    playNotificationSound
-
   #---------------------------------------------------------------------------------------------------------------------
   # use case 5: Execute a script
   elif [[ "$SELECTION" == "5)"* ]]; then
     echo ""
     # Task scripts come in two flavors:
     # - *.sh: sourced functions (called via eval <functionName>)
-    # - *.ts: TypeScript scripts (run via bun <file> ...)
+    # - *.ts: TypeScript scripts (run via bunx tsx <file> ...)
     SCRIPT=$(ls -1p "$TASKS_SCRIPT_DIRECTORY" | grep -v "/$" | gum filter --placeholder "Please select the script you would like to execute: ")
     if [[ -z "$SCRIPT" ]]; then
       error "invalid value selected - exiting script now"
@@ -304,7 +289,7 @@ scriptMaster() {
       local FUNCTION_NAME="${SCRIPT%.sh}"
       eval "$FUNCTION_NAME" '""' "$ENVIRONMENT"
     elif [[ "$SCRIPT" == *.ts ]]; then
-      bun "${TASKS_SCRIPT_DIRECTORY}${SCRIPT}" --environment "$ENVIRONMENT"
+      bunx tsx "${TASKS_SCRIPT_DIRECTORY}${SCRIPT}" --environment "$ENVIRONMENT"
     else
       error "unsupported script type selected: $SCRIPT"
       exit 1
@@ -319,13 +304,11 @@ scriptMaster() {
     # execute the emergency script
     eval "diamondEMERGENCYPause" '""' "$ENVIRONMENT"
 
-    playNotificationSound
-
   #---------------------------------------------------------------------------------------------------------------------
-  # use case 6: Update _targetState.json file
+  # use case 7: Add or update contract entries in _targetState.json
   elif [[ "$SELECTION" == "7)"* ]]; then
     echo ""
-    echo "[info] selected use case: Batch update _targetState.json file"
+    echo "[info] selected use case: Add or update contract entries in _targetState.json"
 
     # ask user to select a diamond type for which to update contract versions
     echo "[info] Please select for which diamond type you want to update contract version(s):"
@@ -379,16 +362,13 @@ scriptMaster() {
       echo ""
       echo "[info] selected contract: $SELECTED_CONTRACT"
 
-      # get current contract version
-      CURRENT_VERSION=$(getCurrentContractVersion "$SELECTED_CONTRACT")
-
-      # ask user which version to update to
+      # ask whether the contract follows the repo or is pinned on these networks
       echo ""
-      echo "Please enter the new contract version or just press enter to use current contract version ($CURRENT_VERSION):"
+      echo "Please enter a version to pin these networks to, or just press enter for '$TARGET_STATE_VERSION_LATEST' (follow the repo's @custom:version - the normal case):"
       read NEW_VERSION
 
       # determine the version
-      USE_VERSION="${NEW_VERSION:-$CURRENT_VERSION}"
+      USE_VERSION="${NEW_VERSION:-$TARGET_STATE_VERSION_LATEST}"
       echo "[info] selected version: $USE_VERSION"
 
       echo ""
@@ -431,8 +411,9 @@ scriptMaster() {
 
       # ask user which version to update to
       echo ""
-      echo "Please enter the new contract version (current contract version=$CURRENT_VERSION):"
+      echo "Please enter a version to pin these networks to, or just press enter for '$TARGET_STATE_VERSION_LATEST' (repo is at $CURRENT_VERSION):"
       read NEW_VERSION
+      NEW_VERSION="${NEW_VERSION:-$TARGET_STATE_VERSION_LATEST}"
 
       echo ""
       echo "[info] now updating $SELECTED_CONTRACT to version $NEW_VERSION "
@@ -483,44 +464,17 @@ scriptMaster() {
       exit 1
     fi
     echo ""
-    echo "[info] ...Batch update _targetState.json file successfully completed"
+    echo "[info] ..._targetState.json successfully updated"
 
   #---------------------------------------------------------------------------------------------------------------------
   # use case 8: Verify all unverified contracts
   elif [[ "$SELECTION" == "8)"* ]]; then
     verifyAllUnverifiedContractsInLogFile
-    playNotificationSound
 
   #---------------------------------------------------------------------------------------------------------------------
   # use case 9: Review deploy status (vs. target state)
   elif [[ "$SELECTION" == "9)"* ]]; then
     printDeploymentsStatusV2 "$ENVIRONMENT"
-
-  #---------------------------------------------------------------------------------------------------------------------
-  # use case 10: Create updated target state from Google Docs
-  elif [[ "$SELECTION" == "10)"* ]]; then
-    # ask user if target state should be updated for all networks or one specific network
-    echo "Would you like to update target state for all networks or one specific network?"
-    SELECTION_NETWORK=$(
-      gum choose \
-        "1) All networks" \
-        "2) One specific network (selection in next screen)"
-    )
-    echo "[info] selected option: $SELECTION_NETWORK"
-
-    if [[ "$SELECTION_NETWORK" == "1)"* ]]; then
-      # call parse target state function for all networks
-      parseTargetStateGoogleSpreadsheet "$ENVIRONMENT"
-    else
-      checkNetworksJsonFilePath || checkFailure $? "retrieve NETWORKS_JSON_FILE_PATH"
-      # get user-selected network from list
-      local NETWORK=$(jq -r 'keys[]' "$NETWORKS_JSON_FILE_PATH" | gum filter --placeholder "Network")
-
-      echo "[info] selected network: $NETWORK"
-
-      # call parse target state function for specific network
-      parseTargetStateGoogleSpreadsheet "$ENVIRONMENT" "$NETWORK"
-    fi
 
   #---------------------------------------------------------------------------------------------------------------------
   # use case 11: Update all diamond log files
@@ -556,12 +510,8 @@ scriptMaster() {
       updateDiamondLogs "$ENVIRONMENT" "$NETWORK"
     fi
   #---------------------------------------------------------------------------------------------------------------------
-  # use case 12: Propose upgrade TX to Gnosis SAFE
+  # use case 12: Remove facets or periphery from diamond
   elif [[ "$SELECTION" == "12)"* ]]; then
-    deployUpgradesToSAFE $ENVIRONMENT
-  #---------------------------------------------------------------------------------------------------------------------
-  # use case 13: Remove facets or periphery from diamond
-  elif [[ "$SELECTION" == "13)"* ]]; then
     bunx tsx script/tasks/cleanUpProdDiamond.ts
 
   else

@@ -250,6 +250,26 @@
               "0x94cfab17": "dodoMutliSwap(uint256,uint256,uint256[],address[],address[],bytes[],bytes,uint256)"
             }
           }
+        ],
+        "pharos": [
+          {
+            "address": "0xf7177baf6442fb76b0833aeca3de8d4dc8ffd695",
+            "functions": {
+              "0x2fa11647": "externalSwap(address,address,address,address,uint256,uint256,uint256,bytes,bytes,uint256)",
+              "0xff84aafa": "mixSwap(address,address,uint256,uint256,uint256,address[],address[],address[],uint256,bytes[],bytes,uint256)"
+            }
+          },
+          {
+            "address": "0xa5ca5fbe34e444f366b373170541ec6902b0f75c",
+            "functions": {
+              "0x2fa11647": "externalSwap(address,address,address,address,uint256,uint256,uint256,bytes,bytes,uint256)",
+              "0xff84aafa": "mixSwap(address,address,uint256,uint256,uint256,address[],address[],address[],uint256,bytes[],bytes,uint256)"
+            }
+          },
+          {
+            "address": "0xbf105f4ffbd3825f5433d074008b9a76237d849c",
+            "functions": {}
+          }
         ]
       }
     },
@@ -374,14 +394,6 @@
         "berachain": [
           {
             "address": "0x25edc5db010235459ed61e2b5f9524a843c8a2a9",
-            "functions": {
-              "0xe3665a43": "swapExactInput(uint256,uint256,uint256,address,address,bytes)"
-            }
-          }
-        ],
-        "blast": [
-          {
-            "address": "0x126968af1c00a094f7eff5c0aa4b5bda97dc51b6",
             "functions": {
               "0xe3665a43": "swapExactInput(uint256,uint256,uint256,address,address,bytes)"
             }
@@ -523,7 +535,178 @@
       "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/exchanges/velora.svg",
       "webUrl": "https://www.velora.xyz/",
       "contracts": {
+        "mainnet": [
+          {
+            "address": "0x6a000f20005980200259b80c5102003040001068",
+            "functions": {
+              "0xe3ead59e": "swapExactAmountIn(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+              "0xd85ca173": "swapExactAmountInOnBalancerV2((uint256,uint256,uint256,bytes32,uint256),uint256,bytes,bytes)",
+              "0x1a01c532": "swapExactAmountInOnCurveV1((uint256,uint256,address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes)",
+              "0xe37ed256": "swapExactAmountInOnCurveV2((uint256,uint256,uint256,address,address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes)",
+              "0xe8bb3b6c": "swapExactAmountInOnUniswapV2((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x876a02f6": "swapExactAmountInOnUniswapV3((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x7f457675": "swapExactAmountOut(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+              "0xd6ed22e6": "swapExactAmountOutOnBalancerV2((uint256,uint256,uint256,bytes32,uint256),uint256,bytes,bytes)",
+              "0xa76f4eb6": "swapExactAmountOutOnUniswapV2((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x5e94e28d": "swapExactAmountOutOnUniswapV3((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0xda35bb0d": "swapOnAugustusRFQTryBatchFill((uint256,uint256,uint8,bytes32,address),((uint256,uint128,address,address,address,address,uint256,uint256),bytes,uint256,bytes,bytes)[],bytes)",
+              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)"
+            }
+          }
+        ],
+        "optimism": [
+          {
+            "address": "0x6a000f20005980200259b80c5102003040001068",
+            "functions": {
+              "0xe3ead59e": "swapExactAmountIn(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+              "0xd85ca173": "swapExactAmountInOnBalancerV2((uint256,uint256,uint256,bytes32,uint256),uint256,bytes,bytes)",
+              "0x1a01c532": "swapExactAmountInOnCurveV1((uint256,uint256,address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes)",
+              "0xe37ed256": "swapExactAmountInOnCurveV2((uint256,uint256,uint256,address,address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes)",
+              "0xe8bb3b6c": "swapExactAmountInOnUniswapV2((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x876a02f6": "swapExactAmountInOnUniswapV3((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x7f457675": "swapExactAmountOut(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+              "0xd6ed22e6": "swapExactAmountOutOnBalancerV2((uint256,uint256,uint256,bytes32,uint256),uint256,bytes,bytes)",
+              "0xa76f4eb6": "swapExactAmountOutOnUniswapV2((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x5e94e28d": "swapExactAmountOutOnUniswapV3((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0xda35bb0d": "swapOnAugustusRFQTryBatchFill((uint256,uint256,uint8,bytes32,address),((uint256,uint128,address,address,address,address,uint256,uint256),bytes,uint256,bytes,bytes)[],bytes)",
+              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)"
+            }
+          }
+        ],
+        "bsc": [
+          {
+            "address": "0x6a000f20005980200259b80c5102003040001068",
+            "functions": {
+              "0xe3ead59e": "swapExactAmountIn(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+              "0xd85ca173": "swapExactAmountInOnBalancerV2((uint256,uint256,uint256,bytes32,uint256),uint256,bytes,bytes)",
+              "0x1a01c532": "swapExactAmountInOnCurveV1((uint256,uint256,address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes)",
+              "0xe37ed256": "swapExactAmountInOnCurveV2((uint256,uint256,uint256,address,address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes)",
+              "0xe8bb3b6c": "swapExactAmountInOnUniswapV2((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x876a02f6": "swapExactAmountInOnUniswapV3((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x7f457675": "swapExactAmountOut(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+              "0xd6ed22e6": "swapExactAmountOutOnBalancerV2((uint256,uint256,uint256,bytes32,uint256),uint256,bytes,bytes)",
+              "0xa76f4eb6": "swapExactAmountOutOnUniswapV2((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x5e94e28d": "swapExactAmountOutOnUniswapV3((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0xda35bb0d": "swapOnAugustusRFQTryBatchFill((uint256,uint256,uint8,bytes32,address),((uint256,uint128,address,address,address,address,uint256,uint256),bytes,uint256,bytes,bytes)[],bytes)",
+              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)"
+            }
+          }
+        ],
         "gnosis": [
+          {
+            "address": "0x6a000f20005980200259b80c5102003040001068",
+            "functions": {
+              "0xe3ead59e": "swapExactAmountIn(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+              "0xd85ca173": "swapExactAmountInOnBalancerV2((uint256,uint256,uint256,bytes32,uint256),uint256,bytes,bytes)",
+              "0x1a01c532": "swapExactAmountInOnCurveV1((uint256,uint256,address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes)",
+              "0xe37ed256": "swapExactAmountInOnCurveV2((uint256,uint256,uint256,address,address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes)",
+              "0xe8bb3b6c": "swapExactAmountInOnUniswapV2((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x876a02f6": "swapExactAmountInOnUniswapV3((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x7f457675": "swapExactAmountOut(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+              "0xd6ed22e6": "swapExactAmountOutOnBalancerV2((uint256,uint256,uint256,bytes32,uint256),uint256,bytes,bytes)",
+              "0xa76f4eb6": "swapExactAmountOutOnUniswapV2((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x5e94e28d": "swapExactAmountOutOnUniswapV3((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0xda35bb0d": "swapOnAugustusRFQTryBatchFill((uint256,uint256,uint8,bytes32,address),((uint256,uint128,address,address,address,address,uint256,uint256),bytes,uint256,bytes,bytes)[],bytes)",
+              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)"
+            }
+          }
+        ],
+        "unichain": [
+          {
+            "address": "0x6a000f20005980200259b80c5102003040001068",
+            "functions": {
+              "0xe3ead59e": "swapExactAmountIn(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+              "0xd85ca173": "swapExactAmountInOnBalancerV2((uint256,uint256,uint256,bytes32,uint256),uint256,bytes,bytes)",
+              "0x1a01c532": "swapExactAmountInOnCurveV1((uint256,uint256,address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes)",
+              "0xe37ed256": "swapExactAmountInOnCurveV2((uint256,uint256,uint256,address,address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes)",
+              "0xe8bb3b6c": "swapExactAmountInOnUniswapV2((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x876a02f6": "swapExactAmountInOnUniswapV3((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x7f457675": "swapExactAmountOut(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+              "0xd6ed22e6": "swapExactAmountOutOnBalancerV2((uint256,uint256,uint256,bytes32,uint256),uint256,bytes,bytes)",
+              "0xa76f4eb6": "swapExactAmountOutOnUniswapV2((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x5e94e28d": "swapExactAmountOutOnUniswapV3((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0xda35bb0d": "swapOnAugustusRFQTryBatchFill((uint256,uint256,uint8,bytes32,address),((uint256,uint128,address,address,address,address,uint256,uint256),bytes,uint256,bytes,bytes)[],bytes)",
+              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)"
+            }
+          }
+        ],
+        "polygon": [
+          {
+            "address": "0x6a000f20005980200259b80c5102003040001068",
+            "functions": {
+              "0xe3ead59e": "swapExactAmountIn(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+              "0xd85ca173": "swapExactAmountInOnBalancerV2((uint256,uint256,uint256,bytes32,uint256),uint256,bytes,bytes)",
+              "0x1a01c532": "swapExactAmountInOnCurveV1((uint256,uint256,address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes)",
+              "0xe37ed256": "swapExactAmountInOnCurveV2((uint256,uint256,uint256,address,address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes)",
+              "0xe8bb3b6c": "swapExactAmountInOnUniswapV2((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x876a02f6": "swapExactAmountInOnUniswapV3((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x7f457675": "swapExactAmountOut(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+              "0xd6ed22e6": "swapExactAmountOutOnBalancerV2((uint256,uint256,uint256,bytes32,uint256),uint256,bytes,bytes)",
+              "0xa76f4eb6": "swapExactAmountOutOnUniswapV2((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x5e94e28d": "swapExactAmountOutOnUniswapV3((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0xda35bb0d": "swapOnAugustusRFQTryBatchFill((uint256,uint256,uint8,bytes32,address),((uint256,uint128,address,address,address,address,uint256,uint256),bytes,uint256,bytes,bytes)[],bytes)",
+              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)"
+            }
+          }
+        ],
+        "robinhood": [
+          {
+            "address": "0x6a000f20005980200259b80c5102003040001068",
+            "functions": {
+              "0xe3ead59e": "swapExactAmountIn(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+              "0xd85ca173": "swapExactAmountInOnBalancerV2((uint256,uint256,uint256,bytes32,uint256),uint256,bytes,bytes)",
+              "0x1a01c532": "swapExactAmountInOnCurveV1((uint256,uint256,address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes)",
+              "0xe37ed256": "swapExactAmountInOnCurveV2((uint256,uint256,uint256,address,address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes)",
+              "0xe8bb3b6c": "swapExactAmountInOnUniswapV2((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x876a02f6": "swapExactAmountInOnUniswapV3((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x7f457675": "swapExactAmountOut(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+              "0xd6ed22e6": "swapExactAmountOutOnBalancerV2((uint256,uint256,uint256,bytes32,uint256),uint256,bytes,bytes)",
+              "0xa76f4eb6": "swapExactAmountOutOnUniswapV2((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x5e94e28d": "swapExactAmountOutOnUniswapV3((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0xda35bb0d": "swapOnAugustusRFQTryBatchFill((uint256,uint256,uint8,bytes32,address),((uint256,uint128,address,address,address,address,uint256,uint256),bytes,uint256,bytes,bytes)[],bytes)",
+              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)"
+            }
+          }
+        ],
+        "base": [
+          {
+            "address": "0x6a000f20005980200259b80c5102003040001068",
+            "functions": {
+              "0xe3ead59e": "swapExactAmountIn(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+              "0xd85ca173": "swapExactAmountInOnBalancerV2((uint256,uint256,uint256,bytes32,uint256),uint256,bytes,bytes)",
+              "0x1a01c532": "swapExactAmountInOnCurveV1((uint256,uint256,address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes)",
+              "0xe37ed256": "swapExactAmountInOnCurveV2((uint256,uint256,uint256,address,address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes)",
+              "0xe8bb3b6c": "swapExactAmountInOnUniswapV2((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x876a02f6": "swapExactAmountInOnUniswapV3((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x7f457675": "swapExactAmountOut(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+              "0xd6ed22e6": "swapExactAmountOutOnBalancerV2((uint256,uint256,uint256,bytes32,uint256),uint256,bytes,bytes)",
+              "0xa76f4eb6": "swapExactAmountOutOnUniswapV2((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x5e94e28d": "swapExactAmountOutOnUniswapV3((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0xda35bb0d": "swapOnAugustusRFQTryBatchFill((uint256,uint256,uint8,bytes32,address),((uint256,uint128,address,address,address,address,uint256,uint256),bytes,uint256,bytes,bytes)[],bytes)",
+              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)"
+            }
+          }
+        ],
+        "arbitrum": [
+          {
+            "address": "0x6a000f20005980200259b80c5102003040001068",
+            "functions": {
+              "0xe3ead59e": "swapExactAmountIn(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+              "0xd85ca173": "swapExactAmountInOnBalancerV2((uint256,uint256,uint256,bytes32,uint256),uint256,bytes,bytes)",
+              "0x1a01c532": "swapExactAmountInOnCurveV1((uint256,uint256,address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes)",
+              "0xe37ed256": "swapExactAmountInOnCurveV2((uint256,uint256,uint256,address,address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes)",
+              "0xe8bb3b6c": "swapExactAmountInOnUniswapV2((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x876a02f6": "swapExactAmountInOnUniswapV3((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x7f457675": "swapExactAmountOut(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+              "0xd6ed22e6": "swapExactAmountOutOnBalancerV2((uint256,uint256,uint256,bytes32,uint256),uint256,bytes,bytes)",
+              "0xa76f4eb6": "swapExactAmountOutOnUniswapV2((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0x5e94e28d": "swapExactAmountOutOnUniswapV3((address,address,uint256,uint256,uint256,bytes32,address,bytes),uint256,bytes)",
+              "0xda35bb0d": "swapOnAugustusRFQTryBatchFill((uint256,uint256,uint8,bytes32,address),((uint256,uint128,address,address,address,address,uint256,uint256),bytes,uint256,bytes,bytes)[],bytes)",
+              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)"
+            }
+          }
+        ],
+        "avalanche": [
           {
             "address": "0x6a000f20005980200259b80c5102003040001068",
             "functions": {
@@ -734,6 +917,17 @@
               "0xb94c3609": "routeSingle((uint8,bytes),bytes)",
               "0xf35cae90": "safeRouteMulti((uint8,bytes)[],(uint8,bytes)[],address,bytes)",
               "0x21025a06": "safeRouteSingle((uint8,bytes),(uint8,bytes),address,bytes)"
+            }
+          }
+        ],
+        "tempo": [
+          {
+            "address": "0xcfbaa9cfce952ca4f4069874ff1df8c05e37a3c7",
+            "functions": {
+              "0x21025a06": "safeRouteSingle((uint8,bytes),(uint8,bytes),address,bytes)",
+              "0xb94c3609": "routeSingle((uint8,bytes),bytes)",
+              "0xf35cae90": "safeRouteMulti((uint8,bytes)[],(uint8,bytes)[],address,bytes)",
+              "0xf52e33f5": "routeMulti((uint8,bytes)[],bytes)"
             }
           }
         ]
@@ -1077,6 +1271,81 @@
               "0x188ac35d": "ethUnoswap3(uint256,uint256,uint256,uint256)"
             }
           }
+        ],
+        "hyperevm": [
+          {
+            "address": "0x5281602adc446a94eb48d055f514a6d8d5bee176",
+            "functions": {
+              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
+              "0x07ed2379": "swap(address,(address,address,address,address,uint256,uint256,uint256),bytes)",
+              "0xa76dfc3b": "ethUnoswap(uint256,uint256)",
+              "0x83800a8e": "unoswap(uint256,uint256,uint256,uint256)",
+              "0x8770ba91": "unoswap2(uint256,uint256,uint256,uint256,uint256)",
+              "0x19367472": "unoswap3(uint256,uint256,uint256,uint256,uint256,uint256)",
+              "0x89af926a": "ethUnoswap2(uint256,uint256,uint256)",
+              "0x188ac35d": "ethUnoswap3(uint256,uint256,uint256,uint256)"
+            }
+          }
+        ],
+        "monad": [
+          {
+            "address": "0x111111125421ca6dc452d289314280a0f8842a65",
+            "functions": {
+              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
+              "0x07ed2379": "swap(address,(address,address,address,address,uint256,uint256,uint256),bytes)",
+              "0xa76dfc3b": "ethUnoswap(uint256,uint256)",
+              "0x83800a8e": "unoswap(uint256,uint256,uint256,uint256)",
+              "0x8770ba91": "unoswap2(uint256,uint256,uint256,uint256,uint256)",
+              "0x19367472": "unoswap3(uint256,uint256,uint256,uint256,uint256,uint256)",
+              "0x89af926a": "ethUnoswap2(uint256,uint256,uint256)",
+              "0x188ac35d": "ethUnoswap3(uint256,uint256,uint256,uint256)"
+            }
+          }
+        ],
+        "cronos": [
+          {
+            "address": "0x111111125421ca6dc452d289314280a0f8842a65",
+            "functions": {
+              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
+              "0x07ed2379": "swap(address,(address,address,address,address,uint256,uint256,uint256),bytes)",
+              "0xa76dfc3b": "ethUnoswap(uint256,uint256)",
+              "0x83800a8e": "unoswap(uint256,uint256,uint256,uint256)",
+              "0x8770ba91": "unoswap2(uint256,uint256,uint256,uint256,uint256)",
+              "0x19367472": "unoswap3(uint256,uint256,uint256,uint256,uint256,uint256)",
+              "0x89af926a": "ethUnoswap2(uint256,uint256,uint256)",
+              "0x188ac35d": "ethUnoswap3(uint256,uint256,uint256,uint256)"
+            }
+          }
+        ],
+        "arc": [
+          {
+            "address": "0xe08cab0828a67291ec4af1fb3e7f867e206a6bda",
+            "functions": {
+              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
+              "0x07ed2379": "swap(address,(address,address,address,address,uint256,uint256,uint256),bytes)",
+              "0xa76dfc3b": "ethUnoswap(uint256,uint256)",
+              "0x83800a8e": "unoswap(uint256,uint256,uint256,uint256)",
+              "0x8770ba91": "unoswap2(uint256,uint256,uint256,uint256,uint256)",
+              "0x19367472": "unoswap3(uint256,uint256,uint256,uint256,uint256,uint256)",
+              "0x89af926a": "ethUnoswap2(uint256,uint256,uint256)",
+              "0x188ac35d": "ethUnoswap3(uint256,uint256,uint256,uint256)"
+            }
+          }
+        ],
+        "robinhood": [
+          {
+            "address": "0x5a705de8982235a7fa45bb83dcacf03a211389c7",
+            "functions": {
+              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
+              "0x07ed2379": "swap(address,(address,address,address,address,uint256,uint256,uint256),bytes)",
+              "0xa76dfc3b": "ethUnoswap(uint256,uint256)",
+              "0x83800a8e": "unoswap(uint256,uint256,uint256,uint256)",
+              "0x8770ba91": "unoswap2(uint256,uint256,uint256,uint256,uint256)",
+              "0x19367472": "unoswap3(uint256,uint256,uint256,uint256,uint256,uint256)",
+              "0x89af926a": "ethUnoswap2(uint256,uint256,uint256)",
+              "0x188ac35d": "ethUnoswap3(uint256,uint256,uint256,uint256)"
+            }
+          }
         ]
       }
     },
@@ -1091,6 +1360,7 @@
             "address": "0x6352a56caadc4f1e25cd6c75970fa768a3304e64",
             "functions": {
               "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])",
+              "0x0a9704d5": "simpleSwap(address,(address,address,address,address,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])",
               "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
               "0xbc80f1a8": "uniswapV3SwapTo(address,uint256,uint256,uint256[])",
               "0x30eef8bd": "swapGmxV2(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
@@ -1102,6 +1372,7 @@
             "address": "0x6352a56caadc4f1e25cd6c75970fa768a3304e64",
             "functions": {
               "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])",
+              "0x0a9704d5": "simpleSwap(address,(address,address,address,address,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])",
               "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
               "0xbc80f1a8": "uniswapV3SwapTo(address,uint256,uint256,uint256[])",
               "0x30eef8bd": "swapGmxV2(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
@@ -1113,6 +1384,7 @@
             "address": "0x6352a56caadc4f1e25cd6c75970fa768a3304e64",
             "functions": {
               "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])",
+              "0x0a9704d5": "simpleSwap(address,(address,address,address,address,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])",
               "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
               "0xbc80f1a8": "uniswapV3SwapTo(address,uint256,uint256,uint256[])",
               "0x30eef8bd": "swapGmxV2(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
@@ -1155,7 +1427,8 @@
           {
             "address": "0x6352a56caadc4f1e25cd6c75970fa768a3304e64",
             "functions": {
-              "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
+              "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])",
+              "0x0a9704d5": "simpleSwap(address,(address,address,address,address,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
             }
           }
         ],
@@ -1171,7 +1444,8 @@
           {
             "address": "0x6352a56caadc4f1e25cd6c75970fa768a3304e64",
             "functions": {
-              "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
+              "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])",
+              "0x0a9704d5": "simpleSwap(address,(address,address,address,address,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
             }
           }
         ],
@@ -1179,7 +1453,8 @@
           {
             "address": "0x6352a56caadc4f1e25cd6c75970fa768a3304e64",
             "functions": {
-              "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
+              "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])",
+              "0x0a9704d5": "simpleSwap(address,(address,address,address,address,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
             }
           }
         ],
@@ -1203,7 +1478,8 @@
           {
             "address": "0x6352a56caadc4f1e25cd6c75970fa768a3304e64",
             "functions": {
-              "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
+              "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])",
+              "0x0a9704d5": "simpleSwap(address,(address,address,address,address,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
             }
           }
         ],
@@ -1223,14 +1499,6 @@
             }
           }
         ],
-        "gravity": [
-          {
-            "address": "0x6352a56caadc4f1e25cd6c75970fa768a3304e64",
-            "functions": {
-              "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
-            }
-          }
-        ],
         "mantle": [
           {
             "address": "0x6352a56caadc4f1e25cd6c75970fa768a3304e64",
@@ -1243,7 +1511,8 @@
           {
             "address": "0x6352a56caadc4f1e25cd6c75970fa768a3304e64",
             "functions": {
-              "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
+              "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])",
+              "0x0a9704d5": "simpleSwap(address,(address,address,address,address,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
             }
           }
         ],
@@ -1268,6 +1537,7 @@
             "address": "0x6352a56caadc4f1e25cd6c75970fa768a3304e64",
             "functions": {
               "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])",
+              "0x0a9704d5": "simpleSwap(address,(address,address,address,address,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])",
               "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
               "0xbc80f1a8": "uniswapV3SwapTo(address,uint256,uint256,uint256[])",
               "0x30eef8bd": "swapGmxV2(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
@@ -1286,7 +1556,8 @@
           {
             "address": "0x6352a56caadc4f1e25cd6c75970fa768a3304e64",
             "functions": {
-              "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
+              "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])",
+              "0x0a9704d5": "simpleSwap(address,(address,address,address,address,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
             }
           }
         ],
@@ -1299,14 +1570,6 @@
           }
         ],
         "berachain": [
-          {
-            "address": "0x6352a56caadc4f1e25cd6c75970fa768a3304e64",
-            "functions": {
-              "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
-            }
-          }
-        ],
-        "blast": [
           {
             "address": "0x6352a56caadc4f1e25cd6c75970fa768a3304e64",
             "functions": {
@@ -1339,6 +1602,14 @@
           }
         ],
         "harmony": [
+          {
+            "address": "0x6352a56caadc4f1e25cd6c75970fa768a3304e64",
+            "functions": {
+              "0x90411a32": "swap(address,(address,address,address,address,uint256,uint256,uint256,uint256,address,bytes),(uint256,uint256,uint256,bytes)[])"
+            }
+          }
+        ],
+        "injective": [
           {
             "address": "0x6352a56caadc4f1e25cd6c75970fa768a3304e64",
             "functions": {
@@ -1474,17 +1745,17 @@
             }
           }
         ],
-        "blast": [
+        "scroll": [
           {
-            "address": "0x0000000000001ff3684f28c67538d4d072c22734",
+            "address": "0x0000000000005e88410ccdfade4a5efae4b49562",
             "functions": {
               "0x2213bc0b": "exec(address,address,uint256,address,bytes)"
             }
           }
         ],
-        "scroll": [
+        "tempo": [
           {
-            "address": "0x0000000000005e88410ccdfade4a5efae4b49562",
+            "address": "0x0000000000001ff3684f28c67538d4d072c22734",
             "functions": {
               "0x2213bc0b": "exec(address,address,uint256,address,bytes)"
             }
@@ -1498,6 +1769,15 @@
       "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/exchanges/kyberswap.svg",
       "webUrl": "https://kyberswap.com/",
       "contracts": {
+        "arc": [
+          {
+            "address": "0x6131b5fae19ea4f9d964eac0408e4408b66337b5",
+            "functions": {
+              "0xe21fd0e9": "swap((address,address,bytes,(address,address,address[],uint256[],address[],uint256[],address,uint256,uint256,uint256,bytes),bytes))",
+              "0x8af033fb": "swapSimpleMode(address,(address,address,address[],uint256[],address[],uint256[],address,uint256,uint256,uint256,bytes),bytes,bytes)"
+            }
+          }
+        ],
         "robinhood": [
           {
             "address": "0x6131b5fae19ea4f9d964eac0408e4408b66337b5",
@@ -1668,21 +1948,21 @@
             }
           }
         ],
-        "blast": [
-          {
-            "address": "0x6131b5fae19ea4f9d964eac0408e4408b66337b5",
-            "functions": {
-              "0xe21fd0e9": "swap((address,address,bytes,(address,address,address[],uint256[],address[],uint256[],address,uint256,uint256,uint256,bytes),bytes))",
-              "0x8af033fb": "swapSimpleMode(address,(address,address,address[],uint256[],address[],uint256[],address,uint256,uint256,uint256,bytes),bytes,bytes)"
-            }
-          }
-        ],
         "scroll": [
           {
             "address": "0x6131b5fae19ea4f9d964eac0408e4408b66337b5",
             "functions": {
               "0xe21fd0e9": "swap((address,address,bytes,(address,address,address[],uint256[],address[],uint256[],address,uint256,uint256,uint256,bytes),bytes))",
               "0x59e50fed": "swapGeneric((address,address,bytes,(address,address,address[],uint256[],address[],uint256[],address,uint256,uint256,uint256,bytes),bytes))",
+              "0x8af033fb": "swapSimpleMode(address,(address,address,address[],uint256[],address[],uint256[],address,uint256,uint256,uint256,bytes),bytes,bytes)"
+            }
+          }
+        ],
+        "elysium": [
+          {
+            "address": "0x6131b5fae19ea4f9d964eac0408e4408b66337b5",
+            "functions": {
+              "0xe21fd0e9": "swap((address,address,bytes,(address,address,address[],uint256[],address[],uint256[],address,uint256,uint256,uint256,bytes),bytes))",
               "0x8af033fb": "swapSimpleMode(address,(address,address,address[],uint256[],address[],uint256[],address,uint256,uint256,uint256,bytes),bytes,bytes)"
             }
           }
@@ -2057,23 +2337,6 @@
             }
           }
         ],
-        "boba": [
-          {
-            "address": "0x85cd07ea01423b1e937929b44e4ad8c40bbb5e71",
-            "functions": {
-              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
-              "0xdd9c5f96": "",
-              "0xee623204": ""
-            }
-          },
-          {
-            "address": "0xac4c6e212a361c968f1725b4d055b47e63f80b75",
-            "functions": {
-              "0x5f3bd1c8": "snwap(address,uint256,address,address,uint256,address,bytes)",
-              "0xd33721a5": "snwapMultiple((address,uint256,address)[],(address,address,uint256)[],(address,uint256,bytes)[])"
-            }
-          }
-        ],
         "zksync": [
           {
             "address": "0xe6fd46600a97ce06703b58333b9c2399f4bf6fec",
@@ -2136,6 +2399,15 @@
           },
           {
             "address": "0xac4c6e212a361c968f1725b4d055b47e63f80b75",
+            "functions": {
+              "0x5f3bd1c8": "snwap(address,uint256,address,address,uint256,address,bytes)",
+              "0xd33721a5": "snwapMultiple((address,uint256,address)[],(address,address,uint256)[],(address,uint256,bytes)[])"
+            }
+          }
+        ],
+        "robinhood": [
+          {
+            "address": "0x8e6fd69a77e88ee20ba4b4fbd59dfcda3ec0e98a",
             "functions": {
               "0x5f3bd1c8": "snwap(address,uint256,address,address,uint256,address,bytes)",
               "0xd33721a5": "snwapMultiple((address,uint256,address)[],(address,address,uint256)[],(address,uint256,bytes)[])"
@@ -2416,38 +2688,6 @@
               "0x9cbd7f62": "",
               "0xba3f2165": "processRouteWithTransferValueOutput(address,uint256,address,uint256,address,uint256,address,bytes,bool,uint32)",
               "0xe9406cf4": "transferValueAndprocessRoute(address,uint256,address,uint256,address,uint256,address,bytes,bool,uint32)"
-            }
-          },
-          {
-            "address": "0xac4c6e212a361c968f1725b4d055b47e63f80b75",
-            "functions": {
-              "0x5f3bd1c8": "snwap(address,uint256,address,address,uint256,address,bytes)",
-              "0xd33721a5": "snwapMultiple((address,uint256,address)[],(address,address,uint256)[],(address,uint256,bytes)[])"
-            }
-          }
-        ],
-        "blast": [
-          {
-            "address": "0xcdbcd51a5e8728e0af4895ce5771b7d17ff71959",
-            "functions": {
-              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
-              "0x2646478b": "processRoute(address,uint256,address,uint256,address,bytes)"
-            }
-          },
-          {
-            "address": "0xf2614a233c7c3e7f08b1f887ba133a13f1eb2c55",
-            "functions": {
-              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
-              "0x2646478b": "processRoute(address,uint256,address,uint256,address,bytes)",
-              "0x47f8bd41": ""
-            }
-          },
-          {
-            "address": "0x85cd07ea01423b1e937929b44e4ad8c40bbb5e71",
-            "functions": {
-              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
-              "0xdd9c5f96": "",
-              "0xee623204": ""
             }
           },
           {
@@ -2963,6 +3203,24 @@
             }
           }
         ],
+        "xlayer": [
+          {
+            "address": "0x7c5bee2a8091c3ef39072f64f18fac913060aeaf",
+            "functions": {
+              "0x01617fab": "swapWrap(uint256,uint256)",
+              "0x03b87e5f": "smartSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),uint256[],(address[],address[],uint256[],bytes[],uint256)[][],(uint256,address,address,address,uint256,uint256,uint256,uint256,bool,bytes)[])",
+              "0x08298b5a": "unxswapTo(uint256,uint256,uint256,address,bytes32[])",
+              "0x0c307f76": "dagSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),(address[],address[],uint256[],bytes[],uint256)[])",
+              "0x0d5f0e3b": "uniswapV3SwapTo(uint256,uint256,uint256,uint256[])",
+              "0x98d2ac62": "swapWrapToWithBaseRequest(uint256,address,(uint256,address,uint256,uint256,uint256))",
+              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)"
+            }
+          },
+          {
+            "address": "0x8b773d83bc66be128c60e07e17c8901f7a64f000",
+            "functions": {}
+          }
+        ],
         "zksync": [
           {
             "address": "0x5058c498864795689fe41fb54f29a8b71f0a7201",
@@ -3463,103 +3721,6 @@
             }
           }
         ],
-        "blast": [
-          {
-            "address": "0xd30d8ca2e7715ee6804a287eb86fafc0839b1380",
-            "functions": {
-              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
-              "0x03b87e5f": "smartSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),uint256[],(address[],address[],uint256[],bytes[],uint256)[][],(uint256,address,address,address,uint256,uint256,uint256,uint256,bool,bytes)[])",
-              "0x0d5f0e3b": "uniswapV3SwapTo(uint256,uint256,uint256,uint256[])",
-              "0x08298b5a": "unxswapTo(uint256,uint256,uint256,address,bytes32[])",
-              "0x01617fab": "swapWrap(uint256,uint256)"
-            }
-          },
-          {
-            "address": "0x5fd2dc91ff1de7ff4aeb1cacef8e9911baaeca68",
-            "functions": {}
-          },
-          {
-            "address": "0x6733eb2e75b1625f1fe5f18ad2cb2babda510d19",
-            "functions": {
-              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
-              "0x03b87e5f": "smartSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),uint256[],(address[],address[],uint256[],bytes[],uint256)[][],(uint256,address,address,address,uint256,uint256,uint256,uint256,bool,bytes)[])",
-              "0x0d5f0e3b": "uniswapV3SwapTo(uint256,uint256,uint256,uint256[])",
-              "0x08298b5a": "unxswapTo(uint256,uint256,uint256,address,bytes32[])",
-              "0x01617fab": "swapWrap(uint256,uint256)"
-            }
-          },
-          {
-            "address": "0x69c236e021f5775b0d0328ded5eac708e3b869df",
-            "functions": {
-              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
-              "0x03b87e5f": "smartSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),uint256[],(address[],address[],uint256[],bytes[],uint256)[][],(uint256,address,address,address,uint256,uint256,uint256,uint256,bool,bytes)[])",
-              "0x0d5f0e3b": "uniswapV3SwapTo(uint256,uint256,uint256,uint256[])",
-              "0x08298b5a": "unxswapTo(uint256,uint256,uint256,address,bytes32[])",
-              "0x01617fab": "swapWrap(uint256,uint256)",
-              "0x98d2ac62": "swapWrapToWithBaseRequest(uint256,address,(uint256,address,uint256,uint256,uint256))"
-            }
-          },
-          {
-            "address": "0x5e11d6a2184c321e69c6443dedb980f943db7836",
-            "functions": {
-              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
-              "0x03b87e5f": "smartSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),uint256[],(address[],address[],uint256[],bytes[],uint256)[][],(uint256,address,address,address,uint256,uint256,uint256,uint256,bool,bytes)[])",
-              "0x0d5f0e3b": "uniswapV3SwapTo(uint256,uint256,uint256,uint256[])",
-              "0x08298b5a": "unxswapTo(uint256,uint256,uint256,address,bytes32[])",
-              "0x01617fab": "swapWrap(uint256,uint256)",
-              "0x0c307f76": "dagSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),(address[],address[],uint256[],bytes[],uint256)[])",
-              "0x98d2ac62": "swapWrapToWithBaseRequest(uint256,address,(uint256,address,uint256,uint256,uint256))"
-            }
-          },
-          {
-            "address": "0xc9da86c392101047188bae98ccc192271a136a13",
-            "functions": {
-              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
-              "0x03b87e5f": "smartSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),uint256[],(address[],address[],uint256[],bytes[],uint256)[][],(uint256,address,address,address,uint256,uint256,uint256,uint256,bool,bytes)[])",
-              "0x0d5f0e3b": "uniswapV3SwapTo(uint256,uint256,uint256,uint256[])",
-              "0x08298b5a": "unxswapTo(uint256,uint256,uint256,address,bytes32[])",
-              "0x01617fab": "swapWrap(uint256,uint256)",
-              "0x0c307f76": "dagSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),(address[],address[],uint256[],bytes[],uint256)[])",
-              "0x98d2ac62": "swapWrapToWithBaseRequest(uint256,address,(uint256,address,uint256,uint256,uint256))"
-            }
-          },
-          {
-            "address": "0xcf76984119c7f6ae56fafe680d39c08278b7ecf4",
-            "functions": {
-              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
-              "0x03b87e5f": "smartSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),uint256[],(address[],address[],uint256[],bytes[],uint256)[][],(uint256,address,address,address,uint256,uint256,uint256,uint256,bool,bytes)[])",
-              "0x0d5f0e3b": "uniswapV3SwapTo(uint256,uint256,uint256,uint256[])",
-              "0x08298b5a": "unxswapTo(uint256,uint256,uint256,address,bytes32[])",
-              "0x01617fab": "swapWrap(uint256,uint256)",
-              "0x0c307f76": "dagSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),(address[],address[],uint256[],bytes[],uint256)[])",
-              "0x98d2ac62": "swapWrapToWithBaseRequest(uint256,address,(uint256,address,uint256,uint256,uint256))"
-            }
-          },
-          {
-            "address": "0x6f91349e4161068c1ca6baace1570621bb00fdeb",
-            "functions": {
-              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
-              "0x03b87e5f": "smartSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),uint256[],(address[],address[],uint256[],bytes[],uint256)[][],(uint256,address,address,address,uint256,uint256,uint256,uint256,bool,bytes)[])",
-              "0x0d5f0e3b": "uniswapV3SwapTo(uint256,uint256,uint256,uint256[])",
-              "0x08298b5a": "unxswapTo(uint256,uint256,uint256,address,bytes32[])",
-              "0x01617fab": "swapWrap(uint256,uint256)",
-              "0x0c307f76": "dagSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),(address[],address[],uint256[],bytes[],uint256)[])",
-              "0x98d2ac62": "swapWrapToWithBaseRequest(uint256,address,(uint256,address,uint256,uint256,uint256))"
-            }
-          },
-          {
-            "address": "0x472fc4f7fd3c9f06f0b8637c5505815ac80938ad",
-            "functions": {
-              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)",
-              "0x03b87e5f": "smartSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),uint256[],(address[],address[],uint256[],bytes[],uint256)[][],(uint256,address,address,address,uint256,uint256,uint256,uint256,bool,bytes)[])",
-              "0x0d5f0e3b": "uniswapV3SwapTo(uint256,uint256,uint256,uint256[])",
-              "0x08298b5a": "unxswapTo(uint256,uint256,uint256,address,bytes32[])",
-              "0x01617fab": "swapWrap(uint256,uint256)",
-              "0x0c307f76": "dagSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),(address[],address[],uint256[],bytes[],uint256)[])",
-              "0x98d2ac62": "swapWrapToWithBaseRequest(uint256,address,(uint256,address,uint256,uint256,uint256))"
-            }
-          }
-        ],
         "scroll": [
           {
             "address": "0x9b9efa5efa731ea9bbb0369e91fa17abf249cfd4",
@@ -3643,6 +3804,24 @@
               "0x0c307f76": "dagSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),(address[],address[],uint256[],bytes[],uint256)[])",
               "0x98d2ac62": "swapWrapToWithBaseRequest(uint256,address,(uint256,address,uint256,uint256,uint256))"
             }
+          }
+        ],
+        "pharos": [
+          {
+            "address": "0x974d1cf6ffa4fce5a4d62955afc02f45aac29f35",
+            "functions": {
+              "0x01617fab": "swapWrap(uint256,uint256)",
+              "0x03b87e5f": "smartSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),uint256[],(address[],address[],uint256[],bytes[],uint256)[][],(uint256,address,address,address,uint256,uint256,uint256,uint256,bool,bytes)[])",
+              "0x08298b5a": "unxswapTo(uint256,uint256,uint256,address,bytes32[])",
+              "0x0c307f76": "dagSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),(address[],address[],uint256[],bytes[],uint256)[])",
+              "0x0d5f0e3b": "uniswapV3SwapTo(uint256,uint256,uint256,uint256[])",
+              "0x98d2ac62": "swapWrapToWithBaseRequest(uint256,address,(uint256,address,uint256,uint256,uint256))",
+              "0xfa461e33": "uniswapV3SwapCallback(int256,int256,bytes)"
+            }
+          },
+          {
+            "address": "0x78466a1488f1883d71cfddd1c621351572de0a1c",
+            "functions": {}
           }
         ]
       }
@@ -3778,6 +3957,26 @@
             "address": "0x0fbe14a7cd24adb08575d67bd39d2290a12126b0",
             "functions": {
               "0x17c20677": ""
+            }
+          },
+          {
+            "address": "0xe75f62548f745b4cc6adf23ae50122e12ca5111e",
+            "functions": {
+              "0x17c20677": "swap(address,(address,address,address,address,uint256,uint256,address[],uint256[],uint256,bytes,uint256,address[],uint256[],bytes),bytes)"
+            }
+          }
+        ],
+        "elysium": [
+          {
+            "address": "0x980b9271a33c4b31214301fae584b18dbb9731ec",
+            "functions": {
+              "0xf970cf64": "swap(address,(address,address,address,address,uint256,uint256,address[],uint256[],uint256,bytes),bytes)"
+            }
+          },
+          {
+            "address": "0x655197a6728039baa0ba6161aa3356c291ca0cd9",
+            "functions": {
+              "0x17c20677": "swap(address,(address,address,address,address,uint256,uint256,address[],uint256[],uint256,bytes,uint256,address[],uint256[],bytes),bytes)"
             }
           }
         ]
@@ -4104,21 +4303,6 @@
             }
           }
         ],
-        "blast": [
-          {
-            "address": "0xc9f1a0ba8071685e3529982b59c8645b27734bd0",
-            "functions": {
-              "0x73fc4457": "swapWithMagpieSignature(bytes)",
-              "0x25e651ed": "swapWithUserSignature(bytes)"
-            }
-          },
-          {
-            "address": "0x20f6ee51340adeed01a59b0e65cb3703f3dc860c",
-            "functions": {
-              "0x46ec278a": "swapWithBackendSignature(bytes)"
-            }
-          }
-        ],
         "scroll": [
           {
             "address": "0x9ee06954418687c6fb3a9966f7c46e0a245f0183",
@@ -4370,25 +4554,9 @@
             }
           }
         ],
-        "boba": [
-          {
-            "address": "0xc87de04e2ec1f4282dff2933a2d58199f688fc3d",
-            "functions": {
-              "0x3f0bde25": "IceCreamSwap()"
-            }
-          }
-        ],
         "sei": [
           {
             "address": "0xc87de04e2ec1f4282dff2933a2d58199f688fc3d",
-            "functions": {
-              "0x3f0bde25": "IceCreamSwap()"
-            }
-          }
-        ],
-        "gravity": [
-          {
-            "address": "0x63d3c7ab37ca36a2a0a338076c163ff60c72527c",
             "functions": {
               "0x3f0bde25": "IceCreamSwap()"
             }
@@ -4405,6 +4573,22 @@
         "mantle": [
           {
             "address": "0x3ffc2315a992b01dc4b3f79c8eea1921091ee24f",
+            "functions": {
+              "0x3f0bde25": "IceCreamSwap()"
+            }
+          }
+        ],
+        "arc": [
+          {
+            "address": "0x48a097df16c7844a33b1c3d11ab353457846e13f",
+            "functions": {
+              "0x3f0bde25": "IceCreamSwap()"
+            }
+          }
+        ],
+        "hemi": [
+          {
+            "address": "0xc87de04e2ec1f4282dff2933a2d58199f688fc3d",
             "functions": {
               "0x3f0bde25": "IceCreamSwap()"
             }
@@ -4490,14 +4674,6 @@
             }
           }
         ],
-        "blast": [
-          {
-            "address": "0xc87de04e2ec1f4282dff2933a2d58199f688fc3d",
-            "functions": {
-              "0x3f0bde25": "IceCreamSwap()"
-            }
-          }
-        ],
         "scroll": [
           {
             "address": "0xc87de04e2ec1f4282dff2933a2d58199f688fc3d",
@@ -4509,6 +4685,30 @@
         "aurora": [
           {
             "address": "0xc87de04e2ec1f4282dff2933a2d58199f688fc3d",
+            "functions": {
+              "0x3f0bde25": "IceCreamSwap()"
+            }
+          }
+        ],
+        "0g": [
+          {
+            "address": "0x9e6d21e759a7a288b80eef94e4737d313d31c13f",
+            "functions": {
+              "0x3f0bde25": "IceCreamSwap()"
+            }
+          }
+        ],
+        "pharos": [
+          {
+            "address": "0x2ca37ff95caf25366ef16fc2e655b78a165d125f",
+            "functions": {
+              "0x3f0bde25": "IceCreamSwap()"
+            }
+          }
+        ],
+        "elysium": [
+          {
+            "address": "0x6af335771d1ddf7dd1501ecc89e978455fe5c6dd",
             "functions": {
               "0x3f0bde25": "IceCreamSwap()"
             }
@@ -4750,6 +4950,14 @@
               "0xd984396a": ""
             }
           }
+        ],
+        "robinhood": [
+          {
+            "address": "0x114d574247342eafea95b7a9234e62984d48cD9E",
+            "functions": {
+              "0xd984396a": ""
+            }
+          }
         ]
       }
     },
@@ -4759,6 +4967,14 @@
       "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/exchanges/nexroute.svg",
       "webUrl": "https://nexroute.io",
       "contracts": {
+        "base": [
+          {
+            "address": "0xf0E976E8460fdbc8B563816Fea2cf89CB7D55eA7",
+            "functions": {
+              "0xf8989325": ""
+            }
+          }
+        ],
         "bsc": [
           {
             "address": "0x6c9534e06a4aa13abf296278a194385f7ca16e70",
@@ -4780,6 +4996,18 @@
             "functions": {
               "0xf8989325": ""
             }
+          },
+          {
+            "address": "0x58C8fa6dC39040A382fE787C5C8A12F0CdCe1289",
+            "functions": {
+              "0xf8989325": ""
+            }
+          },
+          {
+            "address": "0xf0E976E8460fdbc8B563816Fea2cf89CB7D55eA7",
+            "functions": {
+              "0xf8989325": ""
+            }
           }
         ]
       }
@@ -4792,7 +5020,7 @@
       "contracts": {
         "arbitrum": [
           {
-            "address": "0x008d23ba8B6Ce09528b9Cb1b09849977D660D968",
+            "address": "0xf90EE4B4F069BC5CcD6B97fc7005EE735983a7db",
             "functions": {
               "0x8fb4309b": "executeExactIn((address,address,uint256,uint256,address,uint64,(address,uint16,uint16,bytes32),bytes32),(address,uint256,uint256,bytes),(uint8,address,address,address,uint256,uint16,uint256,bytes,uint256)[])",
               "0x77963966": "executeExactInWithAllowance((address,address,uint256,uint256,address,uint64,(address,uint16,uint16,bytes32),bytes32),(uint8,address,address,address,uint256,uint16,uint256,bytes,uint256)[])"
@@ -4806,6 +5034,347 @@
               "0x8fb4309b": "executeExactIn((address,address,uint256,uint256,address,uint64,(address,uint16,uint16,bytes32),bytes32),(address,uint256,uint256,bytes),(uint8,address,address,address,uint256,uint16,uint256,bytes,uint256)[])",
               "0x77963966": "executeExactInWithAllowance((address,address,uint256,uint256,address,uint64,(address,uint16,uint16,bytes32),bytes32),(uint8,address,address,address,uint256,uint16,uint256,bytes,uint256)[])"
             }
+          },
+          {
+            "address": "0x9b86F2a57c693D7c3013992CB4d858F4c3dd32f0",
+            "functions": {
+              "0x8fb4309b": "executeExactIn((address,address,uint256,uint256,address,uint64,(address,uint16,uint16,bytes32),bytes32),(address,uint256,uint256,bytes),(uint8,address,address,address,uint256,uint16,uint256,bytes,uint256)[])",
+              "0x77963966": "executeExactInWithAllowance((address,address,uint256,uint256,address,uint64,(address,uint16,uint16,bytes32),bytes32),(uint8,address,address,address,uint256,uint16,uint256,bytes,uint256)[])"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "SunSwap",
+      "key": "sunswap",
+      "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/exchanges/sunswap.svg",
+      "webUrl": "https://sunswap.com/",
+      "contracts": {
+        "tron": [
+          {
+            "address": "TGnC7LMji8hBpyvZt1TTEJhVpAZ5HFyJ3r",
+            "functions": {
+              "0xcef95229": "swapExactInput(address[],string[],uint256[],uint24[],(uint256,uint256,address,uint256))"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Peach",
+      "key": "peach",
+      "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/exchanges/peach.svg",
+      "webUrl": "https://peach.ag",
+      "contracts": {
+        "arc": [
+          {
+            "address": "0x2528f3190603b85a155d48c31946703d71f921ed",
+            "functions": {
+              "0x02fcde22": "executePlan((uint64,uint64,uint256,address,address,address,address,address,address,uint8,uint8,uint256,uint256,uint256,bytes32,bytes32,bytes32,uint16,address,uint64,uint256),(address,address,uint256,uint256,(address,address,address,address,uint256,bytes)[],address[],uint256,bytes32,uint256,address,uint16),bytes32[],uint8[],bytes,bytes)"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Nightshift",
+      "key": "nightshift",
+      "logoURI": "",
+      "webUrl": "",
+      "contracts": {
+        "bsc": [
+          {
+            "address": "0xd53F0e15960F2e1c3091eeD8933BaBC463b2fbAB",
+            "functions": {
+              "0x00a32e6c": "runVM((uint8,bytes32)[],(bytes[]))"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "M0 Swap Facility",
+      "key": "m0SwapFacility",
+      "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/protocols/m0.svg",
+      "webUrl": "https://www.m0.org/",
+      "contracts": {
+        "mainnet": [
+          {
+            "address": "0xb6807116b3b1b321a390594e31ecd6e0076f6278",
+            "functions": {
+              "0x6e81221c": "swap(address,address,uint256,address)"
+            }
+          },
+          {
+            "address": "0x0bc305e7e13113caed3f5486849e9518a1cc4173",
+            "functions": {
+              "0x6e81221c": "swap(address,address,uint256,address)"
+            }
+          }
+        ],
+        "arbitrum": [
+          {
+            "address": "0xb6807116b3b1b321a390594e31ecd6e0076f6278",
+            "functions": {
+              "0x6e81221c": "swap(address,address,uint256,address)"
+            }
+          },
+          {
+            "address": "0x0bc305e7e13113caed3f5486849e9518a1cc4173",
+            "functions": {
+              "0x6e81221c": "swap(address,address,uint256,address)"
+            }
+          }
+        ],
+        "base": [
+          {
+            "address": "0xb6807116b3b1b321a390594e31ecd6e0076f6278",
+            "functions": {
+              "0x6e81221c": "swap(address,address,uint256,address)"
+            }
+          },
+          {
+            "address": "0x0bc305e7e13113caed3f5486849e9518a1cc4173",
+            "functions": {
+              "0x6e81221c": "swap(address,address,uint256,address)"
+            }
+          }
+        ],
+        "monad": [
+          {
+            "address": "0xb6807116b3b1b321a390594e31ecd6e0076f6278",
+            "functions": {
+              "0x6e81221c": "swap(address,address,uint256,address)"
+            }
+          },
+          {
+            "address": "0x0bc305e7e13113caed3f5486849e9518a1cc4173",
+            "functions": {
+              "0x6e81221c": "swap(address,address,uint256,address)"
+            }
+          }
+        ],
+        "hyperevm": [
+          {
+            "address": "0xb6807116b3b1b321a390594e31ecd6e0076f6278",
+            "functions": {
+              "0x6e81221c": "swap(address,address,uint256,address)"
+            }
+          }
+        ],
+        "plasma": [
+          {
+            "address": "0xb6807116b3b1b321a390594e31ecd6e0076f6278",
+            "functions": {
+              "0x6e81221c": "swap(address,address,uint256,address)"
+            }
+          }
+        ],
+        "soneium": [
+          {
+            "address": "0xb6807116b3b1b321a390594e31ecd6e0076f6278",
+            "functions": {
+              "0x6e81221c": "swap(address,address,uint256,address)"
+            }
+          }
+        ],
+        "linea": [
+          {
+            "address": "0xb6807116b3b1b321a390594e31ecd6e0076f6278",
+            "functions": {
+              "0x6e81221c": "swap(address,address,uint256,address)"
+            }
+          }
+        ],
+        "bsc": [
+          {
+            "address": "0xb6807116b3b1b321a390594e31ecd6e0076f6278",
+            "functions": {
+              "0x6e81221c": "swap(address,address,uint256,address)"
+            }
+          }
+        ],
+        "0g": [
+          {
+            "address": "0x0bc305e7e13113caed3f5486849e9518a1cc4173",
+            "functions": {
+              "0x6e81221c": "swap(address,address,uint256,address)"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Naos",
+      "key": "naos",
+      "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/exchanges/naos.svg",
+      "webUrl": "https://naos.trade",
+      "contracts": {
+        "mainnet": [
+          {
+            "address": "0xa5619f0bbb5277babbfdedc6b1ee2cd002fcb5a2",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "bsc": [
+          {
+            "address": "0x1cf847598079f35a046c0b96492be3033013dd3b",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "unichain": [
+          {
+            "address": "0xc9112e6fdc7db62d0a0fb015f0057c77248380d8",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "monad": [
+          {
+            "address": "0x9435580a0e6122336642dbfec3c6dda9c3ad3be3",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          },
+          {
+            "address": "0x80656aa3142a935c25f730ea82de114ef4a57479",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "xlayer": [
+          {
+            "address": "0x9177309cf7b963378943c680f4557b520683653b",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "stable": [
+          {
+            "address": "0xd4c0163ef89866fd33f3e7bd609b2b6e2e157f6f",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "hyperevm": [
+          {
+            "address": "0xe7aaf60c07c70de23d5bf899a0b82b787938fb80",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "abstract": [
+          {
+            "address": "0x7f98c4510ce9434c3ab82be48a4a9899762ed5e4",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "tempo": [
+          {
+            "address": "0x9435580a0e6122336642dbfec3c6dda9c3ad3be3",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "megaeth": [
+          {
+            "address": "0x710fa366a96e81f4ae45554039efe4f23975a216",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "robinhood": [
+          {
+            "address": "0x7591bb218b0b4f2a041dc41fb9f8126c0988ade9",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "arc": [
+          {
+            "address": "0x3f4b8eced9d2159b60ee64988a66e8ea14e7c0d9",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "base": [
+          {
+            "address": "0x8d133444d35b12ae72b787e12999fc6f365c7dab",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "plasma": [
+          {
+            "address": "0x7f98c4510ce9434c3ab82be48a4a9899762ed5e4",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "arbitrum": [
+          {
+            "address": "0x573e4cebb1b35c61ac3b47335962dad2ffef559b",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "avalanche": [
+          {
+            "address": "0x9177309cf7b963378943c680f4557b520683653b",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "ink": [
+          {
+            "address": "0xcc760364ad7d8e37e2a15eb6b2fadd0ce7cd4540",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ],
+        "elysium": [
+          {
+            "address": "0x7d88c8decbeb73d570cd163ca9a773d767f26317",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "PolySwap",
+      "key": "polyswap",
+      "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/bridges/polymer.svg",
+      "webUrl": "https://polymerlabs.org",
+      "contracts": {
+        "robinhood": [
+          {
+            "address": "0xa701788e9a0d824d41da7536221c338235e16fd7",
+            "functions": {
+              "0x2213bc0b": "exec(address,address,uint256,address,bytes)"
+            }
           }
         ]
       }
@@ -4815,7 +5384,7 @@
     "mainnet": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -4824,6 +5393,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -4920,12 +5493,32 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "0g": [
       {
         "name": "FeeForwarder",
-        "address": "0xb3AB05AC1e5f7761eC997fde5990E420E501Fe13",
+        "address": "0xa912b4E9e964E4E4AbA11e4463d84a65B384E7df",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -4934,6 +5527,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -4983,7 +5580,7 @@
     "abstract": [
       {
         "name": "FeeForwarder",
-        "address": "0xA577ddDa8E06BE1a0705fE9c6e6Ce2D2011100c9",
+        "address": "0x24A72DD17De0f92dA5460c46CC2948e3a5cB755d",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -4992,6 +5589,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -5041,7 +5642,7 @@
     "apechain": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -5050,6 +5651,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -5099,7 +5704,7 @@
     "arbitrum": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -5108,6 +5713,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -5182,12 +5791,32 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "arbitrumnova": [
       {
         "name": "FeeForwarder",
-        "address": "0xEDff4051B8286d2333149429F019dC10E23570da",
+        "address": "0x906A51f3d8dF12B7030D5299D1098dd89fFe830b",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -5196,6 +5825,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -5254,6 +5887,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -5284,12 +5921,32 @@
             "signature": "validateNativeOutput(uint256,address)"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x6b6e628696F796b9f94C6a00Bc0CC885C00E1438",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xBD4773b5520329AAF453be4A075C647547dCFC01",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "arc": [
       {
         "name": "FeeForwarder",
-        "address": "0xEDff4051B8286d2333149429F019dC10E23570da",
+        "address": "0x906A51f3d8dF12B7030D5299D1098dd89fFe830b",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -5298,6 +5955,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -5338,6 +5999,26 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xc6b1e8C63ecbE8DaB7994411902C65315b7Af0Cd",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x74237Ec5E359262D0C0720113f2C42777886E18d",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "arctestnet": [
@@ -5352,6 +6033,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -5368,12 +6053,32 @@
             "signature": "validateNativeOutput(uint256,address)"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x57056AD584719BB9bf3ed81aB87D60B8d00F6E92",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x20C2603960F07Fc424A162386c8005CD6dDa1E01",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "avalanche": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -5382,6 +6087,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -5478,12 +6187,32 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "base": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -5492,6 +6221,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -5588,6 +6321,26 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "basesepolia": [
@@ -5602,6 +6355,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -5632,12 +6389,32 @@
             "signature": "validateNativeOutput(uint256,address)"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x6b6e628696F796b9f94C6a00Bc0CC885C00E1438",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xBD4773b5520329AAF453be4A075C647547dCFC01",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "berachain": [
       {
         "name": "FeeForwarder",
-        "address": "0xc431Ee11b784960CF6ed6a69f91B93fB565b4d44",
+        "address": "0x4A94f07E5e44CC5873221D3f157Eaaa9c1012f1C",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -5646,6 +6423,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -5720,188 +6501,24 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
-      }
-    ],
-    "blast": [
+      },
       {
-        "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "name": "Composer",
+        "address": "0x1d8E7Ca0e0D989D5867905D142c8195c41647Ef0",
         "selectors": [
           {
-            "selector": "0x0e8ae67f",
-            "signature": "forwardNativeFees((address,uint256)[])"
-          },
-          {
-            "selector": "0x332d746b",
-            "signature": "forwardERC20Fees(address,(address,uint256)[])"
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
       },
       {
-        "name": "GasZipPeriphery",
-        "address": "0x363d698649cd04f9692Ab86e8365b227c1ee859d",
+        "name": "Composer",
+        "address": "0xc5de69Dd22eC78fAAd41a8B8EDdf03Dd755Eb84A",
         "selectors": [
           {
-            "selector": "0x8b71ae6c",
-            "signature": "depositToGasZipERC20((address,address,address,address,uint256,bytes,bool),(bytes32,uint256))"
-          },
-          {
-            "selector": "0xc4af5a74",
-            "signature": "depositToGasZipNative((bytes32,uint256),uint256)"
-          }
-        ]
-      },
-      {
-        "name": "TokenWrapper",
-        "address": "0xF2ee649caB7a0edEdED7a27821B0aCDF77778aeD",
-        "selectors": [
-          {
-            "selector": "0x3ccfd60b",
-            "signature": "withdraw()"
-          },
-          {
-            "selector": "0xd0e30db0",
-            "signature": "deposit()"
-          }
-        ]
-      },
-      {
-        "name": "OutputValidator",
-        "address": "0xFafE4c4CEc5Ed070A4aFDc0f92826c5Ba276Cb80",
-        "selectors": [
-          {
-            "selector": "0x27444dab",
-            "signature": "validateERC20Output(address,uint256,address)"
-          },
-          {
-            "selector": "0x5d865df2",
-            "signature": "validateNativeOutput(uint256,address)"
-          }
-        ]
-      }
-    ],
-    "bob": [
-      {
-        "name": "FeeForwarder",
-        "address": "0xA5971Bd73Dbb879aAaA6fEcB95Dc3fD50c2e3C25",
-        "selectors": [
-          {
-            "selector": "0x0e8ae67f",
-            "signature": "forwardNativeFees((address,uint256)[])"
-          },
-          {
-            "selector": "0x332d746b",
-            "signature": "forwardERC20Fees(address,(address,uint256)[])"
-          }
-        ]
-      },
-      {
-        "name": "GasZipPeriphery",
-        "address": "0x066439558a95B4D2c621829FC876dBc9F7d1ebc1",
-        "selectors": [
-          {
-            "selector": "0x8b71ae6c",
-            "signature": "depositToGasZipERC20((address,address,address,address,uint256,bytes,bool),(bytes32,uint256))"
-          },
-          {
-            "selector": "0xc4af5a74",
-            "signature": "depositToGasZipNative((bytes32,uint256),uint256)"
-          }
-        ]
-      },
-      {
-        "name": "TokenWrapper",
-        "address": "0x917F0625dD20f9a8eA45500361d2F1F1a39DF8DE",
-        "selectors": [
-          {
-            "selector": "0x3ccfd60b",
-            "signature": "withdraw()"
-          },
-          {
-            "selector": "0xd0e30db0",
-            "signature": "deposit()"
-          }
-        ]
-      },
-      {
-        "name": "LiFiDEXAggregator",
-        "address": "0x3FC68470A35072c3A49AC28187C2CC0D4aD1bc57",
-        "selectors": [
-          {
-            "selector": "0x2646478b",
-            "signature": "processRoute(address,uint256,address,uint256,address,bytes)"
-          }
-        ]
-      },
-      {
-        "name": "OutputValidator",
-        "address": "0xb02d5BCA761495d881Bfa5270771941bCba4Cd06",
-        "selectors": [
-          {
-            "selector": "0x27444dab",
-            "signature": "validateERC20Output(address,uint256,address)"
-          },
-          {
-            "selector": "0x5d865df2",
-            "signature": "validateNativeOutput(uint256,address)"
-          }
-        ]
-      }
-    ],
-    "boba": [
-      {
-        "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
-        "selectors": [
-          {
-            "selector": "0x0e8ae67f",
-            "signature": "forwardNativeFees((address,uint256)[])"
-          },
-          {
-            "selector": "0x332d746b",
-            "signature": "forwardERC20Fees(address,(address,uint256)[])"
-          }
-        ]
-      },
-      {
-        "name": "GasZipPeriphery",
-        "address": "0x1e5637e6bE93D50bB8eFa70D219d06291dcF5284",
-        "selectors": [
-          {
-            "selector": "0x8b71ae6c",
-            "signature": "depositToGasZipERC20((address,address,address,address,uint256,bytes,bool),(bytes32,uint256))"
-          },
-          {
-            "selector": "0xc4af5a74",
-            "signature": "depositToGasZipNative((bytes32,uint256),uint256)"
-          }
-        ]
-      },
-      {
-        "name": "TokenWrapper",
-        "address": "0x5215E9fd223BC909083fbdB2860213873046e45d",
-        "selectors": [
-          {
-            "selector": "0x3ccfd60b",
-            "signature": "withdraw()"
-          },
-          {
-            "selector": "0xd0e30db0",
-            "signature": "deposit()"
-          }
-        ]
-      },
-      {
-        "name": "OutputValidator",
-        "address": "0xFafE4c4CEc5Ed070A4aFDc0f92826c5Ba276Cb80",
-        "selectors": [
-          {
-            "selector": "0x27444dab",
-            "signature": "validateERC20Output(address,uint256,address)"
-          },
-          {
-            "selector": "0x5d865df2",
-            "signature": "validateNativeOutput(uint256,address)"
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
       }
@@ -5909,7 +6526,7 @@
     "bsc": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -5918,6 +6535,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -5992,12 +6613,32 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "celo": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6006,6 +6647,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -6080,12 +6725,32 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "cronos": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6094,6 +6759,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -6140,10 +6809,10 @@
         ]
       }
     ],
-    "etherlink": [
+    "elysium": [
       {
         "name": "FeeForwarder",
-        "address": "0x8fE403D552aB15A661952D3fc5c6790116B3b027",
+        "address": "0x4526C1294A3231e0D921FBB3d086620D69BF1d03",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6152,6 +6821,78 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
+          }
+        ]
+      },
+      {
+        "name": "TokenWrapper",
+        "address": "0x9cB69783F3f17A00A6A605358D8f7855efC35F09",
+        "selectors": [
+          {
+            "selector": "0x3ccfd60b",
+            "signature": "withdraw()"
+          },
+          {
+            "selector": "0xd0e30db0",
+            "signature": "deposit()"
+          }
+        ]
+      },
+      {
+        "name": "OutputValidator",
+        "address": "0x14B3998dC894e753cEF7C762DC84DC7B767FdDCC",
+        "selectors": [
+          {
+            "selector": "0x27444dab",
+            "signature": "validateERC20Output(address,uint256,address)"
+          },
+          {
+            "selector": "0x5d865df2",
+            "signature": "validateNativeOutput(uint256,address)"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x7932803CCaeA498aa5ea0985B3Da528cf21e8Ce5",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x81AE9bf1A8D94d4895255F87941e8bCb2294E405",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      }
+    ],
+    "etherlink": [
+      {
+        "name": "FeeForwarder",
+        "address": "0x7dC743E42E98777005198a325F304E31841EAcA4",
+        "selectors": [
+          {
+            "selector": "0x0e8ae67f",
+            "signature": "forwardNativeFees((address,uint256)[])"
+          },
+          {
+            "selector": "0x332d746b",
+            "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -6201,7 +6942,7 @@
     "flare": [
       {
         "name": "FeeForwarder",
-        "address": "0xA5971Bd73Dbb879aAaA6fEcB95Dc3fD50c2e3C25",
+        "address": "0x735cCB84BCdeABF820c69adA959f7C7C41F54f86",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6210,6 +6951,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -6259,7 +7004,7 @@
     "flow": [
       {
         "name": "FeeForwarder",
-        "address": "0xA5971Bd73Dbb879aAaA6fEcB95Dc3fD50c2e3C25",
+        "address": "0x14950FBf97A0D7c6D3f86349ba64728e144037dc",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6268,6 +7013,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -6317,7 +7066,7 @@
     "fraxtal": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6326,6 +7075,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -6370,12 +7123,32 @@
             "signature": "validateNativeOutput(uint256,address)"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "fuse": [
       {
         "name": "FeeForwarder",
-        "address": "0x79C3F5B651Ee5782Ba15d968B088458cd5f1f4EF",
+        "address": "0x315042693AC6007EFF9ca86989cCd6160A2515b8",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6384,6 +7157,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -6433,7 +7210,7 @@
     "gnosis": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6442,6 +7219,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -6538,62 +7319,24 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
-      }
-    ],
-    "gravity": [
+      },
       {
-        "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "name": "Composer",
+        "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
         "selectors": [
           {
-            "selector": "0x0e8ae67f",
-            "signature": "forwardNativeFees((address,uint256)[])"
-          },
-          {
-            "selector": "0x332d746b",
-            "signature": "forwardERC20Fees(address,(address,uint256)[])"
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
       },
       {
-        "name": "GasZipPeriphery",
-        "address": "0x363d698649cd04f9692Ab86e8365b227c1ee859d",
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
         "selectors": [
           {
-            "selector": "0x8b71ae6c",
-            "signature": "depositToGasZipERC20((address,address,address,address,uint256,bytes,bool),(bytes32,uint256))"
-          },
-          {
-            "selector": "0xc4af5a74",
-            "signature": "depositToGasZipNative((bytes32,uint256),uint256)"
-          }
-        ]
-      },
-      {
-        "name": "TokenWrapper",
-        "address": "0x7fA60f4A59Dd8285C5Fcd8fd2A92A2Ca45ef8a0C",
-        "selectors": [
-          {
-            "selector": "0x3ccfd60b",
-            "signature": "withdraw()"
-          },
-          {
-            "selector": "0xd0e30db0",
-            "signature": "deposit()"
-          }
-        ]
-      },
-      {
-        "name": "OutputValidator",
-        "address": "0xFafE4c4CEc5Ed070A4aFDc0f92826c5Ba276Cb80",
-        "selectors": [
-          {
-            "selector": "0x27444dab",
-            "signature": "validateERC20Output(address,uint256,address)"
-          },
-          {
-            "selector": "0x5d865df2",
-            "signature": "validateNativeOutput(uint256,address)"
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
       }
@@ -6601,7 +7344,7 @@
     "hemi": [
       {
         "name": "FeeForwarder",
-        "address": "0xA5971Bd73Dbb879aAaA6fEcB95Dc3fD50c2e3C25",
+        "address": "0x735cCB84BCdeABF820c69adA959f7C7C41F54f86",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6610,6 +7353,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -6659,7 +7406,7 @@
     "hyperevm": [
       {
         "name": "FeeForwarder",
-        "address": "0xba072Bf218314E51d5c3d254800d799840ae6a25",
+        "address": "0x960413AF34CF1e428E9A157Cd4aABab78134d865",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6668,6 +7415,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -6742,12 +7493,32 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x39D540f708909367b003cDd3e829b5C2FB22670e",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x40C2ccA373a0AE5d659f191cd808e359c3899911",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "immutablezkevm": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6756,6 +7527,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -6800,12 +7575,32 @@
             "signature": "validateNativeOutput(uint256,address)"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "injective": [
       {
         "name": "FeeForwarder",
-        "address": "0xB08ED2b55d226CA88642926240FA1Ef42d4b2297",
+        "address": "0x390353B48e5ED4f46e9921edDFEDD5f4930E4c22",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6814,6 +7609,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -6863,7 +7662,7 @@
     "ink": [
       {
         "name": "FeeForwarder",
-        "address": "0xA5971Bd73Dbb879aAaA6fEcB95Dc3fD50c2e3C25",
+        "address": "0x735cCB84BCdeABF820c69adA959f7C7C41F54f86",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6872,6 +7671,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -6916,12 +7719,32 @@
             "signature": "validateNativeOutput(uint256,address)"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x8D2bD2776338afeb68830F3253aF17CD82141Bb0",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x4FDb6cDe5AE248Eff6054659434A11ceeCa40e33",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "jovay": [
       {
         "name": "FeeForwarder",
-        "address": "0xA5971Bd73Dbb879aAaA6fEcB95Dc3fD50c2e3C25",
+        "address": "0x735cCB84BCdeABF820c69adA959f7C7C41F54f86",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6930,6 +7753,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -6979,7 +7806,7 @@
     "kaia": [
       {
         "name": "FeeForwarder",
-        "address": "0x5161370f81b3054f43361644Ad332625f5E0804F",
+        "address": "0xd66fc63B89D7c9dcC2D69dfe86C7511b2bf4C655",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -6988,6 +7815,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -7037,7 +7868,7 @@
     "katana": [
       {
         "name": "FeeForwarder",
-        "address": "0xaaa55A0157670Ff2b4CF82F5cd2C754FE54BA574",
+        "address": "0xEC51f3746626919d01a62563D9730804306898D1",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -7046,6 +7877,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -7120,72 +7955,24 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
-      }
-    ],
-    "lens": [
+      },
       {
-        "name": "FeeForwarder",
-        "address": "0xA577ddDa8E06BE1a0705fE9c6e6Ce2D2011100c9",
+        "name": "Composer",
+        "address": "0x9704df62E22AFCd25f76A594b9Eb04AAAC094CCE",
         "selectors": [
           {
-            "selector": "0x0e8ae67f",
-            "signature": "forwardNativeFees((address,uint256)[])"
-          },
-          {
-            "selector": "0x332d746b",
-            "signature": "forwardERC20Fees(address,(address,uint256)[])"
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
       },
       {
-        "name": "GasZipPeriphery",
-        "address": "0xf64532100038D383802F6f60C8928606B1B09Be1",
+        "name": "Composer",
+        "address": "0x5DA8f3C2ca144585C42136810260489Eb02340Fd",
         "selectors": [
           {
-            "selector": "0x8b71ae6c",
-            "signature": "depositToGasZipERC20((address,address,address,address,uint256,bytes,bool),(bytes32,uint256))"
-          },
-          {
-            "selector": "0xc4af5a74",
-            "signature": "depositToGasZipNative((bytes32,uint256),uint256)"
-          }
-        ]
-      },
-      {
-        "name": "TokenWrapper",
-        "address": "0x13A0486DCeEB9908D09bAD8136c0512D529383AC",
-        "selectors": [
-          {
-            "selector": "0x3ccfd60b",
-            "signature": "withdraw()"
-          },
-          {
-            "selector": "0xd0e30db0",
-            "signature": "deposit()"
-          }
-        ]
-      },
-      {
-        "name": "LiFiDEXAggregator",
-        "address": "0x642eeb39B287bB7809043aaE89bcfac2F409737D",
-        "selectors": [
-          {
-            "selector": "0x2646478b",
-            "signature": "processRoute(address,uint256,address,uint256,address,bytes)"
-          }
-        ]
-      },
-      {
-        "name": "OutputValidator",
-        "address": "0xA0f9473fF593a2cbC8dB331F4832E5aD99dfC6A9",
-        "selectors": [
-          {
-            "selector": "0x27444dab",
-            "signature": "validateERC20Output(address,uint256,address)"
-          },
-          {
-            "selector": "0x5d865df2",
-            "signature": "validateNativeOutput(uint256,address)"
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
       }
@@ -7193,7 +7980,7 @@
     "linea": [
       {
         "name": "FeeForwarder",
-        "address": "0x72015d314542457cBB6BF14318d82464E4D413ec",
+        "address": "0xd7C2Aa1BfD2Aa089D1a9e2b3ecd7cc0A6b268FcF",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -7202,6 +7989,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -7276,78 +8067,10 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
-      }
-    ],
-    "lisk": [
-      {
-        "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
-        "selectors": [
-          {
-            "selector": "0x0e8ae67f",
-            "signature": "forwardNativeFees((address,uint256)[])"
-          },
-          {
-            "selector": "0x332d746b",
-            "signature": "forwardERC20Fees(address,(address,uint256)[])"
-          }
-        ]
-      },
-      {
-        "name": "GasZipPeriphery",
-        "address": "0x363d698649cd04f9692Ab86e8365b227c1ee859d",
-        "selectors": [
-          {
-            "selector": "0x8b71ae6c",
-            "signature": "depositToGasZipERC20((address,address,address,address,uint256,bytes,bool),(bytes32,uint256))"
-          },
-          {
-            "selector": "0xc4af5a74",
-            "signature": "depositToGasZipNative((bytes32,uint256),uint256)"
-          }
-        ]
-      },
-      {
-        "name": "TokenWrapper",
-        "address": "0x603a538477d44064eA5A5d8C345b4Ff6fca1142a",
-        "selectors": [
-          {
-            "selector": "0x3ccfd60b",
-            "signature": "withdraw()"
-          },
-          {
-            "selector": "0xd0e30db0",
-            "signature": "deposit()"
-          }
-        ]
-      },
-      {
-        "name": "LiFiDEXAggregator",
-        "address": "0x7347996d9c81035E3EA667Bf4240bB134a969B56",
-        "selectors": [
-          {
-            "selector": "0x2646478b",
-            "signature": "processRoute(address,uint256,address,uint256,address,bytes)"
-          }
-        ]
-      },
-      {
-        "name": "OutputValidator",
-        "address": "0xFafE4c4CEc5Ed070A4aFDc0f92826c5Ba276Cb80",
-        "selectors": [
-          {
-            "selector": "0x27444dab",
-            "signature": "validateERC20Output(address,uint256,address)"
-          },
-          {
-            "selector": "0x5d865df2",
-            "signature": "validateNativeOutput(uint256,address)"
-          }
-        ]
       },
       {
         "name": "Composer",
-        "address": "0x9706b69De23Fe0B471Addd642175126B3A8BF071",
+        "address": "0x4E8C92e5d89d9E0928C7Fe7d02C4D95Fc6946046",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -7357,17 +8080,7 @@
       },
       {
         "name": "Composer",
-        "address": "0xE69b860Fb5F12552b9C7675966Ef9522fB734232",
-        "selectors": [
-          {
-            "selector": "0x00a32e6c",
-            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
-          }
-        ]
-      },
-      {
-        "name": "Composer",
-        "address": "0x7EBd42b33Cd721D2189d84BeB0B088296c8Ee5d9",
+        "address": "0xEA9e6392DBD64771CBE1AcC7b67Be9591b1c2441",
         "selectors": [
           {
             "selector": "0x00a32e6c",
@@ -7379,7 +8092,7 @@
     "mantle": [
       {
         "name": "FeeForwarder",
-        "address": "0x79C3F5B651Ee5782Ba15d968B088458cd5f1f4EF",
+        "address": "0x315042693AC6007EFF9ca86989cCd6160A2515b8",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -7388,6 +8101,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -7462,12 +8179,32 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "megaeth": [
       {
         "name": "FeeForwarder",
-        "address": "0xA5971Bd73Dbb879aAaA6fEcB95Dc3fD50c2e3C25",
+        "address": "0x735cCB84BCdeABF820c69adA959f7C7C41F54f86",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -7476,6 +8213,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -7550,12 +8291,32 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x0B2b381654Ad888DA00fc12a1a5A610E6E9D4724",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x22ef0fFd9e3c51d683b082d58AB8B06fd30cb4B6",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "metis": [
       {
         "name": "FeeForwarder",
-        "address": "0xF46B6684DF5D121D5FDD6cA76Ef4919c65887083",
+        "address": "0xf39ba89EE7Cb552985E4b475060b825567bAa6bB",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -7564,6 +8325,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -7613,7 +8378,7 @@
     "mode": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -7622,6 +8387,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -7666,12 +8435,32 @@
             "signature": "validateNativeOutput(uint256,address)"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "monad": [
       {
         "name": "FeeForwarder",
-        "address": "0xA5971Bd73Dbb879aAaA6fEcB95Dc3fD50c2e3C25",
+        "address": "0x735cCB84BCdeABF820c69adA959f7C7C41F54f86",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -7680,6 +8469,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -7754,12 +8547,32 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x0B2b381654Ad888DA00fc12a1a5A610E6E9D4724",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x22ef0fFd9e3c51d683b082d58AB8B06fd30cb4B6",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "morph": [
       {
         "name": "FeeForwarder",
-        "address": "0xb3AB05AC1e5f7761eC997fde5990E420E501Fe13",
+        "address": "0xa912b4E9e964E4E4AbA11e4463d84a65B384E7df",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -7768,6 +8581,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -7817,7 +8634,7 @@
     "nibiru": [
       {
         "name": "FeeForwarder",
-        "address": "0xC748171a028401BfD0c0F0a757ab4A1F93b00576",
+        "address": "0xC8023EBcD005A572F0Ac3abB4bE7B86Ae5eF209F",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -7826,6 +8643,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -7872,78 +8693,10 @@
         ]
       }
     ],
-    "opbnb": [
-      {
-        "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
-        "selectors": [
-          {
-            "selector": "0x0e8ae67f",
-            "signature": "forwardNativeFees((address,uint256)[])"
-          },
-          {
-            "selector": "0x332d746b",
-            "signature": "forwardERC20Fees(address,(address,uint256)[])"
-          }
-        ]
-      },
-      {
-        "name": "GasZipPeriphery",
-        "address": "0x1e5637e6bE93D50bB8eFa70D219d06291dcF5284",
-        "selectors": [
-          {
-            "selector": "0x8b71ae6c",
-            "signature": "depositToGasZipERC20((address,address,address,address,uint256,bytes,bool),(bytes32,uint256))"
-          },
-          {
-            "selector": "0xc4af5a74",
-            "signature": "depositToGasZipNative((bytes32,uint256),uint256)"
-          }
-        ]
-      },
-      {
-        "name": "TokenWrapper",
-        "address": "0x077A38b812e57E2e76849954c880E1a2f5e0A68d",
-        "selectors": [
-          {
-            "selector": "0x3ccfd60b",
-            "signature": "withdraw()"
-          },
-          {
-            "selector": "0xd0e30db0",
-            "signature": "deposit()"
-          }
-        ]
-      },
-      {
-        "name": "LiFiDEXAggregator",
-        "address": "0x6140b987d6B51Fd75b66C3B07733Beb5167c42fc",
-        "selectors": [
-          {
-            "selector": "0x2646478b",
-            "signature": "processRoute(address,uint256,address,uint256,address,bytes)"
-          }
-        ]
-      },
-      {
-        "name": "OutputValidator",
-        "address": "0xFafE4c4CEc5Ed070A4aFDc0f92826c5Ba276Cb80",
-        "selectors": [
-          {
-            "selector": "0x27444dab",
-            "signature": "validateERC20Output(address,uint256,address)"
-          },
-          {
-            "selector": "0x5d865df2",
-            "signature": "validateNativeOutput(uint256,address)"
-          }
-        ]
-      }
-    ],
     "optimism": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -7952,6 +8705,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -8040,6 +8797,26 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "optimismsepolia": [
@@ -8054,6 +8831,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -8084,12 +8865,32 @@
             "signature": "validateNativeOutput(uint256,address)"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xb2b914B5409e62b200aADcFe9d9eE0673BB9D4F9",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xa982730dbE0b50f3737e0E21B6160AB831558EDF",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "pharos": [
       {
         "name": "FeeForwarder",
-        "address": "0xEDff4051B8286d2333149429F019dC10E23570da",
+        "address": "0x906A51f3d8dF12B7030D5299D1098dd89fFe830b",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -8098,6 +8899,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -8152,12 +8957,32 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x57056AD584719BB9bf3ed81aB87D60B8d00F6E92",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x20C2603960F07Fc424A162386c8005CD6dDa1E01",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "plasma": [
       {
         "name": "FeeForwarder",
-        "address": "0xA5971Bd73Dbb879aAaA6fEcB95Dc3fD50c2e3C25",
+        "address": "0x735cCB84BCdeABF820c69adA959f7C7C41F54f86",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -8166,6 +8991,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -8210,12 +9039,42 @@
             "signature": "validateNativeOutput(uint256,address)"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xA9076E5FD4b9D553af8956Fd5F580De7F6f055CE",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x0B2b381654Ad888DA00fc12a1a5A610E6E9D4724",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x22ef0fFd9e3c51d683b082d58AB8B06fd30cb4B6",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "plume": [
       {
         "name": "FeeForwarder",
-        "address": "0xa2D39966793873f4514E5EcBDB0e1a84cAffa650",
+        "address": "0x15583505386A1a952b8d515b6bF052134c3f14e0",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -8224,6 +9083,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -8298,12 +9161,32 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xD2dd6329C7eA3aCBd1d16A7a0432349Ca122D3a8",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xed5754dC28fa7317f2De7c882B0FcCb9C0BA9591",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "polygon": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -8312,6 +9195,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -8408,12 +9295,32 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "robinhood": [
       {
         "name": "FeeForwarder",
-        "address": "0xF4BFFE4dfC693f37715A47c15BdA8af9ed8f7Cf1",
+        "address": "0xEf17eF207Fc9558F8Da5D32fBb94Ea6d4348f24F",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -8422,6 +9329,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -8466,12 +9377,32 @@
             "signature": "validateNativeOutput(uint256,address)"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x5c1423b410c5e20aC3B74cED29E3E903A8Fd89b8",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x3EED2f36230760F2Ec5869aEea90904Ad0cdF0fA",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "ronin": [
       {
         "name": "FeeForwarder",
-        "address": "0xA5971Bd73Dbb879aAaA6fEcB95Dc3fD50c2e3C25",
+        "address": "0x735cCB84BCdeABF820c69adA959f7C7C41F54f86",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -8480,6 +9411,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -8529,7 +9464,7 @@
     "rootstock": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -8538,6 +9473,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -8587,7 +9526,7 @@
     "scroll": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -8596,6 +9535,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -8670,12 +9613,32 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "sei": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -8684,6 +9647,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -8742,6 +9709,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -8772,12 +9743,32 @@
             "signature": "validateNativeOutput(uint256,address)"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x029786840E2e8CdECe2f8b44F6Ed0fC6a29f88C1",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x8714cA4416Ec652AeB461B9e498F93b0DB804D94",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "somnia": [
       {
         "name": "FeeForwarder",
-        "address": "0x30D40571bEc82bda31856eF33898feee09065023",
+        "address": "0x47774583BA99e830d46235eDd706AeC8f8bbc3BB",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -8786,6 +9777,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -8835,7 +9830,7 @@
     "soneium": [
       {
         "name": "FeeForwarder",
-        "address": "0xA5971Bd73Dbb879aAaA6fEcB95Dc3fD50c2e3C25",
+        "address": "0x735cCB84BCdeABF820c69adA959f7C7C41F54f86",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -8844,6 +9839,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -8932,12 +9931,32 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x8D2bD2776338afeb68830F3253aF17CD82141Bb0",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x4FDb6cDe5AE248Eff6054659434A11ceeCa40e33",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "sonic": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -8946,6 +9965,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -9020,12 +10043,32 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "stable": [
       {
         "name": "FeeForwarder",
-        "address": "0xA5971Bd73Dbb879aAaA6fEcB95Dc3fD50c2e3C25",
+        "address": "0x735cCB84BCdeABF820c69adA959f7C7C41F54f86",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -9034,6 +10077,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -9083,7 +10130,7 @@
     "telos": [
       {
         "name": "FeeForwarder",
-        "address": "0xf09DA6d62eA81E6ed5B38d2358B0d61E64f94b15",
+        "address": "0xfB5018f95e97DF75c66604a5998Fa6e6379447E7",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -9092,6 +10139,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -9141,7 +10192,7 @@
     "tempo": [
       {
         "name": "FeeForwarder",
-        "address": "0xEDff4051B8286d2333149429F019dC10E23570da",
+        "address": "0x906A51f3d8dF12B7030D5299D1098dd89fFe830b",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -9150,6 +10201,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -9166,12 +10221,32 @@
             "signature": "validateNativeOutput(uint256,address)"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x55AE7BEbE2f4E0dB752C9770347854E12BD3225a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x1B654973C94fc0C89b64EE1b59A6eb1C97013028",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "tron": [
       {
         "name": "FeeForwarder",
-        "address": "TNZ3fznhvEssLeovS9Uc7zCLgYjKdNjX9P",
+        "address": "TPHMB8hdvw1eM3XZHWVSsG87PJvg41kXmm",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -9180,6 +10255,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -9215,7 +10294,7 @@
     "unichain": [
       {
         "name": "FeeForwarder",
-        "address": "0xA5971Bd73Dbb879aAaA6fEcB95Dc3fD50c2e3C25",
+        "address": "0x735cCB84BCdeABF820c69adA959f7C7C41F54f86",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -9224,6 +10303,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -9312,12 +10395,32 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x8D2bD2776338afeb68830F3253aF17CD82141Bb0",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x4FDb6cDe5AE248Eff6054659434A11ceeCa40e33",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "vana": [
       {
         "name": "FeeForwarder",
-        "address": "0xA5971Bd73Dbb879aAaA6fEcB95Dc3fD50c2e3C25",
+        "address": "0x735cCB84BCdeABF820c69adA959f7C7C41F54f86",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -9326,6 +10429,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -9385,7 +10492,7 @@
     "viction": [
       {
         "name": "FeeForwarder",
-        "address": "0xBeAA6FCb23f6E0Ec6AceB41Ae502e881A0B101Cc",
+        "address": "0xB8f510deCC41EA8e7df78ED96F336193006A6Cce",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -9394,6 +10501,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -9453,7 +10564,7 @@
     "worldchain": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -9462,6 +10573,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -9546,12 +10661,32 @@
             "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "xdc": [
       {
         "name": "FeeForwarder",
-        "address": "0x58Cb4abF0C88b0eBF6248923E21a92105a0d4a25",
+        "address": "0x4a6Fb49C2eB4FBc4C70Fb2088EE37A1205cBd2f0",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -9560,6 +10695,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -9609,7 +10748,7 @@
     "xlayer": [
       {
         "name": "FeeForwarder",
-        "address": "0xCE40449B773a3E6E5e769ADb4e567179d4828cbd",
+        "address": "0xDe2b920506EE931a6A2ABDF566526220214FBbAE",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -9618,6 +10757,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -9662,12 +10805,32 @@
             "signature": "validateNativeOutput(uint256,address)"
           }
         ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x351802bA143D4DE0bf3123267cAdd6D082fefB29",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x95cCA427B41D73A6f6634157E94148b0e287BB1a",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
+          }
+        ]
       }
     ],
     "zksync": [
       {
         "name": "FeeForwarder",
-        "address": "0xA577ddDa8E06BE1a0705fE9c6e6Ce2D2011100c9",
+        "address": "0x24A72DD17De0f92dA5460c46CC2948e3a5cB755d",
         "selectors": [
           {
             "selector": "0x0e8ae67f",
@@ -9676,6 +10839,10 @@
           {
             "selector": "0x332d746b",
             "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
           }
         ]
       },
@@ -9718,6 +10885,16 @@
           {
             "selector": "0x5d865df2",
             "signature": "validateNativeOutput(uint256,address)"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0x38287fC30b70A0f434eBDFC13a2eEC53e6E7859f",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
       }

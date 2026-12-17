@@ -9,12 +9,12 @@
  *   await runPropose({ network: 'mainnet', to: '0x...', calldata: '0x...', timelock: true, privateKey: '0x...' })
  *
  * Or run directly from the CLI:
- *   bun run propose-to-safe.ts --network mainnet --to 0x... --calldata 0x... --timelock --privateKey 0x...
+ *   bunx tsx script/deploy/safe/propose-to-safe.ts --network mainnet --to 0x... --calldata 0x... --timelock --privateKey 0x...
  *
  * Multiple calls can be combined into a single timelock scheduleBatch proposal by
  * repeating --to/--calldata pairs (requires --timelock); inner calls execute in the
  * order they are passed:
- *   bun run propose-to-safe.ts --network mainnet --to 0x... --calldata 0xREMOVE --to 0x... --calldata 0xADD --timelock --privateKey 0x...
+ *   bunx tsx script/deploy/safe/propose-to-safe.ts --network mainnet --to 0x... --calldata 0xREMOVE --to 0x... --calldata 0xADD --timelock --privateKey 0x...
  *
  * Recovering a skipped Safe nonce:
  *   The nonce is auto-derived by default (on-chain nonce + pending proposals).
@@ -28,30 +28,39 @@
  *   occupied by a pending/submitted proposal.
  */
 
-import 'dotenv/config'
+import '../../utils/loadEnv'
 
 import * as fs from 'fs'
 import * as path from 'path'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { getAddress, type Address, type Hex } from 'viem'
 
 import type { IProposeToSafeOptions } from '../../common/types'
+import {
+  assertFunnelDeployGate,
+  createFunnelGateDeps,
+} from '../shared/funnel-deploy-gate'
 
-import { readBooleanFlag, readValueFlag } from './cli-flags'
+import {
+  readBooleanFlag,
+  readRepeatedValueFlag,
+  readValueFlag,
+  refuseAmbiguousFlags,
+  runMain,
+} from './cli-flags'
 import { proposeWithDrain, type ITimelockCall } from './drain-parked-tasks'
 import { resolveProposalIntent } from './proposal-intent'
 import { normalizeProposeCalls } from './propose-calls'
+import { proposeSafeTx } from './propose-safe-tx'
 import {
-  OperationTypeEnum,
   getNextNonce,
   getPrivateKey,
   getSafeMongoCollection,
   initializeSafeClient,
   isAddressASafeOwner,
   parseAccountIndex,
-  storeTransactionInMongoDB,
   wrapWithTimelockSchedule,
   type IParkedTaskRef,
 } from './safe-utils'
@@ -111,6 +120,18 @@ export async function _runPropose(
   // when they are already arrays, so pushing here would corrupt the caller's input.
   const targets = [...normalized.targets]
   const calldatas = [...normalized.calldatas]
+
+  // Reads the very array that gets signed: parsing the calldata a second time
+  // of its own would let the gate vouch for bytes other than the ones proposed.
+  // Ordered before the Ledger, the Safe client and the signature — though not
+  // before all Mongo work, since an enabled drain claims parked tasks in
+  // `proposeWithDrain` before this runs, and reverts them on the throw.
+  // `extraTimelockCalls` are excluded deliberately — they are facet removals,
+  // which install no code.
+  await assertFunnelDeployGate(
+    { network: options.network, calldatas },
+    createFunnelGateDeps()
+  )
 
   if (extraTimelockCalls.length > 0) {
     if (!options.timelock)
@@ -260,22 +281,6 @@ export async function _runPropose(
       await safe.getNonce()
     )
 
-  // Create and sign the Safe transaction
-  const safeTransaction = await safe.createTransaction({
-    transactions: [
-      {
-        to: finalTo,
-        value: 0n,
-        data: finalCalldata,
-        operation: OperationTypeEnum.Call,
-        nonce: nextNonce,
-      },
-    ],
-  })
-
-  const signedTx = await safe.signTransaction(safeTransaction)
-  const safeTxHash = await safe.getTransactionHash(signedTx)
-
   consola.info('Signer Address', senderAddress)
   consola.info('Safe Address', safeAddress)
   consola.info('Network', chain.name)
@@ -288,38 +293,38 @@ export async function _runPropose(
     )
   }
 
-  // Store transaction in MongoDB using the utility function
+  let outcome: { safeTxHash: Hex; stored: boolean }
   try {
-    const result = await storeTransactionInMongoDB(
-      pendingTransactions,
+    outcome = await proposeSafeTx({
+      safe,
+      network: options.network,
+      chainId: chain.id,
       safeAddress,
-      options.network,
-      chain.id,
-      signedTx,
-      safeTxHash,
-      senderAddress,
+      pendingTransactions,
+      payload: {
+        kind: 'call',
+        to: finalTo,
+        data: finalCalldata,
+        nonce: nextNonce,
+      },
       parkedTaskRefs,
-      { ticket: options.ticket, reason: options.reason }
-    )
-
-    if (result === null) {
-      consola.info('Proposal already exists - no new proposal created')
-      return { safeTxHash, stored: false }
-    }
-
-    if (!result.acknowledged)
-      throw new Error('MongoDB insert was not acknowledged')
-
-    consola.success('Transaction successfully stored in MongoDB')
+      provenance: { ticket: options.ticket, reason: options.reason },
+    })
   } catch (error) {
-    consola.error('Failed to store transaction in MongoDB:', error)
+    consola.error('Failed to propose the transaction to the Safe:', error)
     throw error
   } finally {
     await mongoClient.close()
   }
 
+  if (!outcome.stored) {
+    consola.info('Proposal already exists - no new proposal created')
+    return outcome
+  }
+
+  consola.success('Transaction successfully stored in MongoDB')
   consola.info('Transaction proposed')
-  return { safeTxHash, stored: true }
+  return outcome
 }
 
 /**
@@ -330,6 +335,7 @@ const main = defineCommand({
     name: 'propose-to-safe',
     description: 'Propose a transaction to a Gnosis Safe',
   },
+  plugins: [refuseAmbiguousFlags(['to', 'calldata'])],
   args: {
     network: {
       type: 'string',
@@ -420,30 +426,13 @@ const main = defineCommand({
     if (!args.calldata && !args.calldataFile)
       throw new Error('Either --calldata or --calldataFile must be provided')
 
-    // Guard the load-bearing citty contract: repeated flags must parse to arrays.
-    // citty 0.1.x does this; 0.2.x silently keeps only the LAST value, which
-    // would drop all but one inner call (e.g. propose the addition WITHOUT the
-    // whitelist removal). Cross-check against the raw argv so a citty upgrade
-    // fails loudly here instead of producing a wrong proposal.
-    for (const [flag, value] of [
-      ['--to', args.to],
-      ['--calldata', args.calldata],
-    ] as const) {
-      const argvCount = process.argv.filter(
-        (a) => a === flag || a.startsWith(`${flag}=`)
-      ).length
-      const parsedCount = Array.isArray(value) ? value.length : value ? 1 : 0
-      if (argvCount > 0 && argvCount !== parsedCount)
-        throw new Error(
-          `${flag} was passed ${argvCount} times but the argument parser produced ${parsedCount} value(s) — repeated-flag parsing is broken (citty upgrade?); aborting to avoid proposing an incomplete call batch`
-        )
-    }
-
     await runPropose({
       network: args.network,
-      // citty returns a string for a single flag and an array when the flag is repeated
-      to: args.to as unknown as string | string[],
-      calldata: (args.calldata ?? '') as unknown as Hex | Hex[],
+      to: readRepeatedValueFlag(process.argv, { camel: 'to', kebab: 'to' }),
+      calldata: readRepeatedValueFlag(process.argv, {
+        camel: 'calldata',
+        kebab: 'calldata',
+      }) as Hex[],
       calldataFile: args.calldataFile,
       timelock: args.timelock,
       privateKey: args.privateKey,

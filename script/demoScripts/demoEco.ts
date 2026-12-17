@@ -12,17 +12,24 @@
 
 import { randomBytes } from 'crypto'
 
-import { getAssociatedTokenAddressSync } from '@solana/spl-token'
-import { Keypair, PublicKey } from '@solana/web3.js'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { config } from 'dotenv'
-import { parseUnits, zeroAddress, type Narrow, toHex } from 'viem'
-import { erc20Abi } from 'viem'
+import {
+  parseUnits,
+  zeroAddress,
+  type Narrow,
+  type Hex,
+  toHex,
+  keccak256,
+  erc20Abi,
+} from 'viem'
+import { privateKeyToAccount } from 'viem/accounts'
 
 import ecoFacetArtifact from '../../out/EcoFacet.sol/EcoFacet.json'
 import type { ILiFi } from '../../typechain'
 import type { EcoFacet, LibSwap } from '../../typechain/EcoFacet'
 import type { SupportedChain } from '../common/types'
+import { getEnvVar } from '../utils/utils'
 
 import {
   ADDRESS_USDC_OPT,
@@ -47,8 +54,13 @@ import {
   setupEnvironment,
   getUniswapDataERC20toExactERC20,
 } from './utils/demoScriptHelpers'
+import {
+  computeSolanaATABytes32,
+  deriveSolanaAddress,
+} from './utils/solanaAddress'
+import { runMain } from '../deploy/safe/cli-flags'
 
-config()
+config({ quiet: true })
 
 // #region ABIs
 const ECO_FACET_ABI = ecoFacetArtifact.abi as Narrow<
@@ -104,6 +116,8 @@ const UNISWAP_ADDRESSES: Record<string, string> = {
 }
 
 // Eco API configuration
+const DEFAULT_SRC_CHAIN = 'optimism'
+const DEFAULT_DST_CHAIN = 'base'
 const ECO_API_URL = process.env.ECO_API_URL || 'https://quotes.eco.com'
 const DAPP_ID = process.env.ECO_DAPP_ID || 'lifi-demo'
 
@@ -111,60 +125,6 @@ console.log('Eco API Configuration:')
 console.log('  API URL:', ECO_API_URL)
 console.log('  DAPP ID:', DAPP_ID)
 console.log('  Set ECO_API_URL and ECO_DAPP_ID env vars to override defaults\n')
-
-/**
- * Derives a Solana address from an Ethereum private key
- * Uses the Ethereum private key as a seed for Ed25519 keypair generation
- *
- * @param ethPrivateKey - Ethereum private key (with or without 0x prefix)
- * @returns Solana address in base58 format
- */
-function deriveSolanaAddress(ethPrivateKey: string): string {
-  // Remove '0x' prefix if present
-  const seed = ethPrivateKey.replace('0x', '')
-
-  // Use first 32 bytes (64 hex chars) of the private key as seed for Ed25519
-  const seedBytes = new Uint8Array(32)
-  for (let i = 0; i < 32; i++)
-    seedBytes[i] = parseInt(seed.slice(i * 2, i * 2 + 2), 16)
-
-  // Create Solana keypair from seed
-  const keypair = Keypair.fromSeed(seedBytes)
-
-  return keypair.publicKey.toBase58()
-}
-
-/**
- * Computes the Associated Token Account (ATA) for a Solana address and token mint
- *
- * @param solanaAddress - Solana address in base58 format
- * @param tokenMint - Token mint address in base58 format
- * @returns ATA address as bytes32 hex string
- */
-async function computeSolanaATA(
-  solanaAddress: string,
-  tokenMint: string
-): Promise<`0x${string}`> {
-  try {
-    const ownerPublicKey = new PublicKey(solanaAddress)
-    const mintPublicKey = new PublicKey(tokenMint)
-
-    // Compute the Associated Token Account
-    const ata = getAssociatedTokenAddressSync(mintPublicKey, ownerPublicKey)
-
-    // Convert to bytes32 (32 bytes) - take the first 32 bytes of the public key
-    const ataBytes = ata.toBytes()
-    const ataHex =
-      '0x' + Buffer.from(ataBytes).toString('hex').padStart(64, '0')
-
-    return ataHex as `0x${string}`
-  } catch (error) {
-    console.error('Error computing Solana ATA:', error)
-    throw new Error(
-      `Failed to compute ATA for ${solanaAddress} and mint ${tokenMint}`
-    )
-  }
-}
 
 /**
  * Checks if a chain is Solana
@@ -528,9 +488,6 @@ async function main(args: {
   // For now, we'll encode basic route information
   const encodedRoute = getEncodedRoute(quote)
 
-  // For Solana destinations, compute the solanaATA using web3.js
-  // ATA (Associated Token Account) is deterministically derived from the recipient address and token mint
-  // Formula: findProgramAddress([ownerPublicKey, tokenMint, "associated_token_account"], associatedTokenProgramId)
   let solanaATA: `0x${string}` =
     '0x0000000000000000000000000000000000000000000000000000000000000000'
   if (isDestinationSolana) {
@@ -541,19 +498,78 @@ async function main(args: {
     const usdcMint = USDC_ADDRESSES['solana']
     if (!usdcMint) throw new Error('USDC mint address not found for Solana')
 
-    solanaATA = await computeSolanaATA(solanaAddress, usdcMint)
+    solanaATA = await computeSolanaATABytes32(solanaAddress, usdcMint)
     console.log('Computed Solana ATA:', solanaATA)
     console.log('  For recipient:', solanaAddress)
     console.log('  For token mint:', usdcMint)
   }
 
+  // === Backend EIP-712 signature over the EcoPayload ===
+  const backendSignerKey = getEnvVar('PRIVATE_KEY_BACKEND_SIGNER_STAGING')
+  const normalizedBackendKey: Hex = backendSignerKey.startsWith('0x')
+    ? (backendSignerKey as Hex)
+    : (`0x${backendSignerKey}` as Hex)
+  const backendSignerAccount = privateKeyToAccount(normalizedBackendKey)
+
+  const sourceChainId = await publicClient.getChainId()
+  const signatureDeadline = BigInt(Math.floor(Date.now() / 1000) + 3600)
+  const intentDestination = BigInt(quote.data.quoteResponse.destinationChainID)
+
+  const backendSignature = await backendSignerAccount.signTypedData({
+    domain: {
+      name: 'LI.FI Eco Facet',
+      version: '1',
+      chainId: sourceChainId,
+      verifyingContract: lifiDiamondContract.address,
+    },
+    types: {
+      EcoPayload: [
+        { name: 'transactionId', type: 'bytes32' },
+        { name: 'sendingAssetId', type: 'address' },
+        { name: 'minAmount', type: 'uint256' },
+        { name: 'destinationChainId', type: 'uint256' },
+        { name: 'receiver', type: 'address' },
+        { name: 'nonEVMReceiverHash', type: 'bytes32' },
+        { name: 'intentDestination', type: 'uint64' },
+        { name: 'encodedRouteHash', type: 'bytes32' },
+        { name: 'prover', type: 'address' },
+        { name: 'refundRecipient', type: 'address' },
+        { name: 'rewardDeadline', type: 'uint64' },
+        { name: 'solanaATA', type: 'bytes32' },
+        { name: 'deadline', type: 'uint256' },
+      ],
+    },
+    primaryType: 'EcoPayload',
+    message: {
+      transactionId: bridgeData.transactionId as Hex,
+      sendingAssetId: SRC_TOKEN_ADDRESS as Hex,
+      minAmount: BigInt(bridgeMinAmount),
+      destinationChainId,
+      receiver: receiverAddress as Hex,
+      nonEVMReceiverHash: keccak256(nonEVMReceiverBytes),
+      intentDestination,
+      encodedRouteHash: keccak256(encodedRoute as Hex),
+      prover: quote.data.contracts.prover as Hex,
+      refundRecipient: signerAddress as Hex,
+      rewardDeadline: BigInt(quote.data.quoteResponse.deadline),
+      solanaATA,
+      deadline: signatureDeadline,
+    },
+  })
+
+  console.log('  Backend signer:', backendSignerAccount.address)
+  console.log('  Signature deadline:', signatureDeadline.toString())
+
   const ecoData: EcoFacet.EcoDataStruct = {
     nonEVMReceiver: nonEVMReceiverBytes,
     prover: quote.data.contracts.prover,
     rewardDeadline: BigInt(quote.data.quoteResponse.deadline),
+    intentDestination,
     encodedRoute: encodedRoute,
     solanaATA: solanaATA,
     refundRecipient: signerAddress,
+    deadline: signatureDeadline,
+    signature: backendSignature,
   }
 
   // === Ensure allowance ===
@@ -681,13 +697,11 @@ const command = defineCommand({
   args: {
     srcChain: {
       type: 'string',
-      default: 'optimism',
-      description: 'Source chain for the bridge (e.g., optimism)',
+      description: `Source chain for the bridge (default: ${DEFAULT_SRC_CHAIN})`,
     },
     dstChain: {
       type: 'string',
-      default: 'base',
-      description: 'Destination chain for the bridge (e.g., base)',
+      description: `Destination chain for the bridge (default: ${DEFAULT_DST_CHAIN})`,
     },
     amount: {
       type: 'string',
@@ -702,8 +716,8 @@ const command = defineCommand({
   },
   async run({ args }) {
     await main({
-      srcChain: args.srcChain as SupportedChain,
-      dstChain: args.dstChain,
+      srcChain: (args.srcChain ?? DEFAULT_SRC_CHAIN) as SupportedChain,
+      dstChain: args.dstChain ?? DEFAULT_DST_CHAIN,
       amount: args.amount,
       swap: args.swap,
     })

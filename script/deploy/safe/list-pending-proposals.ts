@@ -11,9 +11,9 @@
  * 2 recoverable misconfig (missing SC_MONGODB_URI / VPN not connected).
  */
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
-import * as dotenv from 'dotenv'
+import '../../utils/loadEnv'
 
 import { getTargetName } from './safe-decode-utils'
 import {
@@ -22,8 +22,7 @@ import {
   type IProposalSummary,
   type ISafeTxDocument,
 } from './safe-utils'
-
-dotenv.config()
+import { runMain } from './cli-flags'
 
 const VALID_STATUSES = [
   'pending',

@@ -30,14 +30,19 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout repository
-        uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@3d267786b128fe76c2f16a390aa2448b815359f3 # v2.1.2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
 
       - name: Install dev dependencies
         run: bun install
@@ -48,52 +53,40 @@ jobs:
           echo -e "\033[31mYou must type 'UNDERSTOOD' to proceed. Please try again. \033[0m"
           exit 1
 
-      # DiamondPauser team-membership gate
-      - name: Authenticate git user (check membership in 'DiamondPauser' group)
+      # DiamondPauser team-membership gate. A re-run keeps the original run's ref and commit and
+      # its github.actor, so both the dispatcher (actor) and the re-runner (triggering_actor)
+      # must be members: otherwise a member's re-run would execute a ref a non-member picked.
+      # Passes only on membership state "active".
+      - name: Check DiamondPauser team membership
         if: ${{ inputs.warning == 'UNDERSTOOD' }}
-        id: authenticate-user
-        uses: tspascoal/get-user-teams-membership@57e9f42acd78f4d0f496b3be4368fc5f62696662 # v3.0.0
-        with:
-          username: ${{ github.actor }}
-          organization: lifinance
-          team: diamondpauser
-          GITHUB_TOKEN: ${{ secrets.GIT_ACTIONS_BOT_PAT_CLASSIC }}
-
-      - name: Check team membership
-        if: ${{ inputs.warning == 'UNDERSTOOD' }}
+        env:
+          GH_TOKEN: ${{ secrets.GIT_ACTIONS_BOT_PAT_CLASSIC }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: |
-          if [[ "${{ steps.authenticate-user.outputs.isTeamMember }}" != "true" ]]; then
-            echo -e "\033[31mUser ${{ github.actor }} is not a member of the DiamondPauser team. Please ask one of the team members to execute this action:\033[0m"
-            echo "https://github.com/orgs/lifinance/teams/diamondpauser/members"
-            exit 1
-          else
-            echo -e "\033[32mUser is a member of the DiamondPauser team and may execute this action\033[0m"
-          fi
+          set -euo pipefail
+          for LOGIN in "$ACTOR" "$TRIGGERING_ACTOR"; do
+            # On a non-2xx answer gh exits non-zero and prints the error body, so RESPONSE is
+            # the membership state on success and the API error otherwise
+            RESPONSE=$(gh api "orgs/lifinance/teams/diamondpauser/memberships/$LOGIN" --jq '.state') || true
+            if [[ "$RESPONSE" != "active" ]]; then
+              echo -e "\033[31mUser $LOGIN is not an active member of diamondpauser (or the PAT cannot see the team)\033[0m"
+              echo "Dispatched by: $ACTOR, run by: $TRIGGERING_ACTOR"
+              echo "API response: ${RESPONSE:-none}"
+              echo "Ask one of the DiamondPauser team members to execute this action:"
+              echo "https://github.com/orgs/lifinance/teams/diamondpauser/members"
+              exit 1
+            fi
+          done
+          echo -e "\033[32mDispatcher $ACTOR and runner $TRIGGERING_ACTOR are active DiamondPauser members\033[0m"
 
       - name: Install Foundry
         uses: ./.github/actions/setup-foundry
 
       - name: Fetch RPC endpoints from MongoDB
-        run: |
-          # Run the fetch-rpcs.ts script to update .env with RPC endpoint variables
-          # This will fetch prioritized RPCs from MongoDB, or fall back to public RPCs from networks.json if MongoDB is unavailable
-          bun fetch-rpcs
-          # Only inject RPC endpoint variables into the GitHub Actions environment.
-          # Mask the URL (which may carry an API key) before forwarding so it is
-          # redacted from all subsequent log output for the rest of the run.
-          while IFS= read -r line || [[ -n "$line" ]]; do
-            if [[ "$line" =~ ^ETH_NODE_URI_ ]]; then
-              value="${line#*=}"
-              if [[ "$value" == \"*\" ]]; then value="${value:1:-1}"; fi
-              if [[ "$value" == \'*\' ]]; then value="${value:1:-1}"; fi
-              echo "::add-mask::$value"
-              # Write the UNQUOTED value so GITHUB_ENV matches the masked value — a quoted .env
-              # value would otherwise be stored with quotes and escape the ::add-mask:: redaction.
-              echo "${line%%=*}=$value" >> "$GITHUB_ENV"
-            fi
-          done < ".env"
-        env:
-          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+        uses: ./.github/actions/fetch-rpcs
+        with:
+          mongodb-uri: ${{ secrets.MONGODB_URI }}
 
       - name: Pause Diamond
         # Frozen, self-contained break-glass script (script/emergency/) — intentionally
@@ -126,7 +119,7 @@ jobs:
         # always() so the alert fires even when the pause script exits non-zero
         # (per-network isolation can partially succeed and still return 1).
         if: ${{ always() }}
-        uses: slackapi/slack-github-action@485a9d42d3a73031f12ec201c457e2162c45d02d # v2.0.0
+        uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d # v4.0.0
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_SC_GENERAL }}
           webhook-type: incoming-webhook
@@ -135,5 +128,5 @@ jobs:
           # when unset the message says so rather than rendering a broken link.
           payload: |
             {
-              "text": "ATTENTION - the PRODUCTION emergency diamond pause action was just executed across all production diamonds by ${{ github.actor }}\nStatus: ${{ job.status == 'success' && 'Success ✅' || 'Failed ❌' }}\nGH run: ${{ steps.jobinfo.outputs.url }}\nRunbook: ${{ vars.EMERGENCY_PAUSE_RUNBOOK_URL || 'not configured — set the EMERGENCY_PAUSE_RUNBOOK_URL repository variable' }}"
+              "text": "ATTENTION - the PRODUCTION emergency diamond pause action was just executed across all production diamonds by ${{ github.triggering_actor }}${{ github.actor != github.triggering_actor && format(' (re-run of a run dispatched by {0})', github.actor) || '' }}\nStatus: ${{ job.status == 'success' && 'Success ✅' || 'Failed ❌' }}\nGH run: ${{ steps.jobinfo.outputs.url }}\nRunbook: ${{ vars.EMERGENCY_PAUSE_RUNBOOK_URL || 'not configured — set the EMERGENCY_PAUSE_RUNBOOK_URL repository variable' }}"
             }

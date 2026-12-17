@@ -3,9 +3,16 @@ pragma solidity ^0.8.29;
 
 import { Script, stdJson } from "forge-std/Script.sol";
 import { DSTest } from "ds-test/test.sol";
-import { TimelockController } from "@openzeppelin/contracts/governance/TimelockController.sol";
-import { LiFiVaultWrapperFactory } from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
-import { FeeType, FEE_TYPE_COUNT } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    TimelockController
+} from "@openzeppelin/contracts/governance/TimelockController.sol";
+import {
+    LiFiVaultWrapperFactory
+} from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
+import {
+    FeeType,
+    FEE_TYPE_COUNT
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
 
 /// @title UpdateVaultWrapperConfig
 /// @author LI.FI (https://li.fi)
@@ -117,32 +124,34 @@ contract UpdateVaultWrapperConfig is Script, DSTest {
         address _adapter,
         Desired memory _d
     ) public view returns (Batch memory batch) {
-        uint256 maxOps = 2 + FEE_TYPE_COUNT + _d.allowedUnderlyings.length;
+        uint256 maxOps =
+            2 + FEE_TYPE_COUNT + _d.allowedUnderlyings.length;
         address[] memory targets = new address[](maxOps);
         bytes[] memory payloads = new bytes[](maxOps);
         uint256 n;
 
         if (!_factory.approvedAdapter(_adapter)) {
             payloads[n] = abi.encodeCall(
-                _factory.setAdapterApproved,
-                (_adapter, true)
+                _factory.setAdapterApproved, (_adapter, true)
             );
             targets[n++] = address(_factory);
         }
 
         for (uint256 i; i < _d.allowedUnderlyings.length; ++i) {
-            if (_factory.allowedUnderlying(_d.allowedUnderlyings[i])) continue;
+            if (_factory.allowedUnderlying(_d.allowedUnderlyings[i])) {
+                continue;
+            }
             payloads[n] = abi.encodeCall(
-                _factory.setUnderlyingAllowed,
-                (_d.allowedUnderlyings[i], true)
+                _factory.setUnderlyingAllowed, (_d.allowedUnderlyings[i], true)
             );
             targets[n++] = address(_factory);
         }
 
         for (uint256 i; i < FEE_TYPE_COUNT; ++i) {
             (uint16 curMin, uint16 curMax) = _factory.feeBounds(FeeType(i));
-            if (curMin == _d.feeMinBps[i] && curMax == _d.feeMaxBps[i])
+            if (curMin == _d.feeMinBps[i] && curMax == _d.feeMaxBps[i]) {
                 continue;
+            }
             payloads[n] = abi.encodeCall(
                 _factory.setFeeBounds,
                 (FeeType(i), _d.feeMinBps[i], _d.feeMaxBps[i])
@@ -151,12 +160,11 @@ contract UpdateVaultWrapperConfig is Script, DSTest {
         }
 
         if (
-            _factory.defaultIntegratorShareBps() !=
-            _d.defaultIntegratorShareBps
+            _factory.defaultIntegratorShareBps()
+                != _d.defaultIntegratorShareBps
         ) {
             payloads[n] = abi.encodeCall(
-                _factory.setDefaultSplit,
-                (_d.defaultIntegratorShareBps)
+                _factory.setDefaultSplit, (_d.defaultIntegratorShareBps)
             );
             targets[n++] = address(_factory);
         }
@@ -165,10 +173,8 @@ contract UpdateVaultWrapperConfig is Script, DSTest {
         batch.payloads = _trimBytes(payloads, n);
         batch.values = new uint256[](n);
         batch.predecessor = bytes32(0);
-        batch.salt = vm.envOr(
-            "CONFIG_SALT",
-            keccak256("LiFiVaultWrapperConfig")
-        );
+        batch.salt =
+            vm.envOr("CONFIG_SALT", keccak256("LiFiVaultWrapperConfig"));
         batch.delay = _factory.owner() == address(0)
             ? 0
             : TimelockController(payable(_factory.owner())).getMinDelay();
@@ -193,12 +199,8 @@ contract UpdateVaultWrapperConfig is Script, DSTest {
         // — fail on the config instead of reporting an in-sync factory.
         if (d.allowedUnderlyings.length == 0) revert NoAllowedUnderlyings();
 
-        string[FEE_TYPE_COUNT] memory names = [
-            "performance",
-            "management",
-            "deposit",
-            "withdrawal"
-        ];
+        string[FEE_TYPE_COUNT] memory names =
+            ["performance", "management", "deposit", "withdrawal"];
         // Per-fee-type bps caps mirrored from LiFiVaultWrapperFactory's immutables
         // (performance 50% / management 10% / deposit 20% / withdrawal 20%). The
         // factory exposes no getter for them, so validate here: a value within the
@@ -206,12 +208,8 @@ contract UpdateVaultWrapperConfig is Script, DSTest {
         // yet revert InvalidFeeBounds on-chain only after the 48h delay.
         uint16[FEE_TYPE_COUNT] memory caps = [uint16(5000), 1000, 2000, 2000];
         for (uint256 i; i < FEE_TYPE_COUNT; ++i) {
-            string memory base = string.concat(
-                ".",
-                network,
-                ".feeBounds.",
-                names[i]
-            );
+            string memory base =
+                string.concat(".", network, ".feeBounds.", names[i]);
             uint256 minBps = json.readUint(string.concat(base, ".minBps"));
             uint256 maxBps = json.readUint(string.concat(base, ".maxBps"));
             if (minBps > maxBps) revert FeeBoundsOrder(minBps, maxBps);
@@ -227,10 +225,11 @@ contract UpdateVaultWrapperConfig is Script, DSTest {
     /// @param _value The raw bps value read from config.
     /// @param _max The inclusive upper bound allowed for this field.
     /// @return The validated value narrowed to uint16.
-    function checkBps(
-        uint256 _value,
-        uint256 _max
-    ) public pure returns (uint16) {
+    function checkBps(uint256 _value, uint256 _max)
+        public
+        pure
+        returns (uint16)
+    {
         if (_value > _max) revert BpsOutOfRange(_value);
         return uint16(_value);
     }
@@ -272,26 +271,31 @@ contract UpdateVaultWrapperConfig is Script, DSTest {
 
         emit log_named_bytes("scheduleBatch calldata", scheduleCalldata);
         emit log_named_bytes(
-            "executeBatch calldata (after delay)",
-            executeCalldata
+            "executeBatch calldata (after delay)", executeCalldata
         );
     }
 
     /// @notice Copies the first `_n` entries of an address array into an exact-size array.
-    function _trim(
-        address[] memory _arr,
-        uint256 _n
-    ) internal pure returns (address[] memory out) {
+    function _trim(address[] memory _arr, uint256 _n)
+        internal
+        pure
+        returns (address[] memory out)
+    {
         out = new address[](_n);
-        for (uint256 i; i < _n; ++i) out[i] = _arr[i];
+        for (uint256 i; i < _n; ++i) {
+            out[i] = _arr[i];
+        }
     }
 
     /// @notice Copies the first `_n` entries of a bytes array into an exact-size array.
-    function _trimBytes(
-        bytes[] memory _arr,
-        uint256 _n
-    ) internal pure returns (bytes[] memory out) {
+    function _trimBytes(bytes[] memory _arr, uint256 _n)
+        internal
+        pure
+        returns (bytes[] memory out)
+    {
         out = new bytes[](_n);
-        for (uint256 i; i < _n; ++i) out[i] = _arr[i];
+        for (uint256 i; i < _n; ++i) {
+            out[i] = _arr[i];
+        }
     }
 }

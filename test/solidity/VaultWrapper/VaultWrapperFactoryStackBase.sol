@@ -2,12 +2,21 @@
 pragma solidity ^0.8.29;
 
 import { Test } from "forge-std/Test.sol";
-import { UpgradeableBeacon } from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
+import {
+    UpgradeableBeacon
+} from "@openzeppelin/contracts/proxy/beacon/UpgradeableBeacon.sol";
 import { LiFiVaultWrapper } from "lifi/VaultWrapper/LiFiVaultWrapper.sol";
-import { LiFiVaultWrapperFactory } from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
+import {
+    LiFiVaultWrapperFactory
+} from "lifi/VaultWrapper/LiFiVaultWrapperFactory.sol";
 import { ERC4626Adapter } from "lifi/VaultWrapper/adapters/ERC4626Adapter.sol";
-import { FeeType, DeployParams } from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
-import { VaultWrapperFactoryDeployer } from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
+import {
+    FeeType,
+    DeployParams
+} from "lifi/VaultWrapper/LiFiVaultWrapperTypes.sol";
+import {
+    VaultWrapperFactoryDeployer
+} from "test/solidity/VaultWrapper/VaultWrapperTestHelpers.sol";
 
 /// @notice Shared factory-stack bring-up for the vault-wrapper fork and invariant suites:
 ///         deploys the adapter, beacon, and factory, approves the adapter and the underlying,
@@ -25,10 +34,9 @@ abstract contract VaultWrapperFactoryStackBase is Test {
     /// @dev Deploys adapter+beacon+factory, approves `_underlying`, and sets the four fee bounds
     ///      to `_bounds` (performance, management, deposit, withdrawal). Leaves `adapter` and
     ///      `factory` set so the caller can build its `DeployParams` before `_deployWrapper`.
-    function _bringUpFactory(
-        address _underlying,
-        uint16[4] memory _bounds
-    ) internal {
+    function _bringUpFactory(address _underlying, uint16[4] memory _bounds)
+        internal
+    {
         adapter = new ERC4626Adapter();
         (beacon, factory) = VaultWrapperFactoryDeployer.deploy(
             makeAddr("beaconOwner"),
@@ -50,9 +58,10 @@ abstract contract VaultWrapperFactoryStackBase is Test {
 
     /// @dev Deploys one wrapper instance from `_params` as the onboarding manager; stores it in
     ///      `wrapper` and returns it.
-    function _deployWrapper(
-        DeployParams memory _params
-    ) internal returns (LiFiVaultWrapper) {
+    function _deployWrapper(DeployParams memory _params)
+        internal
+        returns (LiFiVaultWrapper)
+    {
         vm.prank(makeAddr("onboarder"));
         wrapper = LiFiVaultWrapper(factory.deploy(_params));
 

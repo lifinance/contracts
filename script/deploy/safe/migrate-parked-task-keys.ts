@@ -1,5 +1,3 @@
-#!/usr/bin/env bun
-
 /**
  * One-shot migration of `deferred-cleanup.parkedTasks` task keys from the old
  * name-based form to the address-based form (EXSC-775).
@@ -23,9 +21,9 @@
  *   bunx tsx ./script/deploy/safe/migrate-parked-task-keys.ts [--apply]
  */
 
-import 'dotenv/config'
+import '../../utils/loadEnv'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import {
@@ -34,6 +32,7 @@ import {
   OPEN_STATUSES,
   type IParkedTask,
 } from './parked-tasks'
+import { runMain } from './cli-flags'
 
 const main = defineCommand({
   meta: {

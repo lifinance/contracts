@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2 # Need previous commit to compare changes
           persist-credentials: false
@@ -44,16 +44,18 @@ jobs:
 
           if [ -z "$CHANGED_FILES" ]; then
             echo "No production deployment files changed"
-            echo "has_changes=false" >> $GITHUB_OUTPUT
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           echo "Changed deployment files:"
           echo "$CHANGED_FILES"
-          echo "changed_files<<EOF" >> $GITHUB_OUTPUT
-          echo "$CHANGED_FILES" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
-          echo "has_changes=true" >> $GITHUB_OUTPUT
+          {
+            echo "changed_files<<EOF"
+            echo "$CHANGED_FILES"
+            echo "EOF"
+            echo "has_changes=true"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Parse Deployment Changes
         id: parse-changes
@@ -124,14 +126,16 @@ jobs:
           SLACK_MESSAGE="${SLACK_MESSAGE}---\nView changes: ${COMMIT_URL}"
 
           # Save message for next step (escape for JSON)
-          echo "slack_message<<EOF" >> $GITHUB_OUTPUT
-          echo "$SLACK_MESSAGE" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
-          echo "contracts_found=$CONTRACTS_FOUND" >> $GITHUB_OUTPUT
+          {
+            echo "slack_message<<EOF"
+            echo "$SLACK_MESSAGE"
+            echo "EOF"
+            echo "contracts_found=$CONTRACTS_FOUND"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Send Slack Notification
         if: steps.get-changes.outputs.has_changes == 'true' && steps.parse-changes.outputs.contracts_found == 'true'
-        uses: slackapi/slack-github-action@485a9d42d3a73031f12ec201c457e2162c45d02d # v2.0.0
+        uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d # v4.0.0
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_DATA_TEAM }}
           webhook-type: incoming-webhook

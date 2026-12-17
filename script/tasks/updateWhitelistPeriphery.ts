@@ -4,7 +4,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { fileURLToPath } from 'url'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { utils } from 'ethers'
 
@@ -17,6 +17,11 @@ import {
   assertScopeContractsEligible,
   isNetworkInScope,
 } from '../common/whitelistScope'
+import {
+  flagIsOn,
+  refuseAmbiguousFlags,
+  runMain,
+} from '../deploy/safe/cli-flags'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -301,6 +306,7 @@ function sortSelectors(contracts: IContractData[]): IContractData[] {
 }
 
 const main = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'update-periphery',
     description:
@@ -316,7 +322,6 @@ const main = defineCommand({
     dryRun: {
       type: 'boolean',
       description: 'Show what would be updated without making changes',
-      default: false,
     },
   },
   async run({ args }) {
@@ -526,7 +531,7 @@ const main = defineCommand({
         whitelistStagingData.PERIPHERY = stagingPeripheryData
       }
 
-      if (args.dryRun) {
+      if (flagIsOn(args.dryRun)) {
         consola.info('DRY RUN - Would update the following:')
         if (isProduction) {
           consola.info(

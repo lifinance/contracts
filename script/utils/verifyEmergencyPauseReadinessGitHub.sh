@@ -3,7 +3,9 @@
 # this script is designed to be called by a Github action ("Verify Emergency Pause Readiness")
 # it is the READ-ONLY companion to the break-glass pause script
 # (script/emergency/emergencyPauseBreakGlass.sh): it verifies that the emergency pause CAN fire
-# on every production diamond, WITHOUT firing it.
+# on every production diamond of an active network, WITHOUT firing it. Networks whose
+# config/networks.json status is not "active" are skipped with a notice, although the
+# break-glass script itself still targets them.
 #
 # Checks:
 #   Secret check (offline, fail-fast): the address derived from PRIVATE_KEY_PAUSER_WALLET matches
@@ -19,6 +21,7 @@
 
 
 # load helper functions (also sources script/universalCast.sh)
+# shellcheck source=script/helperFunctions.sh disable=SC1091
 source ./script/helperFunctions.sh
 
 # ---------------------------------------------------------------------------------------
@@ -67,7 +70,7 @@ function rpcCallWithRetry() {
       return 0
     fi
     if [ "$ATTEMPT" -lt "$RPC_MAX_ATTEMPTS" ]; then
-      echo "[retry] $LABEL attempt $ATTEMPT failed ($(< "$ERR_FILE")), sleeping ${RPC_RETRY_SLEEP_SECONDS}s..." >&2
+      echo "[retry] $LABEL attempt $ATTEMPT failed ($(redactRpcUrl "$(< "$ERR_FILE")")), sleeping ${RPC_RETRY_SLEEP_SECONDS}s..." >&2
       sleep "$RPC_RETRY_SLEEP_SECONDS"
     fi
     ATTEMPT=$((ATTEMPT + 1))
@@ -79,7 +82,9 @@ function rpcCallWithRetry() {
   local LAST_ERR
   LAST_ERR=$(< "$ERR_FILE")
   rm -f "$ERR_FILE"
-  printf "%s" "${LAST_ERR:-$OUT}"
+  # Redacted at the single return rather than at each caller: every one of them echoes this
+  # string, and `cast` puts the full --rpc-url in its error text.
+  printf "%s" "$(redactRpcUrl "${LAST_ERR:-$OUT}")"
   return 1
 }
 
@@ -290,7 +295,7 @@ function verifyNetwork() {
 #   (4) Validity           — PAT is not expired or revoked (HTTP status)
 #   (5) Dispatch access    — PAT has push access AND workflow/repo scope (both required for workflow_dispatch)
 #   (6) DiamondPauser      — token owner is an active member of lifinance/diamondpauser team
-#       (the gate the workflow checks as github.actor after Hexagate fires the dispatch)
+#       (the gate the workflow checks as github.triggering_actor after Hexagate fires the dispatch)
 #
 # Each sub-check result is emitted individually to GITHUB_OUTPUT (hexagatePatSecret /
 # hexagatePatFormat / hexagatePatSso / hexagatePatValidity / hexagatePatDispatch /
@@ -386,7 +391,7 @@ function verifyHexagatePatReadiness() {
   # header at all — gating "pass" on HTTP 200 prevents any bogus token from falsely passing.
   if [[ "$HTTP_STATUS" == "200" ]]; then
     if echo "$SSO_HEADER" | grep -qi "required"; then
-      error "Hexagate PAT (3/6): SSO authorization lapsed — re-authorize at github.com/settings/tokens (li-hexagate-bot account)"
+      error "Hexagate PAT (3/6): SSO authorization lapsed — re-authorize at github.com/settings/tokens (lifi-hexagate-pauser account)"
       SSO_STATUS="fail"
       RC=1
     else
@@ -394,7 +399,7 @@ function verifyHexagatePatReadiness() {
       SSO_STATUS="pass"
     fi
   elif [[ "$HTTP_STATUS" == "403" ]] && echo "$SSO_HEADER" | grep -qi "required"; then
-    error "Hexagate PAT (3/6): SSO authorization lapsed — re-authorize at github.com/settings/tokens (li-hexagate-bot account)"
+    error "Hexagate PAT (3/6): SSO authorization lapsed — re-authorize at github.com/settings/tokens (lifi-hexagate-pauser account)"
     SSO_STATUS="fail"
     RC=1
   else
@@ -582,9 +587,14 @@ function main {
   ##### On-chain checks: pauserWallet() + governance, per production diamond
   local NETWORKS=()
   checkNetworksJsonFilePath || checkFailure $? "retrieve NETWORKS_JSON_FILE_PATH"
+  local NETWORK
   while IFS= read -r NETWORK; do
+    if ! isNetworkActive "$NETWORK"; then
+      echo "skipping $NETWORK (status is not active in networks.json)"
+      continue
+    fi
     NETWORKS+=("$NETWORK")
-  done < <(jq -r 'keys[]' "$NETWORKS_JSON_FILE_PATH")
+  done < <(getAllNetworksArray)
 
   echo "Verifying on-chain pauserWallet + governance across ${#NETWORKS[@]} networks (throttled parallel; log may appear interleaved)..."
 
@@ -652,7 +662,7 @@ function main {
   if [[ "$RETURN" -ne 0 ]]; then
     error "Emergency pause readiness check FAILED for one or more networks (see logs above)."
   else
-    success "Emergency pause readiness check passed: secret valid and every production diamond agrees."
+    success "Emergency pause readiness check passed: secret valid and every production diamond on an active network agrees."
   fi
   return "$RETURN"
 }
