@@ -1,24 +1,41 @@
+import { mkdtempSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+
 import {
+  afterEach,
   describe,
   expect,
   it,
+  mock,
+  spyOn,
   // eslint-disable-next-line import/no-unresolved
 } from 'bun:test'
-import { getAddress, type Address, type Hex, type PublicClient } from 'viem'
+import { consola } from 'consola'
+import {
+  getAddress,
+  toFunctionSelector,
+  type Address,
+  type Hex,
+  type PublicClient,
+} from 'viem'
 
 import globalConfig from '../../config/global.json'
 import networksConfig from '../../config/networks.json'
 import { EnvironmentEnum, type TargetState } from '../common/types'
 
 import targetState from './_targetState.json'
+import { groupWarningsByCause } from './healthCheckAllNetworks'
 import {
   CORE_FACET_EXEMPTIONS,
   CORE_PERIPHERY_EXEMPTIONS,
   HEALTH_CHECK_EXCLUSIONS,
   HEALTH_CHECK_INVARIANTS,
   isDeterministicReadFailure,
+  loadPinnedLedgerAddresses,
   RECEIVER_EXECUTOR_GETTERS,
   findDeprecatedLiveFacets,
+  findUntargetedLiveFacets,
   splitByParkedCoverage,
   isStalledParkedClaim,
   collapseOpenParkedTasks,
@@ -41,10 +58,12 @@ import {
   type ICorePeripheryExemption,
   type IInvariantExclusion,
 } from './healthCheckInvariants'
+import { cachedSourceContractNames } from './safe/diamondRemovalDiff'
 import { type IPendingRegistration } from './safe/pending-registrations'
 import { DAY_MS } from './shared/constants'
 import { getFacetPeripheryCouplings } from './shared/facetPeripheryCouplings'
 import { collectImmutableBindingChecks } from './shared/immutableBindings'
+import * as tronUtils from './tron/tronUtils'
 
 /** Minimal in-scope context for driving the runner without any RPC. */
 function makeCtx(): IHealthCheckContext {
@@ -525,6 +544,204 @@ describe('findDeprecatedLiveFacets', () => {
   })
 })
 
+describe('findUntargetedLiveFacets', () => {
+  const LIVE = '0x00000000000000000000000000000000000000AA'
+  const KEEP = '0x00000000000000000000000000000000000000bb'
+
+  /** An untargeted facet: routed, in the deploy log, absent from target state, source present. */
+  function base(): Parameters<typeof findUntargetedLiveFacets>[0] {
+    return {
+      networkLower: 'worldchain',
+      environment: EnvironmentEnum.production,
+      onChainFacets: [{ address: LIVE, selectors: ['0xdeadbeef'] }],
+      deployedContracts: { AcrossFacetV4: LIVE },
+      expectedNames: new Set(['GenericSwapFacetV3']),
+      protectedNames: new Set(['DiamondCutFacet']),
+      sourceNames: new Set(['AcrossFacetV4', 'DiamondCutFacet']),
+    }
+  }
+
+  it('flags a routed facet whose source exists but target state omits it', () => {
+    expect(findUntargetedLiveFacets(base())).toEqual([
+      { name: 'AcrossFacetV4', address: LIVE, isCore: false },
+    ])
+  })
+
+  it('flags a core facet missing from target state, marked as core', () => {
+    expect(
+      findUntargetedLiveFacets({
+        ...base(),
+        deployedContracts: { DiamondCutFacet: LIVE },
+      })
+    ).toEqual([{ name: 'DiamondCutFacet', address: LIVE, isCore: true }])
+  })
+
+  it('ignores a facet target state lists', () => {
+    expect(
+      findUntargetedLiveFacets({
+        ...base(),
+        expectedNames: new Set(['AcrossFacetV4']),
+      })
+    ).toEqual([])
+  })
+
+  it('ignores a facet whose source is gone (no-stale-registered-facets owns that)', () => {
+    expect(
+      findUntargetedLiveFacets({ ...base(), sourceNames: new Set() })
+    ).toEqual([])
+  })
+
+  it('ignores a routed address the deploy log cannot name (no-unexpected-facets owns that)', () => {
+    expect(
+      findUntargetedLiveFacets({ ...base(), deployedContracts: {} })
+    ).toEqual([])
+  })
+
+  it('returns nothing when the network has no target-state entry (would flag everything)', () => {
+    expect(
+      findUntargetedLiveFacets({ ...base(), expectedNames: undefined })
+    ).toEqual([])
+  })
+
+  it('reports only the untargeted facet when a listed one is routed alongside it', () => {
+    const found = findUntargetedLiveFacets({
+      ...base(),
+      onChainFacets: [
+        { address: LIVE, selectors: ['0xdeadbeef'] },
+        { address: KEEP, selectors: ['0xfeedface'] },
+      ],
+      deployedContracts: { AcrossFacetV4: LIVE, GenericSwapFacetV3: KEEP },
+      sourceNames: new Set(['AcrossFacetV4', 'GenericSwapFacetV3']),
+    })
+    expect(found.map((f) => f.name)).toEqual(['AcrossFacetV4'])
+  })
+})
+
+describe('no-untargeted-live-facets invariant', () => {
+  // Real _targetState.json: mantle and sei list GenericSwapFacetV3 but not AcrossFacetV4,
+  // and src/Facets/AcrossFacetV4.sol exists, so routing it there is untargeted drift.
+  const ACROSS = '0x00000000000000000000000000000000000000AA'
+  const SWAP = '0x00000000000000000000000000000000000000bb'
+
+  function makeDriftCtx(
+    networkLower: string,
+    diamondFacetLog: IHealthCheckContext['diamondFacetLog'] = {
+      [ACROSS]: { Name: 'AcrossFacetV4', Version: '1.0.0' },
+    }
+  ): IHealthCheckContext {
+    return Object.assign(makeCtx(), {
+      networkLower,
+      onChainFacets: [
+        { address: ACROSS, selectors: ['0xdeadbeef'] },
+        { address: SWAP, selectors: ['0xfeedface'] },
+      ],
+      deployedContracts: { AcrossFacetV4: ACROSS, GenericSwapFacetV3: SWAP },
+      diamondFacetLog,
+    })
+  }
+
+  it('has a precondition: mantle and sei target AcrossFacetV4 off and GenericSwapFacetV3 on', () => {
+    const state = targetState as TargetState
+    for (const network of ['mantle', 'sei']) {
+      const diamond = state[network]?.production?.LiFiDiamond ?? {}
+      expect(diamond).not.toHaveProperty('AcrossFacetV4')
+      expect(diamond).toHaveProperty('GenericSwapFacetV3')
+    }
+    expect(cachedSourceContractNames().has('AcrossFacetV4')).toBe(true)
+  })
+
+  it('is a production-only warning that reads the loupe', () => {
+    const inv = invariant('no-untargeted-live-facets')
+    expect(inv.severity).toBe('warning')
+    expect(inv.scope.environments).toEqual(['production'])
+    expect(inv.scope.skipTestnet).toBe(true)
+    expect(inv.readsOnChainFacets).toBe(true)
+  })
+
+  async function runCapturingRunLog(ctx: IHealthCheckContext): Promise<string> {
+    const printed: string[] = []
+    const warn = consola.warn
+    consola.warn = ((message: unknown) => {
+      printed.push(String(message))
+    }) as typeof consola.warn
+    try {
+      await invariant('no-untargeted-live-facets').run(ctx)
+    } finally {
+      consola.warn = warn
+    }
+    return printed.join('\n')
+  }
+
+  it('warns once per network with the count, and never errors', async () => {
+    const ctx = makeDriftCtx('mantle')
+    await runCapturingRunLog(ctx)
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toEqual([
+      '1 live facet(s) missing from mantle.production.LiFiDiamond in _targetState.json (names in the run log)',
+    ])
+  })
+
+  it('logs each facet with name, deployed version and address to the run log only', async () => {
+    const ctx = makeDriftCtx('mantle')
+    const runLog = await runCapturingRunLog(ctx)
+    expect(runLog).toContain('Facet AcrossFacetV4 (v1.0.0)')
+    expect(runLog).toContain(ACROSS)
+    expect(ctx.warnings[0]).not.toContain('AcrossFacetV4')
+  })
+
+  it('says where the version is missing instead of guessing one', async () => {
+    const runLog = await runCapturingRunLog(makeDriftCtx('mantle', {}))
+    expect(runLog).toContain(
+      'version not recorded in deployments/mantle.diamond.json'
+    )
+  })
+
+  it('stays silent when every routed facet is listed', async () => {
+    const ctx = Object.assign(makeDriftCtx('mantle'), {
+      onChainFacets: [{ address: SWAP, selectors: ['0xfeedface'] }],
+    })
+    await invariant('no-untargeted-live-facets').run(ctx)
+    expect(ctx.warnings).toEqual([])
+  })
+
+  it('skips without warning when the loupe read is empty', async () => {
+    const ctx = Object.assign(makeDriftCtx('mantle'), { onChainFacets: [] })
+    await invariant('no-untargeted-live-facets').run(ctx)
+    expect(ctx.warnings).toEqual([])
+  })
+
+  it('skips a network with no production target state', async () => {
+    const ctx = makeDriftCtx('testnet1')
+    await invariant('no-untargeted-live-facets').run(ctx)
+    expect(ctx.warnings).toEqual([])
+  })
+
+  it('collapses into one Slack digest cause across networks, even when facet versions differ', async () => {
+    const results = []
+    const contexts: Array<[string, IHealthCheckContext]> = [
+      ['mantle', makeDriftCtx('mantle')],
+      ['sei', makeDriftCtx('sei', {})],
+    ]
+    for (const [network, ctx] of contexts) {
+      await runCapturingRunLog(ctx)
+      results.push({ network, warnings: ctx.warnings })
+    }
+    const groups = groupWarningsByCause(
+      results.map((r) => ({
+        network: r.network,
+        status: 'passed' as const,
+        warnings: r.warnings,
+        detail: '',
+      }))
+    )
+    expect(groups).toHaveLength(1)
+    expect(groups[0]?.networks).toEqual(['mantle', 'sei'])
+    expect(groups[0]?.cause).toBe(
+      '[n] live facet(s) missing from [network].production.LiFiDiamond in _targetState.json (names in the run log)'
+    )
+  })
+})
+
 describe('isInvariantApplicable', () => {
   it('applies everywhere for an empty scope', () => {
     const inv = makeInvariant({})
@@ -765,7 +982,7 @@ describe('getExpectedPairs — periphery address resolution', () => {
           selectors: [{ selector: SEL, signature: 'runVM()' }],
         })),
       },
-    } as unknown as Parameters<typeof getExpectedPairs>[2])
+    }) as unknown as Parameters<typeof getExpectedPairs>[2]
 
   const run = async (
     entries: Array<{ name: string; address: string }>,
@@ -943,7 +1160,7 @@ describe('checkWhitelistIntegrity expected-pending downgrade', () => {
     ({
       readContract: async ({ functionName }: { functionName: string }) =>
         functionName === 'getAllContractSelectorPairs' ? [[], []] : false,
-    } as unknown as PublicClient)
+    }) as unknown as PublicClient
 
   /** A diamond that already holds `PAIR`. */
   const syncedDiamond = () =>
@@ -952,7 +1169,7 @@ describe('checkWhitelistIntegrity expected-pending downgrade', () => {
         functionName === 'getAllContractSelectorPairs'
           ? [[DEX], [[SELECTOR]]]
           : true,
-    } as unknown as PublicClient)
+    }) as unknown as PublicClient
 
   const queued = (selector: Hex): Map<string, IPendingRegistration[]> =>
     new Map([
@@ -1622,6 +1839,160 @@ describe('immutable-bindings-match-config invariant', () => {
   })
 })
 
+describe('immutable-bindings-match-config declared-zero bindings', () => {
+  const FACET = '0x7777777777777777777777777777777777777777'
+  const ZERO = '0x0000000000000000000000000000000000000000'
+  const OTHER = '0x5555555555555555555555555555555555555555'
+
+  const invariant = HEALTH_CHECK_INVARIANTS.find(
+    (i) => i.name === 'immutable-bindings-match-config'
+  ) as IHealthCheckInvariant
+
+  /** One live facet at FACET on `network`, each getter answering from `getterValues`. */
+  function makeFacetCtx(
+    contractName: string,
+    network: string,
+    getterValues: Record<string, string>
+  ): IHealthCheckContext {
+    return Object.assign(makeCtx(), {
+      networkLower: network,
+      diamondAddress: FACET,
+      deployedContracts: { [contractName]: FACET },
+      coreFacetsToCheck: [],
+      nonCoreFacets: [contractName],
+      onChainFacets: [{ address: FACET, selectors: ['0xffffffff'] }],
+      publicClient: {
+        readContract: async ({ functionName }: { functionName: string }) => {
+          if (functionName === 'getPeripheryContract') return ZERO
+          return getterValues[functionName] ?? OTHER
+        },
+      },
+    } as unknown as IHealthCheckContext)
+  }
+
+  const fraxChecks = collectImmutableBindingChecks(
+    'mainnet',
+    'production'
+  ).filter((c) => c.contractName === 'FraxFacet')
+  const fraxHop = fraxChecks.find((c) => c.getter === 'FRAX_HOP')
+  const fraxPathUsd = fraxChecks.find((c) => c.getter === 'FRAX_PATH_USD')
+
+  it('frax.json carries a hop but no pathUsd for mainnet (test precondition)', () => {
+    expect(fraxHop?.expectedAddress).toBeTruthy()
+    expect(fraxPathUsd?.expectedAddress).toBeNull()
+    expect(fraxPathUsd?.zeroAddressAllowed).toBe(true)
+    expect(fraxPathUsd?.configFileLoaded).toBe(true)
+  })
+
+  it('passes a zero binding whose config map deliberately omits this network', async () => {
+    const ctx = makeFacetCtx('FraxFacet', 'mainnet', {
+      FRAX_HOP: fraxHop?.expectedAddress as string,
+      FRAX_TIP_FEE_MANAGER: ZERO,
+      FRAX_PATH_USD: ZERO,
+    })
+
+    await invariant.run(ctx)
+
+    expect(ctx.errors).toEqual([])
+    // A "cannot verify" warning here means the omission is being skipped rather than asserted,
+    // which leaves the binding unchecked on every chain the map omits.
+    expect(ctx.warnings.filter((w) => w.includes('cannot verify'))).toEqual([])
+  })
+
+  it('errors when a binding whose config map omits this network holds an address', async () => {
+    const ctx = makeFacetCtx('FraxFacet', 'mainnet', {
+      FRAX_HOP: fraxHop?.expectedAddress as string,
+      FRAX_TIP_FEE_MANAGER: ZERO,
+      FRAX_PATH_USD: OTHER,
+    })
+
+    await invariant.run(ctx)
+
+    expect(ctx.errors).toHaveLength(1)
+    expect(ctx.errors[0]).toContain('FRAX_PATH_USD()')
+    expect(ctx.errors[0]).toContain(getAddress(OTHER))
+    expect(ctx.errors[0]).toContain('.pathUsd.mainnet')
+  })
+
+  const robinhoodPeriphery = collectImmutableBindingChecks(
+    'robinhood',
+    'production'
+  ).find((c) => c.getter === 'SPOKE_POOL_PERIPHERY')
+
+  it('across.json holds an explicit zero periphery for robinhood (test precondition)', () => {
+    expect(robinhoodPeriphery?.expectedAddress).toBe(ZERO)
+    expect(robinhoodPeriphery?.zeroAddressAllowed).toBe(true)
+  })
+
+  it('passes a zero binding whose config value is an explicit zero', async () => {
+    const acrossChecks = collectImmutableBindingChecks(
+      'robinhood',
+      'production'
+    ).filter((c) => c.contractName === 'AcrossV4SwapFacet')
+    const ctx = makeFacetCtx(
+      'AcrossV4SwapFacet',
+      'robinhood',
+      Object.fromEntries(
+        acrossChecks.map((c) => [c.getter, c.expectedAddress ?? ZERO])
+      )
+    )
+
+    await invariant.run(ctx)
+
+    expect(ctx.errors).toEqual([])
+  })
+
+  it('warns rather than asserting zero when the config file cannot be read', async () => {
+    // The declared-zero assertion rests on config saying so. Run from a directory with no
+    // `config/`, every lookup returns null for want of a file, and a check that skipped this
+    // distinction would read that as "the value is zero" on every network at once.
+    const cwd = process.cwd()
+    const ctx = makeFacetCtx('FraxFacet', 'mainnet', {
+      FRAX_PATH_USD: ZERO,
+      FRAX_TIP_FEE_MANAGER: ZERO,
+    })
+
+    try {
+      process.chdir(mkdtempSync(join(tmpdir(), 'no-config-')))
+      await invariant.run(ctx)
+    } finally {
+      process.chdir(cwd)
+    }
+
+    expect(ctx.errors).toEqual([])
+    expect(
+      ctx.warnings.some(
+        (w) => w.includes('FRAX_PATH_USD()') && w.includes('cannot verify')
+      )
+    ).toBe(true)
+  })
+
+  it('errors when a binding config states as zero holds an address', async () => {
+    const acrossChecks = collectImmutableBindingChecks(
+      'robinhood',
+      'production'
+    ).filter((c) => c.contractName === 'AcrossV4SwapFacet')
+    const ctx = makeFacetCtx(
+      'AcrossV4SwapFacet',
+      'robinhood',
+      Object.fromEntries(
+        acrossChecks.map((c) => [
+          c.getter,
+          c.getter === 'SPOKE_POOL_PERIPHERY'
+            ? OTHER
+            : (c.expectedAddress ?? ZERO),
+        ])
+      )
+    )
+
+    await invariant.run(ctx)
+
+    expect(ctx.errors).toHaveLength(1)
+    expect(ctx.errors[0]).toContain('SPOKE_POOL_PERIPHERY()')
+    expect(ctx.errors[0]).toContain('.robinhood.spokePoolPeriphery')
+  })
+})
+
 describe('immutable-bindings-match-config legacy getter fallback', () => {
   const FACET = '0x7777777777777777777777777777777777777777'
   const ZERO = '0x0000000000000000000000000000000000000000'
@@ -1946,6 +2317,35 @@ describe('receiver-executor-binding registry-first resolution', () => {
   })
 })
 
+describe('permit2proxy-owner', () => {
+  const PERMIT2_PROXY = '0x6666666666666666666666666666666666666666'
+
+  it('errors when Permit2Proxy is not owned by the refund wallet', async () => {
+    const { ctx } = makeReceiverCtx({
+      deployedContracts: { Permit2Proxy: PERMIT2_PROXY },
+      owner: { [PERMIT2_PROXY]: WRONG },
+    })
+    await invariant('permit2proxy-owner').run(ctx)
+    expect(ctx.errors).toHaveLength(1)
+    expect(ctx.errors[0]).toContain('Permit2Proxy owner is')
+  })
+
+  it('passes when Permit2Proxy is owned by the refund wallet', async () => {
+    const { ctx } = makeReceiverCtx({
+      deployedContracts: { Permit2Proxy: PERMIT2_PROXY },
+      owner: { [PERMIT2_PROXY]: REFUND_WALLET },
+    })
+    await invariant('permit2proxy-owner').run(ctx)
+    expect(ctx.errors).toEqual([])
+  })
+
+  it('does nothing when Permit2Proxy is not in the deploy log', async () => {
+    const { ctx } = makeReceiverCtx({})
+    await invariant('permit2proxy-owner').run(ctx)
+    expect(ctx.errors).toEqual([])
+  })
+})
+
 describe('receiver-owner covers the bridge-specific receivers', () => {
   it('errors when a registry-resolved receiver has the wrong owner', async () => {
     const { ctx } = makeReceiverCtx({
@@ -2097,6 +2497,16 @@ describe('periphery-registry-log-sync invariant', () => {
     await sync().run(ctx)
     expect(registryQueries).not.toContain('LiFiTimelockController')
     expect(ctx.warnings).toEqual([])
+  })
+
+  it('leaves BridgeAttester alone - it is built outside this repo, so no deploy log records it', async () => {
+    const { ctx, registryQueries } = makeReceiverCtx({
+      registry: { BridgeAttester: OIF_ON_CHAIN },
+    })
+    await sync().run(ctx)
+    expect(registryQueries).not.toContain('BridgeAttester')
+    expect(ctx.warnings).toEqual([])
+    expect(ctx.errors).toEqual([])
   })
 
   it('stays silent when the registry and the deploy log agree', async () => {
@@ -3020,5 +3430,1713 @@ describe('periphery-registered scheduled-registration coverage', () => {
     const ctx = makePeripheryCtx(covering(), { isTron: true })
     await invariant('periphery-registered').run(ctx)
     expect(ctx.errors).toHaveLength(1)
+  })
+})
+
+/**
+ * `safe-config` asserts the owner set in **both** directions.
+ *
+ * An owner added to the Safe leaves every configured owner in place and the
+ * threshold at or above its floor, so only the on-chain direction can see it.
+ * The assertions come in pairs: each refusal is matched by the configuration
+ * that must still pass, because a check that refused every owner set would
+ * satisfy the refusals alone.
+ */
+const SAFE = '0x1111111111111111111111111111111111111111'
+const OWNER_A = '0xaAaAaAaaAaAaAaaAaAAAAAAAAaaaAaAaAaaAaaAa'
+const OWNER_B = '0xBbBbBBBb00000000000000000000000000000001'
+const OWNER_C = '0xcCcCcCCc00000000000000000000000000000002'
+const INTRUDER = '0xdDdDddDd00000000000000000000000000000003'
+
+function makeSafeCtx(stub: {
+  configured: string[]
+  onChain: string[]
+  threshold?: bigint
+  safeAddress?: string | undefined
+}): IHealthCheckContext {
+  const ctx = makeCtx()
+  Object.assign(ctx, {
+    globalConfig: { safeOwners: stub.configured },
+    networkConfig: {
+      safeAddress: 'safeAddress' in stub ? stub.safeAddress : SAFE,
+    },
+    publicClient: {
+      readContract: async ({ functionName }: { functionName: string }) => {
+        if (functionName === 'getOwners') return stub.onChain
+        if (functionName === 'getThreshold') return stub.threshold ?? BigInt(3)
+        return BigInt(7)
+      },
+    },
+  })
+  return ctx
+}
+
+describe('safe-config asserts the owner set both ways', () => {
+  it('passes when the on-chain owners are exactly the configured ones', async () => {
+    const ctx = makeSafeCtx({
+      configured: [OWNER_A, OWNER_B, OWNER_C],
+      onChain: [OWNER_A, OWNER_B, OWNER_C],
+    })
+    await invariant('safe-config').run(ctx)
+    expect(ctx.errors).toEqual([])
+  })
+
+  it('fails on an owner added to the Safe but absent from config', async () => {
+    // Every configured owner is still an owner and the threshold is untouched,
+    // so nothing but the on-chain direction can reach this.
+    const ctx = makeSafeCtx({
+      configured: [OWNER_A, OWNER_B, OWNER_C],
+      onChain: [OWNER_A, OWNER_B, OWNER_C, INTRUDER],
+    })
+    await invariant('safe-config').run(ctx)
+    expect(ctx.errors).toHaveLength(1)
+    expect(ctx.errors[0]).toContain(getAddress(INTRUDER))
+    expect(ctx.errors[0]).toContain('NOT in config/global.json')
+  })
+
+  it('still fails on a configured owner removed from the Safe', async () => {
+    const ctx = makeSafeCtx({
+      configured: [OWNER_A, OWNER_B, OWNER_C],
+      onChain: [OWNER_A, OWNER_B],
+    })
+    await invariant('safe-config').run(ctx)
+    expect(ctx.errors).toHaveLength(1)
+    expect(ctx.errors[0]).toContain(getAddress(OWNER_C))
+    expect(ctx.errors[0]).toContain('NOT an owner')
+  })
+
+  it('says which side each direction is missing from', async () => {
+    // Both messages name a set and a side, so a responder knows which file to
+    // open.
+    const ctx = makeSafeCtx({
+      configured: [OWNER_A, OWNER_C],
+      onChain: [OWNER_A, INTRUDER],
+    })
+    await invariant('safe-config').run(ctx)
+    expect(ctx.errors).toHaveLength(2)
+    const configuredSideMissing = ctx.errors.find((e) =>
+      e.includes(getAddress(OWNER_C))
+    )
+    const chainSideExtra = ctx.errors.find((e) =>
+      e.includes(getAddress(INTRUDER))
+    )
+    expect(configuredSideMissing).toContain('is in config/global.json')
+    expect(configuredSideMissing).toContain('NOT an owner')
+    expect(chainSideExtra).toContain('on chain')
+    expect(chainSideExtra).toContain('NOT in config/global.json')
+  })
+
+  it('compares checksummed, so a lowercased config entry is not a mismatch', async () => {
+    const ctx = makeSafeCtx({
+      configured: [OWNER_A.toLowerCase(), OWNER_B.toLowerCase()],
+      onChain: [getAddress(OWNER_A), getAddress(OWNER_B)],
+    })
+    await invariant('safe-config').run(ctx)
+    expect(ctx.errors).toEqual([])
+  })
+
+  it('refuses rather than reports when config lists no owners', async () => {
+    // An empty expected set is a subset of every on-chain set there is, so a
+    // comparison against it agrees with anything.
+    const ctx = makeSafeCtx({ configured: [], onChain: [OWNER_A, INTRUDER] })
+    await invariant('safe-config').run(ctx)
+    expect(ctx.errors).toHaveLength(1)
+    expect(ctx.errors[0]).toContain('lists no safeOwners')
+  })
+
+  it('says the added-owner check could not run when a config entry is malformed', async () => {
+    // An incomplete configured set would make an on-chain owner it cannot match
+    // look like an intruder, so the check reports that it could not compare
+    // rather than naming an owner that may well be configured.
+    const ctx = makeSafeCtx({
+      configured: [OWNER_A, '0xnot-an-address'],
+      onChain: [getAddress(OWNER_A), getAddress(OWNER_B)],
+    })
+    await invariant('safe-config').run(ctx)
+    expect(ctx.errors.join('\n')).toContain('not a valid address')
+    expect(ctx.errors.join('\n')).toContain('0xnot-an-address')
+    // Never named as unexpected on the strength of an incomplete config set.
+    expect(ctx.errors.join('\n')).not.toContain(
+      `${getAddress(OWNER_B)} is an owner`
+    )
+  })
+
+  it('treats a blank config entry as unusable, not as one to skip', async () => {
+    // An incomplete configured set names a legitimate signer as an unexpected
+    // owner of the Safe, sending the responder to the Safe instead of to the
+    // blank config line.
+    for (const blank of ['', null, undefined] as unknown as string[]) {
+      const ctx = makeSafeCtx({
+        configured: [OWNER_A, blank],
+        onChain: [getAddress(OWNER_A), getAddress(OWNER_B)],
+      })
+      await invariant('safe-config').run(ctx)
+      const joined = ctx.errors.join('\n')
+
+      expect(joined).toContain('not a valid address')
+      expect(joined).not.toContain(`${getAddress(OWNER_B)} is an owner`)
+    }
+  })
+
+  it('identifies an unusable entry that renders to nothing visible', async () => {
+    // Sanitising strips most invisible characters but not all: a zero-width
+    // joiner and a Hangul filler both survive it at zero width, so a rendering
+    // alone cannot name the line to fix. Position and length can.
+    const cases: Array<[string, string]> = [
+      ['whitespace', '   '],
+      ['zero-width space', '\u200b'],
+      ['zero-width joiner', '\u200d'],
+      ['Hangul filler', '\u3164'],
+    ]
+
+    for (const [name, value] of cases) {
+      const ctx = makeSafeCtx({
+        configured: [OWNER_A, value],
+        onChain: [getAddress(OWNER_A)],
+      })
+      await invariant('safe-config').run(ctx)
+      const joined = ctx.errors.join('\n')
+
+      expect(joined, name).toContain('entry 1')
+      expect(joined, name).toContain(
+        `${value.length} char${value.length === 1 ? '' : 's'}`
+      )
+    }
+  })
+
+  it('strips control characters out of an unusable entry', async () => {
+    // The description reaches an operator's terminal and a job log, so an entry
+    // carrying an escape sequence must not be interpolated raw.
+    const esc = String.fromCharCode(27)
+    const ctx = makeSafeCtx({
+      configured: [OWNER_A, `${esc}[31mRED`],
+      onChain: [getAddress(OWNER_A)],
+    })
+    await invariant('safe-config').run(ctx)
+    const joined = ctx.errors.join('\n')
+
+    expect(joined).not.toContain(esc)
+    // Paired presence: the entry is still described, not silently dropped.
+    expect(joined).toContain('RED')
+  })
+
+  it('distinguishes two unusable entries that render identically', async () => {
+    // The whole point of carrying position and length: without them these two
+    // are the same text in the operator's terminal.
+    const ctx = makeSafeCtx({
+      configured: ['\u200d', '\u200d\u200d', OWNER_A],
+      onChain: [getAddress(OWNER_A)],
+    })
+    await invariant('safe-config').run(ctx)
+    const joined = ctx.errors.join('\n')
+
+    expect(joined).toContain('entry 0')
+    expect(joined).toContain('entry 1')
+    expect(joined).toContain('1 char')
+    expect(joined).toContain('2 chars')
+  })
+
+  it('refuses a duplicated config entry, which set equality cannot see', async () => {
+    // The two sets agree — config just claims one more owner than the Safe has.
+    const ctx = makeSafeCtx({
+      configured: [OWNER_A, OWNER_A, OWNER_B],
+      onChain: [getAddress(OWNER_A), getAddress(OWNER_B)],
+    })
+    await invariant('safe-config').run(ctx)
+    expect(ctx.errors).toHaveLength(1)
+    expect(ctx.errors[0]).toContain('duplicate')
+  })
+
+  it('does not print the match line on any route that could not compare', async () => {
+    // A refusal and a "matches config" line together read as a check that ran
+    // and agreed. Every refusal route has to suppress it, not just one, so this
+    // is driven over all three. Asserted on rendered output because that is
+    // where the two can contradict each other.
+    const capture = async (ctx: IHealthCheckContext): Promise<string> => {
+      const printed: string[] = []
+      const success = consola.success
+      consola.success = ((message: unknown) => {
+        printed.push(String(message))
+      }) as typeof consola.success
+      try {
+        await invariant('safe-config').run(ctx)
+      } finally {
+        consola.success = success
+      }
+      return printed.join('\n')
+    }
+
+    const routes: Array<[string, IHealthCheckContext]> = [
+      [
+        'no configured owners',
+        makeSafeCtx({ configured: [], onChain: [OWNER_A] }),
+      ],
+      [
+        'an unusable entry',
+        makeSafeCtx({
+          configured: [OWNER_A, '0xnot-an-address'],
+          onChain: [getAddress(OWNER_A)],
+        }),
+      ],
+      [
+        'a duplicated entry',
+        makeSafeCtx({
+          configured: [OWNER_A, OWNER_A],
+          onChain: [getAddress(OWNER_A)],
+        }),
+      ],
+    ]
+
+    for (const [route, ctx] of routes) {
+      const printed = await capture(ctx)
+      expect(printed, route).not.toContain('owner set matches')
+      expect(ctx.errors.length, route).toBeGreaterThan(0)
+    }
+
+    // Paired presence: the line does appear when the comparison does run, so
+    // none of the above passes on a call that printed nothing at all.
+    const clean = makeSafeCtx({
+      configured: [OWNER_A],
+      onChain: [getAddress(OWNER_A)],
+    })
+    expect(await capture(clean)).toContain('owner set matches')
+    expect(clean.errors).toEqual([])
+  })
+
+  it('reaches the run summary when no Safe address is configured', async () => {
+    // A skipped check must not read like a passing one: the summary counts what
+    // the context collected, so a raw `consola.warn` would be invisible there.
+    const ctx = makeSafeCtx({
+      configured: [OWNER_A],
+      onChain: [INTRUDER],
+      safeAddress: undefined,
+    })
+    await invariant('safe-config').run(ctx)
+
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toHaveLength(1)
+    expect(ctx.warnings[0]).toContain('No SAFE address configured')
+  })
+
+  it('keeps failing a threshold below the floor', async () => {
+    const ctx = makeSafeCtx({
+      configured: [OWNER_A],
+      onChain: [OWNER_A],
+      threshold: BigInt(1),
+    })
+    await invariant('safe-config').run(ctx)
+    expect(ctx.errors).toHaveLength(1)
+    expect(ctx.errors[0]).toContain('threshold')
+  })
+})
+
+describe('immutable-bindings-match-config classifies a pre-getter revert', () => {
+  const ZERO = '0x0000000000000000000000000000000000000000'
+  const FACET = '0x31a9b1835864706Af10103b31Ea2b79bdb995F5F'
+  const REVERT = 'The contract function "NATIVE_ADDRESS" reverted.'
+
+  const invariant = HEALTH_CHECK_INVARIANTS.find(
+    (i) => i.name === 'immutable-bindings-match-config'
+  ) as IHealthCheckInvariant
+
+  const logAt = (version: string): Record<string, unknown> => ({
+    [FACET]: { Name: 'GenericSwapFacetV3', Version: version },
+  })
+
+  /**
+   * GenericSwapFacetV3 live at FACET, with `answer` deciding what its NATIVE_ADDRESS() does:
+   * a string is returned, an Error is thrown. The default is the revert a v1.0.0 build gives.
+   */
+  function makeVersionCtx(
+    diamondFacetLog: Record<string, unknown>,
+    answer: string | Error = new Error(REVERT)
+  ): {
+    ctx: IHealthCheckContext
+    calls: string[]
+  } {
+    const calls: string[] = []
+    const ctx = Object.assign(makeCtx(), {
+      networkLower: 'mainnet',
+      diamondAddress: FACET,
+      deployedContracts: { GenericSwapFacetV3: FACET },
+      coreFacetsToCheck: [],
+      nonCoreFacets: ['GenericSwapFacetV3'],
+      onChainFacets: [{ address: FACET, selectors: ['0xffffffff'] }],
+      diamondFacetLog,
+      publicClient: {
+        readContract: async ({ functionName }: { functionName: string }) => {
+          if (functionName === 'getPeripheryContract') return ZERO
+          calls.push(functionName)
+          if (answer instanceof Error) throw answer
+          return answer
+        },
+      },
+    } as unknown as IHealthCheckContext)
+    return { ctx, calls }
+  }
+
+  it('has a precondition: the annotation names the version that introduced the getter', () => {
+    const check = collectImmutableBindingChecks('mainnet', 'production').find(
+      (c) => c.contractName === 'GenericSwapFacetV3'
+    )
+    expect(check?.getterSinceVersion).toBe('1.0.1')
+  })
+
+  it('reads the build anyway, and does not report the revert it then gets', async () => {
+    // Read, not skipped: the log's version is this repo's own record of the cut, so it decides
+    // how a failure reads, never whether the chain gets asked.
+    const { ctx, calls } = makeVersionCtx(logAt('1.0.0'))
+
+    await invariant.run(ctx)
+
+    expect(calls).toEqual(['NATIVE_ADDRESS'])
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toEqual([])
+  })
+
+  it('compares a build the log calls pre-getter when it answers regardless', async () => {
+    // The case skipping the read would have buried: `Version` is written from the working tree
+    // at cut time, so a stale checkout can label a live address older than its bytecode. The
+    // binding is still drift, and still an error.
+    const { ctx, calls } = makeVersionCtx(
+      logAt('1.0.0'),
+      '0x1111111111111111111111111111111111111111'
+    )
+
+    await invariant.run(ctx)
+
+    expect(calls).toEqual(['NATIVE_ADDRESS'])
+    expect(
+      ctx.errors.some((e) => e.includes('GenericSwapFacetV3.NATIVE_ADDRESS()'))
+    ).toBe(true)
+  })
+
+  it('still warns when a pre-getter build fails to answer for any other reason', async () => {
+    // A node that did not answer is not a build that cannot. Only a revert is reclassified.
+    const { ctx } = makeVersionCtx(
+      logAt('1.0.0'),
+      new Error('HTTP request failed. Status: 503')
+    )
+
+    await invariant.run(ctx)
+
+    expect(
+      ctx.warnings.some((w) =>
+        w.includes('GenericSwapFacetV3.NATIVE_ADDRESS() left unverified')
+      )
+    ).toBe(true)
+  })
+
+  it('narrates the unreported revert, since every other outcome for a live contract is narrated', async () => {
+    // Asserted on rendered output: a contract that is live here and simply vanishes from the
+    // run log is the one reading of this the log must not leave open.
+    const { ctx } = makeVersionCtx(logAt('1.0.0'))
+    const printed: string[] = []
+    const info = consola.info
+    consola.info = ((message: unknown) => {
+      printed.push(String(message))
+    }) as typeof consola.info
+    try {
+      await invariant.run(ctx)
+    } finally {
+      consola.info = info
+    }
+
+    expect(
+      printed.some((line) =>
+        line.includes('GenericSwapFacetV3.NATIVE_ADDRESS() reverted')
+      )
+    ).toBe(true)
+  })
+
+  it('still warns when a build new enough to expose the getter reverts', async () => {
+    // The reclassification is scoped to builds that provably cannot answer. A newer one that
+    // reverts is a real coverage hole and has to stay visible.
+    const { ctx, calls } = makeVersionCtx(logAt('1.0.2'))
+
+    await invariant.run(ctx)
+
+    expect(calls).toEqual(['NATIVE_ADDRESS'])
+    expect(
+      ctx.warnings.some((w) =>
+        w.includes('GenericSwapFacetV3.NATIVE_ADDRESS() left unverified')
+      )
+    ).toBe(true)
+  })
+
+  it('still warns when the deploy log cannot name the live version', async () => {
+    // An address the log does not record is no evidence the getter is absent.
+    const { ctx, calls } = makeVersionCtx({})
+
+    await invariant.run(ctx)
+
+    expect(calls).toEqual(['NATIVE_ADDRESS'])
+    expect(ctx.warnings.some((w) => w.includes('left unverified'))).toBe(true)
+  })
+})
+
+describe('facet-versions-match-target-state', () => {
+  const SWAP = '0x31a9b1835864706Af10103b31Ea2b79bdb995F5F'
+  const MAYAN = '0x4682d79DD4D0e7555415841b5151933AF50594A8'
+  const UNLOGGED = '0x1111111111111111111111111111111111111111'
+  const UNREGISTERED = '0x2222222222222222222222222222222222222222'
+  const DRIFT_DIAMOND = '0xD1A0000000000000000000000000000000000001'
+
+  const invariant = HEALTH_CHECK_INVARIANTS.find(
+    (i) => i.name === 'facet-versions-match-target-state'
+  ) as IHealthCheckInvariant
+
+  /**
+   * One network whose diamond registers `registered`, logging each address as `diamondFacetLog`
+   * says and targeting the facets `targets` lists. Nothing is read from `deployments/` or `src/`:
+   * a `latest` target resolves through `sourceVersions`.
+   */
+  function makeDriftCtx({
+    network = 'mainnet',
+    targets,
+    diamondFacetLog,
+    registered = Object.keys(diamondFacetLog),
+    deployedContracts = {},
+    sourceVersions = {},
+    pendingRegistrations = new Map(),
+    deployLog = null,
+  }: {
+    network?: string
+    targets: Record<string, string>
+    diamondFacetLog: Record<string, { Name?: string; Version?: string }>
+    registered?: string[]
+    deployedContracts?: Record<string, string>
+    sourceVersions?: Record<string, string>
+    pendingRegistrations?: IHealthCheckContext['pendingRegistrations']
+    deployLog?: IHealthCheckContext['deployLog']
+  }): IHealthCheckContext {
+    return Object.assign(makeCtx(), {
+      network,
+      networkLower: network,
+      diamondAddress: DRIFT_DIAMOND,
+      deployedContracts,
+      pendingRegistrations,
+      deployLog,
+      targetState: {
+        [network]: { production: { LiFiDiamond: targets } },
+      } as TargetState,
+      onChainFacets: registered.map((address) => ({
+        address,
+        selectors: ['0xffffffff'],
+      })),
+      diamondFacetLog,
+      contractSourceVersion: async (contractName: string) => {
+        const version = sourceVersions[contractName]
+        if (version === undefined)
+          throw new Error(`Could not find version for ${contractName}`)
+        return version
+      },
+    } as Partial<IHealthCheckContext>)
+  }
+
+  it('is a production warning that reads the on-chain facet list', () => {
+    expect(invariant).toBeDefined()
+    expect(invariant.severity).toBe('warning')
+    expect(invariant.scope.environments).toEqual(['production'])
+    expect(invariant.readsOnChainFacets).toBe(true)
+    expect(invariant.remediation?.length).toBeGreaterThan(0)
+  })
+
+  it('reports a facet behind a pinned target, naming both versions', async () => {
+    const ctx = makeDriftCtx({
+      targets: { GenericSwapFacetV3: '2.0.0' },
+      diamondFacetLog: {
+        [SWAP]: { Name: 'GenericSwapFacetV3', Version: '1.0.0' },
+      },
+    })
+
+    await invariant.run(ctx)
+
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toHaveLength(1)
+    expect(ctx.warnings[0]).toContain('GenericSwapFacetV3 is behind')
+    expect(ctx.warnings[0]).toContain('live 1.0.0')
+    expect(ctx.warnings[0]).toContain('target 2.0.0 (pinned)')
+  })
+
+  it('reports a facet ahead of the target separately from one behind it', async () => {
+    const ctx = makeDriftCtx({
+      targets: { GenericSwapFacetV3: '2.0.0', MayanFacet: '1.2.2' },
+      diamondFacetLog: {
+        [SWAP]: { Name: 'GenericSwapFacetV3', Version: '1.0.0' },
+        [MAYAN]: { Name: 'MayanFacet', Version: '2.0.0' },
+      },
+    })
+
+    await invariant.run(ctx)
+
+    expect(ctx.warnings).toHaveLength(2)
+    const behind = ctx.warnings.filter((w) => w.includes('is behind'))
+    const ahead = ctx.warnings.filter((w) => w.includes('is ahead'))
+    expect(behind).toHaveLength(1)
+    expect(behind[0]).toContain('GenericSwapFacetV3')
+    expect(ahead).toHaveLength(1)
+    expect(ahead[0]).toContain('MayanFacet')
+    expect(ahead[0]).toContain('live 2.0.0')
+    expect(ahead[0]).toContain('target 1.2.2')
+  })
+
+  it('stays silent when the live version equals the target', async () => {
+    const ctx = makeDriftCtx({
+      targets: { GenericSwapFacetV3: '2.0.0' },
+      diamondFacetLog: {
+        [SWAP]: { Name: 'GenericSwapFacetV3', Version: '2.0.0' },
+      },
+    })
+
+    await invariant.run(ctx)
+
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toEqual([])
+  })
+
+  it('resolves a `latest` target to the contract source version', async () => {
+    const behind = makeDriftCtx({
+      targets: { GenericSwapFacetV3: 'latest' },
+      diamondFacetLog: {
+        [SWAP]: { Name: 'GenericSwapFacetV3', Version: '1.0.0' },
+      },
+      sourceVersions: { GenericSwapFacetV3: '2.0.0' },
+    })
+    const equal = makeDriftCtx({
+      targets: { GenericSwapFacetV3: 'latest' },
+      diamondFacetLog: {
+        [SWAP]: { Name: 'GenericSwapFacetV3', Version: '2.0.0' },
+      },
+      sourceVersions: { GenericSwapFacetV3: '2.0.0' },
+    })
+
+    await invariant.run(behind)
+    await invariant.run(equal)
+
+    expect(behind.warnings).toHaveLength(1)
+    expect(behind.warnings[0]).toContain('is behind')
+    expect(behind.warnings[0]).toContain('target 2.0.0 (latest)')
+    expect(equal.warnings).toEqual([])
+  })
+
+  it('compares a suffixed build by its base version', async () => {
+    const equal = makeDriftCtx({
+      targets: { GenericSwapFacetV3: 'latest' },
+      diamondFacetLog: {
+        [SWAP]: { Name: 'GenericSwapFacetV3', Version: '2.0.0-tron' },
+      },
+      sourceVersions: { GenericSwapFacetV3: '2.0.0-tron' },
+    })
+    const behind = makeDriftCtx({
+      targets: { GenericSwapFacetV3: '2.0.0' },
+      diamondFacetLog: {
+        [SWAP]: { Name: 'GenericSwapFacetV3', Version: '1.0.0-tron-r2' },
+      },
+    })
+
+    await invariant.run(equal)
+    await invariant.run(behind)
+
+    expect(equal.warnings).toEqual([])
+    expect(behind.warnings).toHaveLength(1)
+    expect(behind.warnings[0]).toContain('is behind')
+    expect(behind.warnings[0]).toContain('live 1.0.0-tron-r2')
+  })
+
+  it('reports an unparseable live version as unverifiable, never as equal', async () => {
+    const ctx = makeDriftCtx({
+      targets: { GenericSwapFacetV3: '2.0.0' },
+      diamondFacetLog: {
+        [SWAP]: { Name: 'GenericSwapFacetV3', Version: 'v2' },
+      },
+    })
+
+    await invariant.run(ctx)
+
+    expect(ctx.warnings).toHaveLength(1)
+    expect(ctx.warnings[0]).toContain('GenericSwapFacetV3')
+    expect(ctx.warnings[0]).toContain('cannot be compared')
+    expect(ctx.warnings[0]).toContain('live v2')
+  })
+
+  it('reports an unparseable target version as unverifiable, never as equal', async () => {
+    const pinned = makeDriftCtx({
+      targets: { GenericSwapFacetV3: '2.0' },
+      diamondFacetLog: {
+        [SWAP]: { Name: 'GenericSwapFacetV3', Version: '2.0.0' },
+      },
+    })
+    const unreadableSource = makeDriftCtx({
+      targets: { GenericSwapFacetV3: 'latest' },
+      diamondFacetLog: {
+        [SWAP]: { Name: 'GenericSwapFacetV3', Version: '2.0.0' },
+      },
+    })
+
+    await invariant.run(pinned)
+    await invariant.run(unreadableSource)
+
+    expect(pinned.warnings).toHaveLength(1)
+    expect(pinned.warnings[0]).toContain('cannot be compared')
+    expect(pinned.warnings[0]).toContain('target 2.0 (pinned)')
+    expect(unreadableSource.warnings).toHaveLength(1)
+    expect(unreadableSource.warnings[0]).toContain('GenericSwapFacetV3')
+    expect(unreadableSource.warnings[0]).toContain('cannot be compared')
+  })
+
+  it('reports a registered facet the diamond log does not record as unverifiable', async () => {
+    // Registered at its deploy-log address, but the diamond log has no entry there.
+    const ctx = makeDriftCtx({
+      targets: { GenericSwapFacetV3: '2.0.0' },
+      diamondFacetLog: {},
+      registered: [UNLOGGED],
+      deployedContracts: { GenericSwapFacetV3: UNLOGGED },
+    })
+
+    await invariant.run(ctx)
+
+    expect(ctx.warnings).toHaveLength(1)
+    expect(ctx.warnings[0]).toContain('GenericSwapFacetV3')
+    expect(ctx.warnings[0]).toContain('records no version')
+  })
+
+  it('reports a facet logged without a version as unverifiable', async () => {
+    const ctx = makeDriftCtx({
+      targets: { GenericSwapFacetV3: '2.0.0' },
+      diamondFacetLog: { [SWAP]: { Name: 'GenericSwapFacetV3', Version: '' } },
+    })
+
+    await invariant.run(ctx)
+
+    expect(ctx.warnings).toHaveLength(1)
+    expect(ctx.warnings[0]).toContain('records no version')
+  })
+
+  it('reads the version at the registered address, not a stale entry of the same name', async () => {
+    // The log still names the facet at an address the diamond no longer serves; that entry must
+    // not answer for the address that does.
+    const ctx = makeDriftCtx({
+      targets: { GenericSwapFacetV3: '2.0.0' },
+      diamondFacetLog: {
+        [UNREGISTERED]: { Name: 'GenericSwapFacetV3', Version: '2.0.0' },
+        [SWAP]: { Name: 'GenericSwapFacetV3', Version: '1.0.0' },
+      },
+      registered: [SWAP],
+    })
+
+    await invariant.run(ctx)
+
+    expect(ctx.warnings).toHaveLength(1)
+    expect(ctx.warnings[0]).toContain('is behind')
+    expect(ctx.warnings[0]).toContain('live 1.0.0')
+  })
+
+  it('leaves a target-state facet that is not registered to facets-registered', async () => {
+    const ctx = makeDriftCtx({
+      targets: { GenericSwapFacetV3: '2.0.0' },
+      diamondFacetLog: {
+        [UNREGISTERED]: { Name: 'GenericSwapFacetV3', Version: '1.0.0' },
+      },
+      registered: [MAYAN],
+      deployedContracts: { GenericSwapFacetV3: UNREGISTERED },
+    })
+
+    await invariant.run(ctx)
+
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toEqual([])
+  })
+
+  it('ignores target-state periphery, which the diamond log does not version', async () => {
+    const ctx = makeDriftCtx({
+      targets: { Executor: '1.0.0' },
+      diamondFacetLog: { [SWAP]: { Name: 'Executor' } },
+      deployedContracts: { Executor: SWAP },
+    })
+
+    await invariant.run(ctx)
+
+    expect(ctx.warnings).toEqual([])
+  })
+
+  it('warns once, rather than per facet, when the facet list is unavailable', async () => {
+    const ctx = makeDriftCtx({
+      targets: { GenericSwapFacetV3: '2.0.0', MayanFacet: '1.2.2' },
+      diamondFacetLog: {},
+      registered: [],
+    })
+
+    await invariant.run(ctx)
+
+    expect(ctx.warnings).toHaveLength(1)
+    expect(ctx.warnings[0]).toContain('On-chain facet list unavailable')
+  })
+
+  it('words the same drift identically on every network, so the digest merges it', async () => {
+    const onArbitrum = makeDriftCtx({
+      network: 'arbitrum',
+      targets: { GenericSwapFacetV3: '2.0.0' },
+      diamondFacetLog: {
+        [SWAP]: { Name: 'GenericSwapFacetV3', Version: '1.0.0' },
+      },
+    })
+    const onBase = makeDriftCtx({
+      network: 'base',
+      targets: { GenericSwapFacetV3: '2.0.0' },
+      diamondFacetLog: {
+        [MAYAN]: { Name: 'GenericSwapFacetV3', Version: '1.0.0' },
+      },
+    })
+
+    await invariant.run(onArbitrum)
+    await invariant.run(onBase)
+
+    expect(onArbitrum.warnings).toHaveLength(1)
+    expect(onBase.warnings).toEqual(onArbitrum.warnings)
+    expect(onArbitrum.warnings[0]).not.toContain('arbitrum')
+    expect(
+      groupWarningsByCause([
+        {
+          network: 'arbitrum',
+          status: 'passed',
+          warnings: onArbitrum.warnings,
+          detail: '',
+        },
+        {
+          network: 'base',
+          status: 'passed',
+          warnings: onBase.warnings,
+          detail: '',
+        },
+      ])
+    ).toHaveLength(1)
+  })
+
+  it('groups in the digest by contract and direction only, since the digest masks version digits', async () => {
+    // normalizeFailureCause masks every standalone integer, so two networks behind by different
+    // versions share one digest line; the run log keeps the versions. Contract and direction
+    // still separate lines.
+    const drift = async (
+      network: string,
+      targets: Record<string, string>,
+      diamondFacetLog: Record<string, { Name: string; Version: string }>
+    ): Promise<{
+      network: string
+      status: 'passed'
+      warnings: string[]
+      detail: string
+    }> => {
+      const ctx = makeDriftCtx({ network, targets, diamondFacetLog })
+      await invariant.run(ctx)
+      return { network, status: 'passed', warnings: ctx.warnings, detail: '' }
+    }
+
+    const results = [
+      await drift(
+        'arbitrum',
+        { GenericSwapFacetV3: '2.0.0' },
+        { [SWAP]: { Name: 'GenericSwapFacetV3', Version: '1.0.0' } }
+      ),
+      await drift(
+        'base',
+        { GenericSwapFacetV3: '4.5.6' },
+        { [SWAP]: { Name: 'GenericSwapFacetV3', Version: '2.3.1' } }
+      ),
+      await drift(
+        'optimism',
+        { GenericSwapFacetV3: '1.0.0' },
+        { [SWAP]: { Name: 'GenericSwapFacetV3', Version: '2.0.0' } }
+      ),
+      await drift(
+        'polygon',
+        { MayanFacet: '2.0.0' },
+        { [MAYAN]: { Name: 'MayanFacet', Version: '1.0.0' } }
+      ),
+    ]
+
+    expect(results[0]?.warnings).not.toEqual(results[1]?.warnings)
+    const groups = groupWarningsByCause(results)
+    expect(groups.map((group) => group.networks)).toEqual([
+      ['arbitrum', 'base'],
+      ['optimism'],
+      ['polygon'],
+    ])
+  })
+
+  describe('queued upgrades', () => {
+    const UPGRADE = '0x3333333333333333333333333333333333333333'
+    const OPERATION_ID = `0x${'ef'.repeat(32)}` as Hex
+
+    const queued = ({
+      network = 'mainnet',
+      address = UPGRADE,
+      target = DRIFT_DIAMOND,
+      record = { kind: 'facet-cut' },
+    }: {
+      network?: string
+      address?: string
+      target?: string
+      record?: Partial<IPendingRegistration>
+    } = {}): Map<string, Map<string, IPendingRegistration[]>> =>
+      new Map([
+        [
+          network,
+          new Map([
+            [
+              address.toLowerCase(),
+              [
+                {
+                  kind: 'facet-cut',
+                  address: address.toLowerCase(),
+                  operationId: OPERATION_ID,
+                  target: target.toLowerCase(),
+                  ...record,
+                },
+              ],
+            ],
+          ]),
+        ],
+      ])
+
+    /** A master deploy log recording GenericSwapFacetV3 on mainnet at `version` → `address`. */
+    const masterLog = (
+      version: string,
+      address = UPGRADE
+    ): IHealthCheckContext['deployLog'] => ({
+      GenericSwapFacetV3: {
+        mainnet: { production: { [version]: [{ ADDRESS: address }] } },
+      },
+    })
+
+    /**
+     * GenericSwapFacetV3 live at 1.0.0, target 2.0.0, deploy log pointing at `deployed`, and the
+     * master log recording `deployed` at the target version unless `deployLog` says otherwise.
+     */
+    const behindCtx = (
+      pendingRegistrations: IHealthCheckContext['pendingRegistrations'],
+      deployed = UPGRADE,
+      deployLog = masterLog('2.0.0', deployed)
+    ): IHealthCheckContext =>
+      makeDriftCtx({
+        targets: { GenericSwapFacetV3: '2.0.0' },
+        diamondFacetLog: {
+          [SWAP]: { Name: 'GenericSwapFacetV3', Version: '1.0.0' },
+        },
+        deployedContracts: { GenericSwapFacetV3: deployed },
+        pendingRegistrations,
+        deployLog,
+      })
+
+    it('reports a behind facet as expected-pending when a queued cut registers its deploy-log address', async () => {
+      const ctx = behindCtx(queued())
+      await invariant.run(ctx)
+      expect(ctx.errors).toEqual([])
+      expect(ctx.warnings).toEqual([])
+    })
+
+    it('compares the queued build with the target by base version', async () => {
+      const suffixedLog = behindCtx(queued(), UPGRADE, masterLog('2.0.0-tron'))
+      const suffixedTarget = makeDriftCtx({
+        targets: { GenericSwapFacetV3: '2.0.0-tron' },
+        diamondFacetLog: {
+          [SWAP]: { Name: 'GenericSwapFacetV3', Version: '1.0.0' },
+        },
+        deployedContracts: { GenericSwapFacetV3: UPGRADE },
+        pendingRegistrations: queued(),
+        deployLog: masterLog('2.0.0'),
+      })
+      await invariant.run(suffixedLog)
+      await invariant.run(suffixedTarget)
+      expect(suffixedLog.warnings).toEqual([])
+      expect(suffixedTarget.warnings).toEqual([])
+    })
+
+    it('accepts the queued build when any version the master log records for it is the target', async () => {
+      const ctx = behindCtx(queued(), UPGRADE, {
+        GenericSwapFacetV3: {
+          mainnet: {
+            production: {
+              '1.1.0': [{ ADDRESS: UPGRADE }],
+              '2.0.0': [{ ADDRESS: UPGRADE }],
+            },
+          },
+        },
+      })
+      await invariant.run(ctx)
+      expect(ctx.warnings).toEqual([])
+    })
+
+    it('reads the master log only for this network and production', async () => {
+      const otherNetwork = behindCtx(queued(), UPGRADE, {
+        GenericSwapFacetV3: {
+          arbitrum: { production: { '2.0.0': [{ ADDRESS: UPGRADE }] } },
+        },
+      })
+      const stagingOnly = behindCtx(queued(), UPGRADE, {
+        GenericSwapFacetV3: {
+          mainnet: { staging: { '2.0.0': [{ ADDRESS: UPGRADE }] } },
+        },
+      })
+      await invariant.run(otherNetwork)
+      await invariant.run(stagingOnly)
+      expect(otherNetwork.warnings).toHaveLength(1)
+      expect(otherNetwork.warnings[0]).toContain('is behind')
+      expect(stagingOnly.warnings).toHaveLength(1)
+      expect(stagingOnly.warnings[0]).toContain('is behind')
+    })
+
+    // A cut queued before the target moved on lands a build that is still behind.
+    it('still reports behind when the master log records the queued build at another version', async () => {
+      const ctx = behindCtx(queued(), UPGRADE, masterLog('1.1.0'))
+      await invariant.run(ctx)
+      expect(ctx.warnings).toHaveLength(1)
+      expect(ctx.warnings[0]).toContain('GenericSwapFacetV3 is behind')
+    })
+
+    it('still reports behind when the master log does not record the queued address', async () => {
+      const unrecorded = behindCtx(
+        queued(),
+        UPGRADE,
+        masterLog('2.0.0', '0xffff000000000000000000000000000000000099')
+      )
+      const unavailable = behindCtx(queued(), UPGRADE, null)
+      await invariant.run(unrecorded)
+      await invariant.run(unavailable)
+      expect(unrecorded.warnings).toHaveLength(1)
+      expect(unrecorded.warnings[0]).toContain('is behind')
+      expect(unavailable.warnings).toHaveLength(1)
+      expect(unavailable.warnings[0]).toContain('is behind')
+    })
+
+    it('still reports behind when the queued cut registers a different address', async () => {
+      const ctx = behindCtx(
+        queued({ address: '0xffff000000000000000000000000000000000099' })
+      )
+      await invariant.run(ctx)
+      expect(ctx.warnings).toHaveLength(1)
+      expect(ctx.warnings[0]).toContain('GenericSwapFacetV3 is behind')
+    })
+
+    it('still reports behind when the queued cut targets another diamond', async () => {
+      const ctx = behindCtx(
+        queued({ target: '0xD1A0000000000000000000000000000000000002' })
+      )
+      await invariant.run(ctx)
+      expect(ctx.warnings).toHaveLength(1)
+      expect(ctx.warnings[0]).toContain('is behind')
+    })
+
+    it('still reports behind when the queued cut is on another network', async () => {
+      const ctx = behindCtx(queued({ network: 'arbitrum' }))
+      await invariant.run(ctx)
+      expect(ctx.warnings).toHaveLength(1)
+      expect(ctx.warnings[0]).toContain('is behind')
+    })
+
+    it('still reports behind when the only queued record is a periphery registration', async () => {
+      const ctx = behindCtx(
+        queued({ record: { kind: 'periphery', peripheryName: 'SomeName' } })
+      )
+      await invariant.run(ctx)
+      expect(ctx.warnings).toHaveLength(1)
+      expect(ctx.warnings[0]).toContain('is behind')
+    })
+
+    it('still reports behind when the only queued record is a whitelist entry', async () => {
+      const ctx = behindCtx(
+        queued({
+          record: { kind: 'whitelist', selector: '0xf8989325' as Hex },
+        })
+      )
+      await invariant.run(ctx)
+      expect(ctx.warnings).toHaveLength(1)
+      expect(ctx.warnings[0]).toContain('is behind')
+    })
+
+    // A deploy log still naming the live build means the target build was never logged, so a
+    // queued cut of that address re-registers the build that is already behind.
+    it('still reports behind when the deploy-log address is the live, behind build', async () => {
+      const ctx = behindCtx(queued({ address: SWAP }), SWAP)
+      await invariant.run(ctx)
+      expect(ctx.warnings).toHaveLength(1)
+      expect(ctx.warnings[0]).toContain('is behind')
+    })
+
+    it('keeps the behind warning and warns once about reduced coverage when the queue is unreachable', async () => {
+      const ctx = makeDriftCtx({
+        targets: { GenericSwapFacetV3: '2.0.0', MayanFacet: '2.0.0' },
+        diamondFacetLog: {
+          [SWAP]: { Name: 'GenericSwapFacetV3', Version: '1.0.0' },
+          [MAYAN]: { Name: 'MayanFacet', Version: '1.0.0' },
+        },
+        deployedContracts: { GenericSwapFacetV3: UPGRADE },
+        pendingRegistrations: { unreachable: 'connect ECONNREFUSED' },
+      })
+      await invariant.run(ctx)
+      expect(ctx.errors).toEqual([])
+      expect(ctx.warnings).toHaveLength(3)
+      expect(ctx.warnings.filter((w) => w.includes('is behind'))).toHaveLength(
+        2
+      )
+      const unreachable = ctx.warnings.filter((w) =>
+        w.includes('Timelock queue unreachable')
+      )
+      expect(unreachable).toHaveLength(1)
+      expect(unreachable[0]).toContain('connect ECONNREFUSED')
+    })
+
+    it('leaves ahead and unverifiable reporting unchanged and never consults the queue for them', async () => {
+      let consulted = false
+      const ctx = makeDriftCtx({
+        targets: { GenericSwapFacetV3: '2.0.0', MayanFacet: '1.2.2' },
+        diamondFacetLog: {
+          [SWAP]: { Name: 'GenericSwapFacetV3', Version: 'v2' },
+          [MAYAN]: { Name: 'MayanFacet', Version: '2.0.0' },
+        },
+        deployedContracts: { GenericSwapFacetV3: UPGRADE, MayanFacet: UPGRADE },
+      })
+      // Defined after the context is built: Object.assign would read the getter while
+      // copying, tripping the flag before the invariant ever runs.
+      Object.defineProperty(ctx, 'pendingRegistrations', {
+        get() {
+          consulted = true
+          return queued()
+        },
+      })
+      await invariant.run(ctx)
+      expect(ctx.warnings).toHaveLength(2)
+      expect(ctx.warnings.some((w) => w.includes('cannot be compared'))).toBe(
+        true
+      )
+      expect(ctx.warnings.some((w) => w.includes('MayanFacet is ahead'))).toBe(
+        true
+      )
+      expect(consulted).toBe(false)
+    })
+
+    it('never consults the queue for a network at target', async () => {
+      let consulted = false
+      const ctx = makeDriftCtx({
+        targets: { GenericSwapFacetV3: '2.0.0' },
+        diamondFacetLog: {
+          [SWAP]: { Name: 'GenericSwapFacetV3', Version: '2.0.0' },
+        },
+        deployedContracts: { GenericSwapFacetV3: UPGRADE },
+      })
+      Object.defineProperty(ctx, 'pendingRegistrations', {
+        get() {
+          consulted = true
+          return queued()
+        },
+      })
+      await invariant.run(ctx)
+      expect(ctx.warnings).toEqual([])
+      expect(consulted).toBe(false)
+    })
+  })
+})
+
+describe('bridge-attester-not-allowlisted', () => {
+  const ATTESTER = getAddress('0xa77e57e200000000000000000000000000000001')
+  const SECRET_RPC = 'https://rpc.example.invalid/v2/SYNTHETIC_PROVIDER_SECRET'
+
+  function makeAttesterCtx(
+    registered: string,
+    readSelectors: () => Promise<readonly string[]>
+  ): IHealthCheckContext {
+    return Object.assign(makeCtx(), {
+      diamondAddress: '0x9999999999999999999999999999999999999999',
+      peripheryRegistryCache: new Map(),
+      publicClient: {
+        readContract: async ({
+          functionName,
+          args,
+        }: {
+          functionName: string
+          args: readonly unknown[]
+        }) => {
+          if (functionName === 'getPeripheryContract') {
+            expect(args).toEqual(['BridgeAttester'])
+            return registered
+          }
+          if (functionName === 'getWhitelistedSelectorsForContract') {
+            expect(args).toEqual([ATTESTER])
+            return readSelectors()
+          }
+          throw new Error(`unexpected read ${functionName}`)
+        },
+      },
+    } as unknown as IHealthCheckContext)
+  }
+
+  it('passes when no attester is registered', async () => {
+    const ctx = makeAttesterCtx(ZERO, async () => {
+      throw new Error('must not read the allowlist')
+    })
+    await invariant('bridge-attester-not-allowlisted').run(ctx)
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toEqual([])
+  })
+
+  it('passes when the registered attester has no allowlisted selector', async () => {
+    const ctx = makeAttesterCtx(ATTESTER, async () => [])
+    await invariant('bridge-attester-not-allowlisted').run(ctx)
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toEqual([])
+  })
+
+  it('fails when the registered attester has any allowlisted selector', async () => {
+    const ctx = makeAttesterCtx(ATTESTER, async () => ['0x12345678'])
+    await invariant('bridge-attester-not-allowlisted').run(ctx)
+    expect(ctx.errors).toHaveLength(1)
+    expect(ctx.errors[0]).toContain('0x12345678')
+    expect(ctx.errors[0]).toContain(ATTESTER)
+  })
+
+  it('warns, without failing, when the allowlist read fails transiently', async () => {
+    const ctx = makeAttesterCtx(ATTESTER, async () => {
+      throw new Error('fetch failed')
+    })
+    await invariant('bridge-attester-not-allowlisted').run(ctx)
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toHaveLength(1)
+    expect(ctx.warnings[0]).toContain(
+      'could not read its allowlisted selectors'
+    )
+  })
+
+  it('redacts the RPC URL when the allowlist read fails', async () => {
+    const ctx = makeAttesterCtx(ATTESTER, async () => {
+      throw new Error(`fetch failed: ${SECRET_RPC}`)
+    })
+    await invariant('bridge-attester-not-allowlisted').run(ctx)
+    expect(ctx.warnings).toHaveLength(1)
+    expect(ctx.warnings[0]).toContain('[redacted-url]')
+    expect(ctx.warnings[0]).not.toContain('SYNTHETIC_PROVIDER_SECRET')
+  })
+
+  it('redacts the RPC URL when the registry read fails', async () => {
+    const ctx = makeAttesterCtx(ATTESTER, async () => [])
+    Object.assign(ctx, {
+      publicClient: {
+        readContract: async () => {
+          throw new Error(`fetch failed: ${SECRET_RPC}`)
+        },
+      },
+    })
+    await invariant('bridge-attester-not-allowlisted').run(ctx)
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toHaveLength(1)
+    expect(ctx.warnings[0]).toContain('could not read the PeripheryRegistry')
+    expect(ctx.warnings[0]).toContain('[redacted-url]')
+    expect(ctx.warnings[0]).not.toContain('SYNTHETIC_PROVIDER_SECRET')
+  })
+
+  it('warns when no EVM client is configured', async () => {
+    const ctx = makeAttesterCtx(ATTESTER, async () => [])
+    // The registry read is served from the cache, so only the allowlist read needs the client.
+    const cache = new Map([
+      [
+        `${ctx.diamondAddress.toLowerCase()}:BridgeAttester`,
+        Promise.resolve(ATTESTER),
+      ],
+    ])
+    Object.assign(ctx, {
+      peripheryRegistryCache: cache,
+      publicClient: undefined,
+    })
+    await invariant('bridge-attester-not-allowlisted').run(ctx)
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toHaveLength(1)
+    expect(ctx.warnings[0]).toContain('no EVM client configured')
+  })
+
+  describe('on Tron', () => {
+    const TRON_DIAMOND = 'TDiamond11111111111111111111111111'
+    const TRON_ATTESTER = 'TAttester1111111111111111111111111'
+
+    const TRON_RPC = 'http://tron.invalid'
+
+    afterEach(() => {
+      mock.restore()
+    })
+
+    function makeTronAttesterCtx(tronRpcUrl?: string): IHealthCheckContext {
+      return Object.assign(makeCtx(), {
+        isTron: true,
+        diamondAddress: TRON_DIAMOND,
+        peripheryRegistryCache: new Map([
+          [
+            `${TRON_DIAMOND.toLowerCase()}:BridgeAttester`,
+            Promise.resolve(TRON_ATTESTER),
+          ],
+        ]),
+        tronRpcUrl,
+      } as unknown as IHealthCheckContext)
+    }
+
+    function troncastReturning(read: () => Promise<string>): void {
+      spyOn(tronUtils, 'callTronContract').mockImplementation(
+        async (contract, signature, params, returnType, rpcUrl) => {
+          expect([contract, signature, params, returnType, rpcUrl]).toEqual([
+            TRON_DIAMOND,
+            'getWhitelistedSelectorsForContract(address)',
+            [TRON_ATTESTER],
+            'bytes4[]',
+            TRON_RPC,
+          ])
+          return read()
+        }
+      )
+    }
+
+    it('fails when the attester has any allowlisted selector', async () => {
+      troncastReturning(
+        async () => '⚙ Initializing TronWeb...\n[0x12345678 0x9abcdef0]'
+      )
+      const ctx = makeTronAttesterCtx(TRON_RPC)
+      await invariant('bridge-attester-not-allowlisted').run(ctx)
+      expect(ctx.errors).toHaveLength(1)
+      expect(ctx.errors[0]).toContain('0x12345678, 0x9abcdef0')
+      expect(ctx.errors[0]).toContain(TRON_ATTESTER)
+    })
+
+    it('passes on an empty selector list', async () => {
+      troncastReturning(async () => '⚙ Initializing TronWeb...\n[]')
+      const ctx = makeTronAttesterCtx(TRON_RPC)
+      await invariant('bridge-attester-not-allowlisted').run(ctx)
+      expect(ctx.errors).toEqual([])
+      expect(ctx.warnings).toEqual([])
+    })
+
+    it('fails on a revert, which is deterministic', async () => {
+      troncastReturning(async () => {
+        throw new Error('execution reverted')
+      })
+      const ctx = makeTronAttesterCtx(TRON_RPC)
+      await invariant('bridge-attester-not-allowlisted').run(ctx)
+      expect(ctx.errors).toHaveLength(1)
+      expect(ctx.errors[0]).toContain(
+        'could not read its allowlisted selectors'
+      )
+    })
+
+    it('warns on output that is not a list', async () => {
+      troncastReturning(async () => '⚙ Initializing TronWeb...\n0x12345678')
+      const ctx = makeTronAttesterCtx(TRON_RPC)
+      await invariant('bridge-attester-not-allowlisted').run(ctx)
+      expect(ctx.errors).toEqual([])
+      expect(ctx.warnings).toHaveLength(1)
+      expect(ctx.warnings[0]).toContain('Expected array format')
+    })
+
+    it('warns when no Tron RPC URL is configured', async () => {
+      const ctx = makeTronAttesterCtx(undefined)
+      await invariant('bridge-attester-not-allowlisted').run(ctx)
+      expect(ctx.errors).toEqual([])
+      expect(ctx.warnings).toHaveLength(1)
+      expect(ctx.warnings[0]).toContain('no Tron RPC URL configured')
+    })
+  })
+})
+
+describe('bridge-attester-pinned', () => {
+  const PINNED = getAddress('0x5a4966a80b95d867ee5804ff84b8b75f260d9282')
+  const OTHER = getAddress('0xa77e57e200000000000000000000000000000001')
+  const DIAMOND = '0x9999999999999999999999999999999999999999'
+  const OPERATION_ID = `0x${'ab'.repeat(32)}`
+  const pinnedAttester = () => invariant('bridge-attester-pinned')
+
+  interface IPinnedStub {
+    registered?: string
+    registryError?: Error
+    pins?: IHealthCheckContext['pinnedLedgerAddresses']
+    pendingRegistrations?: IHealthCheckContext['pendingRegistrations']
+  }
+
+  function makePinnedCtx(stub: IPinnedStub): IHealthCheckContext {
+    return Object.assign(makeCtx(), {
+      network: 'mainnet',
+      networkLower: 'mainnet',
+      diamondAddress: DIAMOND,
+      peripheryRegistryCache: new Map(),
+      pinnedLedgerAddresses: stub.pins ?? new Map([['mainnet', PINNED]]),
+      pendingRegistrations: stub.pendingRegistrations ?? new Map(),
+      publicClient: {
+        readContract: async ({
+          functionName,
+          args,
+        }: {
+          functionName: string
+          args: readonly unknown[]
+        }) => {
+          if (functionName !== 'getPeripheryContract')
+            throw new Error(`unexpected read ${functionName}`)
+          expect(args).toEqual(['BridgeAttester'])
+          if (stub.registryError) throw stub.registryError
+          return stub.registered ?? ZERO
+        },
+      },
+    } as unknown as IHealthCheckContext)
+  }
+
+  /** A queued timelock op registering `address` under `peripheryName` on this diamond. */
+  const queuedRegistration = (
+    address: string,
+    peripheryName: string
+  ): IHealthCheckContext['pendingRegistrations'] =>
+    new Map([
+      [
+        'mainnet',
+        new Map([
+          [
+            address.toLowerCase(),
+            [
+              {
+                kind: 'periphery',
+                address: address.toLowerCase(),
+                peripheryName,
+                operationId: OPERATION_ID,
+                target: DIAMOND,
+              } as IPendingRegistration,
+            ],
+          ],
+        ]),
+      ],
+    ])
+
+  it('is a production, EVM-only error', () => {
+    expect(pinnedAttester().severity).toBe('error')
+    expect(pinnedAttester().scope).toEqual({
+      environments: ['production'],
+      chains: 'evm-only',
+    })
+  })
+
+  it('passes when the registered attester is the pinned ledger, in any case', async () => {
+    const ctx = makePinnedCtx({
+      registered: PINNED.toLowerCase(),
+      pins: new Map([['mainnet', PINNED.toLowerCase()]]),
+    })
+    await pinnedAttester().run(ctx)
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toEqual([])
+  })
+
+  it('fails naming both checksummed addresses when the registry holds another one', async () => {
+    const ctx = makePinnedCtx({ registered: OTHER.toLowerCase() })
+    await pinnedAttester().run(ctx)
+    expect(ctx.warnings).toEqual([])
+    expect(ctx.errors).toHaveLength(1)
+    expect(ctx.errors[0]).toContain(OTHER)
+    expect(ctx.errors[0]).toContain(PINNED)
+  })
+
+  it('reports expected-pending when a queued op registers the pinned address as BridgeAttester', async () => {
+    const ctx = makePinnedCtx({
+      registered: OTHER,
+      pendingRegistrations: queuedRegistration(PINNED, 'BridgeAttester'),
+    })
+    await pinnedAttester().run(ctx)
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toEqual([])
+  })
+
+  it('still fails when the queued op registers the pinned address under another name', async () => {
+    const ctx = makePinnedCtx({
+      registered: OTHER,
+      pendingRegistrations: queuedRegistration(PINNED, 'Executor'),
+    })
+    await pinnedAttester().run(ctx)
+    expect(ctx.errors).toHaveLength(1)
+  })
+
+  it('still fails when the queued op registers a different address as BridgeAttester', async () => {
+    const ctx = makePinnedCtx({
+      registered: OTHER,
+      pendingRegistrations: queuedRegistration(OTHER, 'BridgeAttester'),
+    })
+    await pinnedAttester().run(ctx)
+    expect(ctx.errors).toHaveLength(1)
+  })
+
+  it('keeps the error and warns when the timelock queue is unreachable', async () => {
+    const ctx = makePinnedCtx({
+      registered: OTHER,
+      pendingRegistrations: { unreachable: 'connect ECONNREFUSED' },
+    })
+    await pinnedAttester().run(ctx)
+    expect(ctx.errors).toHaveLength(1)
+    expect(ctx.errors[0]).toContain(PINNED)
+    expect(ctx.warnings).toHaveLength(1)
+    expect(ctx.warnings[0]).toContain('Timelock queue unreachable')
+    expect(ctx.warnings[0]).toContain('connect ECONNREFUSED')
+  })
+
+  it('warns to pin the ledger when the network has no pin', async () => {
+    const ctx = makePinnedCtx({ registered: OTHER, pins: new Map() })
+    await pinnedAttester().run(ctx)
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toHaveLength(1)
+    expect(ctx.warnings[0]).toContain(OTHER)
+    expect(ctx.warnings[0]).toContain(
+      'pin it in script/deploy/resources/pinnedExternalCodehashes.json'
+    )
+  })
+
+  it('says nothing when no attester is registered', async () => {
+    const ctx = makePinnedCtx({ pins: new Map() })
+    await pinnedAttester().run(ctx)
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toEqual([])
+  })
+
+  it('reports a transient registry read failure as a warning, without comparing pins', async () => {
+    const ctx = makePinnedCtx({ registryError: new Error('fetch failed') })
+    await pinnedAttester().run(ctx)
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toHaveLength(1)
+    expect(ctx.warnings[0]).toContain('could not read the PeripheryRegistry')
+  })
+
+  it('reports a deterministic registry read failure as an error, without comparing pins', async () => {
+    const ctx = makePinnedCtx({
+      registryError: Object.assign(new Error('call failed'), {
+        cause: new Error('execution reverted'),
+      }),
+    })
+    await pinnedAttester().run(ctx)
+    expect(ctx.warnings).toEqual([])
+    expect(ctx.errors).toHaveLength(1)
+    expect(ctx.errors[0]).toContain('could not read the PeripheryRegistry')
+  })
+
+  it('fails naming the path and the reason when the pinned file is unreadable', async () => {
+    const ctx = makePinnedCtx({
+      registered: PINNED,
+      pins: { unreadable: '/repo/pinned.json: Ledger must name the source' },
+    })
+    await pinnedAttester().run(ctx)
+    expect(ctx.warnings).toEqual([])
+    expect(ctx.errors).toHaveLength(1)
+    expect(ctx.errors[0]).toContain(
+      '/repo/pinned.json: Ledger must name the source'
+    )
+  })
+
+  describe('loadPinnedLedgerAddresses', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pinned-ledger-'))
+
+    it('reads the pinned ledger address per network', () => {
+      const file = join(dir, 'ok.json')
+      writeFileSync(
+        file,
+        JSON.stringify({
+          BridgeCommitmentLedger: {
+            source: 's',
+            deployments: {
+              mainnet: { address: PINNED, codehash: `0x${'de'.repeat(32)}` },
+            },
+          },
+        })
+      )
+      expect(loadPinnedLedgerAddresses(file)).toEqual(
+        new Map([['mainnet', PINNED]])
+      )
+    })
+
+    it('names the path and the read error when the file is missing', () => {
+      const file = join(dir, 'missing.json')
+      const loaded = loadPinnedLedgerAddresses(file)
+      expect('unreadable' in loaded && loaded.unreadable).toContain(
+        `${file}: ENOENT`
+      )
+    })
+
+    it('names the path and the parser message when the file is malformed', () => {
+      const file = join(dir, 'malformed.json')
+      writeFileSync(
+        file,
+        JSON.stringify({ BridgeCommitmentLedger: { deployments: {} } })
+      )
+      expect(loadPinnedLedgerAddresses(file)).toEqual({
+        unreadable: `${file}: BridgeCommitmentLedger must name the source it was built from`,
+      })
+    })
+
+    it('reads the committed file', () => {
+      const loaded = loadPinnedLedgerAddresses(
+        join(
+          process.cwd(),
+          'script/deploy/resources/pinnedExternalCodehashes.json'
+        )
+      )
+      expect('unreadable' in loaded).toBe(false)
+    })
+  })
+})
+
+describe('attestable-selectors-match-config', () => {
+  const GATEWAY_FACET = '0x6a7e000000000000000000000000000000000001'
+  const ACROSS_FACET = '0xac20000000000000000000000000000000000002'
+  const IS_ATTESTABLE = '0xc8f3924f' as Hex
+  const START_BRIDGE_ATTESTED = '0xbe3d05be' as Hex
+  const SET_ATTESTABLE = '0xcb82a010' as Hex
+  const ACROSS = '0xa1f1ce43' as Hex
+  const ACROSS_SWAP = '0x1794958f' as Hex
+  const SECRET_RPC = 'https://rpc.example.invalid/v2/SYNTHETIC_PROVIDER_SECRET'
+  const ACROSS_ENTRY =
+    'AcrossFacetV4.startBridgeTokensViaAcrossV4((bytes32,string,string,address,address,address,uint256,uint256,bool,bool),(bytes32,bytes32,bytes32,bytes32,uint256,uint128,bytes32,uint32,uint32,uint32,bytes))'
+
+  function makeGatewayCtx(options: {
+    attestable?: (selector: Hex) => Promise<boolean>
+    networks?: string[]
+    selectors?: Record<string, string>
+    facets?: Array<{ address: string; selectors: string[] }>
+  }): { ctx: IHealthCheckContext; probed: Hex[] } {
+    const probed: Hex[] = []
+    const ctx = Object.assign(makeCtx(), {
+      diamondAddress: '0x9999999999999999999999999999999999999999',
+      deployedContracts: { AcrossFacetV4: ACROSS_FACET },
+      globalConfig: {
+        attestableSelectors: {
+          networks: options.networks ?? ['testnet1'],
+          selectors: options.selectors ?? { [ACROSS]: ACROSS_ENTRY },
+        },
+      },
+      onChainFacets: options.facets ?? [
+        {
+          address: GATEWAY_FACET,
+          selectors: [START_BRIDGE_ATTESTED, SET_ATTESTABLE, IS_ATTESTABLE],
+        },
+        { address: ACROSS_FACET, selectors: [ACROSS, ACROSS_SWAP] },
+      ],
+      publicClient: {
+        readContract: async ({
+          functionName,
+          args,
+        }: {
+          functionName: string
+          args: readonly [Hex]
+        }) => {
+          if (functionName !== 'isAttestableSelector')
+            throw new Error(`unexpected read ${functionName}`)
+          probed.push(args[0])
+          return (options.attestable ?? (async (s) => s === ACROSS))(args[0])
+        },
+      },
+    } as unknown as IHealthCheckContext)
+    return { ctx, probed }
+  }
+
+  it('selector constants match their signatures', () => {
+    expect(IS_ATTESTABLE).toBe(
+      toFunctionSelector('isAttestableSelector(bytes4)')
+    )
+    expect(START_BRIDGE_ATTESTED).toBe(
+      toFunctionSelector('startBridgeAttested(bytes,bytes)')
+    )
+    expect(SET_ATTESTABLE).toBe(
+      toFunctionSelector('setAttestableSelector(bytes4,bool)')
+    )
+  })
+
+  it('passes and probes every routed and listed selector except the gateway own', async () => {
+    const { ctx, probed } = makeGatewayCtx({})
+    await invariant('attestable-selectors-match-config').run(ctx)
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toEqual([])
+    expect([...probed].sort()).toEqual([ACROSS, ACROSS_SWAP].sort())
+  })
+
+  it('fails an enabled selector on a network config does not list', async () => {
+    const { ctx } = makeGatewayCtx({ networks: [] })
+    await invariant('attestable-selectors-match-config').run(ctx)
+    expect(ctx.errors).toEqual([
+      `${ACROSS} is attestable but not listed in attestableSelectors for this network`,
+    ])
+  })
+
+  it('probes a listed selector the diamond no longer routes', async () => {
+    const { ctx, probed } = makeGatewayCtx({
+      facets: [
+        {
+          address: GATEWAY_FACET,
+          selectors: [START_BRIDGE_ATTESTED, SET_ATTESTABLE, IS_ATTESTABLE],
+        },
+      ],
+    })
+    await invariant('attestable-selectors-match-config').run(ctx)
+    expect(probed).toEqual([ACROSS])
+    expect(ctx.errors).toHaveLength(1)
+    expect(ctx.errors[0]).toContain('no facet routes it')
+  })
+
+  it('skips a listed selector the diamond neither routes nor enables', async () => {
+    const { ctx, probed } = makeGatewayCtx({
+      attestable: async () => false,
+      facets: [
+        {
+          address: GATEWAY_FACET,
+          selectors: [START_BRIDGE_ATTESTED, SET_ATTESTABLE, IS_ATTESTABLE],
+        },
+      ],
+    })
+    await invariant('attestable-selectors-match-config').run(ctx)
+    expect(probed).toEqual([ACROSS])
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toEqual([])
+  })
+
+  it('does nothing when AttestedBridgeFacet is not cut', async () => {
+    const { ctx, probed } = makeGatewayCtx({
+      facets: [{ address: ACROSS_FACET, selectors: [ACROSS] }],
+    })
+    await invariant('attestable-selectors-match-config').run(ctx)
+    expect(probed).toEqual([])
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toEqual([])
+  })
+
+  it('warns when the on-chain facet list is unavailable', async () => {
+    const { ctx } = makeGatewayCtx({ facets: [] })
+    await invariant('attestable-selectors-match-config').run(ctx)
+    expect(ctx.warnings).toEqual([
+      'On-chain facet list unavailable - attestable selectors not checked',
+    ])
+  })
+
+  it('warns on Tron instead of reading', async () => {
+    const { ctx, probed } = makeGatewayCtx({})
+    ctx.isTron = true
+    await invariant('attestable-selectors-match-config').run(ctx)
+    expect(probed).toEqual([])
+    expect(ctx.warnings).toHaveLength(1)
+    expect(ctx.warnings[0]).toContain('EVM networks only')
+  })
+
+  it('fails on a malformed config block', async () => {
+    const { ctx, probed } = makeGatewayCtx({
+      selectors: { [ACROSS]: 'transfer(address,uint256)' },
+    })
+    await invariant('attestable-selectors-match-config').run(ctx)
+    expect(probed).toEqual([])
+    expect(ctx.errors).toHaveLength(1)
+    expect(ctx.errors[0]).toContain('must read "<Facet>.<signature>"')
+  })
+
+  it('warns, redacting the RPC URL, when a read fails transiently', async () => {
+    const { ctx } = makeGatewayCtx({
+      attestable: async () => {
+        throw new Error(`fetch failed: ${SECRET_RPC}`)
+      },
+    })
+    await invariant('attestable-selectors-match-config').run(ctx)
+    expect(ctx.errors).toEqual([])
+    expect(ctx.warnings).toHaveLength(1)
+    expect(ctx.warnings[0]).toContain('could not read isAttestableSelector')
+    expect(ctx.warnings[0]).toContain('[redacted-url]')
+    expect(ctx.warnings[0]).not.toContain('SYNTHETIC_PROVIDER_SECRET')
   })
 })

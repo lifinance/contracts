@@ -83,7 +83,8 @@ describe('the argv readers are wired into the real command', () => {
         '--ledger',
         '--ledgerLive=no'
       )
-    ).toContain("accepts no value, 'true' or 'false'")
+      // refuseAmbiguousFlags refuses it before the script's own reader does.
+    ).toMatch(/--ledgerLive was given a value citty would not read/)
   })
 
   it('refuses the same flag twice', () => {
@@ -131,7 +132,7 @@ describe('the interactive periphery multiselect refuses before it proposes', () 
   })
 
   it('counts the selection, so a single removal still goes through', () => {
-    // Whitespace-tolerant: prettier reflows this call whenever the surrounding
+    // Whitespace-tolerant: oxfmt reflows this call whenever the surrounding
     // indentation changes, and that is not a regression.
     expect(branch).toMatch(/assertLedgerProposesOnce\(\s*selected\.length/)
   })

@@ -107,3 +107,77 @@ Two failure modes make a bulk sweep riskier than it looks:
 appears in both, so it cannot enforce this on its own: "in the flat log, absent from the diamond"
 is also the legitimate shape of a contract deployed ahead of its cut. Deciding between the two
 cases needs the loupe plus the pending-cut state, so pruning stays a reviewed manual step.
+
+## Auditing the constructor arguments a record claims
+
+The MongoDB deployment log carries a `constructorArgs` field per record. It is what a
+verifier appends to creation code to reproduce a deployment, so a record understating it
+describes a deployment that never happened. To check the Tron records against each
+contract's compiled constructor:
+
+```bash
+forge build
+bun run mongo-logs:audit-tron-constructor-args
+```
+
+Requires `MONGODB_URI` — the un-gated cluster, so no tunnel is involved. Flags:
+`--env production|staging|all`, `--networks <comma-separated>` (defaults to the Tron
+networks, but any network key works), `--json`, and `--strict`.
+
+The script never writes. Correcting a record changes which deployment the log describes, so
+each correction is a decision, not a sweep.
+
+**It only gives a verdict where it can prove one.** Artifacts exist for the working tree
+only, so a record is judged against its own ABI just when the tree still holds the version
+the record names. For a Tron record, a plain version is taken to mean the fork's source is
+identical to this repo's. That rests on fork policy, not a check:
+[the overlay check](TronFork.md#the-overlay-check) covers only `-tron` files, so a fork-only
+edit to a plain-versioned file would still get a `same-version` verdict. Everything else is reported as **unverified**: a `-tron` overlay version, a
+version the tree has moved past, or a version that cannot be read. Those lines carry what
+the working tree's ABI _would_ have said as a lead to chase, never as a verdict — the
+deployed version may have taken a different number of arguments, and acting on the
+working-tree arity would corrupt a correct record. Settle one by reading the constructor at
+the record's `gitCommitHash`.
+
+A contract with no artifact at all (a deprecated one, e.g. `DexManagerFacet`) is reported as
+**unauditable** rather than counted clean, and a run where every record is unauditable exits
+non-zero — a missing build must never read as an audit that found nothing.
+
+Exit codes: non-zero on any conclusive finding, or when every examined record was
+unauditable; `--strict` extends that to unverified and unauditable records. The audit covers
+recorded arguments only — a contract deployed but never recorded is outside it.
+
+## Flagging a record as explorer-verified
+
+Each MongoDB deployment record carries a `verified` flag saying whether that address'
+source is published on the network's explorer. On EVM chains nothing extra is needed:
+`deploySingleContract.sh` sets it inline once `verifyContract` succeeds. Tron has no such
+path — `forge verify-contract` cannot target it, so verification runs through
+[`verify-tron-contracts.ts`](TronFork.md#contract-verification-tronscan), which submits to
+TronScan and now flags the record itself. Left unflagged, a record reads `verified: false`
+forever even though the source is published.
+
+To flag a record by hand:
+
+```bash
+bun run mongo-logs:mark-verified \
+  --contract <Name> --network <network> --address <address as the record spells it>
+```
+
+`--env` defaults to `production`, which is the right value for every network including
+testnets: `deployments/<network>.json` is the production log and staging lives in
+`<network>.staging.json`.
+
+Selection is **by address, never by recency**. One contract can hold several records over
+its life — an abandoned deploy leaves one behind, and the abandoned record can be the newer
+of the two — so the command flags every record naming the address given and refuses, naming
+the recorded addresses, when none does. That refusal means the address was never recorded,
+which is a different problem from an unflagged record; fix the record rather than re-running
+with a different address. A cache-invalidation failure after the write is a warning, not a
+non-zero exit: the records are already written and the cache is derived from them.
+
+**Known residue:** `AccessManagerFacet` and `LiFiDiamond` on Tron are skipped by
+`verify-tron-contracts.ts` (verified before that CLI existed, sources not reproducible from
+the current fork checkout), so no run will ever flag them. Their records keep whatever
+`verified` value they were last given. Clearing that is a one-off `mark-verified` per
+contract against the address in `deployments/tron.json`.

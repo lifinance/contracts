@@ -5,40 +5,32 @@ Solidity ^0.8.17 · Foundry · TypeScript/Bun scripts.
 
 ## Agent Configuration
 
-```
-.agents/
-  rules/*.md      28 rule files (source of truth, symlinked to .cursor/ as .mdc and .claude/ as .md)
-  commands/*.md   32 command files (source of truth, symlinked to .cursor/ and .claude/)
-  hooks/*.sh       post-edit hooks (auto-format + lint feedback)
-```
-
-Edit files in `.agents/` only — never edit the symlinks in `.cursor/` or `.claude/` directly.
-Rules load automatically: global rules (000–003, 099) always apply; scoped rules activate
-when you edit matching files. Convention anchors (e.g. `[CONV:LICENSE]`, `[CONV:EVENTS]`)
+`.agents/rules/`, `.agents/commands/` and `.agents/hooks/` are the source of truth; `.cursor/`
+and `.claude/` symlink into them. Edit files in `.agents/` only — never the symlinks.
+Rules load automatically: global rules (000–002 and 600, which has no `paths:`)
+always apply; scoped rules activate when you edit matching files. Convention anchors (e.g. `[CONV:LICENSE]`, `[CONV:EVENTS]`)
 are embedded in rule files.
 
 ## Common Commands
 
 | Task | Command |
 |---|---|
-| Format | `bun format:fix` |
-| Lint | `bun lint:fix` (JS + Solidity) |
-| Test (Solidity) | `bun test` |
+| Format | `bunx oxfmt <file>` (TS/JS), `bunx prettier --write <file>` (`src/` and `archive/` Solidity; never `forge fmt`), `forge fmt <file>` (`test/` and `script/` Solidity) (scoped; `bun format:fix` rewrites the whole tree) |
+| Lint | `bunx oxlint --type-aware <file>` (TS/JS) |
+| Test (Solidity) | `bun run test` (bare `bun test` runs Bun's own test runner) |
 | Test (TypeScript) | `bun test:ts` |
 | Build | `forge build` |
-| Type check | `bunx tsc-files --noEmit <file>` |
+| Type check | `bash script/utils/typecheck-files.sh <file>` |
+| Node runtime fence | `bun lint:node-runtime` |
 | Solhint | `bunx solhint <file>` |
 | Bash syntax | `bash -n <file>` |
 
 ## Environment & resource access
 
-Internal resources — the Safe proposal MongoDB (`SC_MONGODB_URI`) and deploy
-infrastructure — are reached through the `lifi-connect` tunnel since the legacy
-VPN was retired. Agents **cannot** perform the interactive/secret steps (browser
-Okta SSO, 1Password credentials, opening a production tunnel). Before doing
-Safe/deploy work that touches these, read `docs/Setup-agents.md` — what an agent
-must not do and how commands differ in a non-interactive shell. Full setup
-(human path) is in `docs/Setup.md`.
+Run Mongo-backed scripts via their `bun run` package script, without pre-checking
+access; they load `.env` themselves. Safe scripts need the `lifi-connect` tunnel:
+assume it's up, and if a script reports it down, hand that to the human. Never run the browser SSO login, open a prod tunnel, or use
+1Password/`op`. Details: `docs/Setup-agents.md`.
 
 ## SC feature-PR lifecycle
 
@@ -51,15 +43,13 @@ review.** Full stage list and automation mapping:
 ## Ticket linkage
 
 The PR template's "Which Linear task belongs to this PR?" field is the source of
-truth. The monthly **Ticket Linkage Metric** workflow
-(`.github/workflows/ticketLinkageMetric.yml`) posts to Slack on the 1st of each
-month with the % of merged PRs that reference a Linear ticket ID (regex
-`[A-Z]+-[0-9]+`) in their title, branch, or body. Target: 80%+.
+truth. `.github/workflows/ticketLinkageMetric.yml` reports monthly the % of
+merged PRs that reference a Linear ticket ID (regex `[A-Z]+-[0-9]+`) in their
+title, branch, or body. Target: 80%+.
 
-Carve-out: PRs labelled `trivial` (typo / doc-only / dep-bump / single-line fix)
-are counted as linked. Use sparingly — the carve-out exists so the metric
-doesn't punish genuinely tiny PRs, not as an opt-out for skipping ticket creation.
-The monthly report lists every `trivial`-only PR by name so misuse is visible.
+PRs labelled `trivial` (typo / doc-only / dep-bump / single-line fix) count as
+linked. Use it only for genuinely tiny PRs, not to skip ticket creation; the
+report lists every `trivial`-only PR by name.
 
 ## Creating and editing PRs via gh
 

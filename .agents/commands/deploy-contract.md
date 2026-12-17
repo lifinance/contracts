@@ -1,27 +1,22 @@
 ---
 name: deploy-contract
-description: ROUTING GATE (check BEFORE invoking) — resolve the target environment first. A deploy that lands in a PRODUCTION diamond (any mainnet network, unless the user explicitly says staging) is a multisig rollout: invoke `multisig-rollout` instead, even when the request is a bare "deploy <Contract> to <chain>" or "the receiver is missing on <chain>" — the deploy verb does NOT imply this skill. Invoke this skill directly only for staging/testnet targets, or when `multisig-rollout` is already driving and delegates here. — Deploys a facet/periphery contract (the version currently in the repo) to one or more networks and registers it in each network's LiFiDiamond — deploy, explorer-verify, diamondCut (facets) or diamondUpdatePeriphery (periphery), plus the diamond allowlist sync for diamond-called periphery. Use whenever the user wants to "deploy <Contract> to <networks>", "redeploy <Facet> on staging", "push <Periphery> to base/optimism", or otherwise get a contract on-chain and into the diamond WITHOUT the Safe-proposal lifecycle. This is the staging/test deploy path and is the deploy primitive that `multisig-rollout` calls. For a PRODUCTION rollout — anything that needs Safe proposals shepherded to signing ("roll out vX.Y.Z to all chains", "upgrade <Facet> in production", "create the diamond cut proposals") — use `multisig-rollout` instead; it calls this skill and then drives the proposal → PR → signing → Slack tail. If any target network is `tron`/`tronshasta`, route those to `deploy-contract-tron` instead — Foundry has no Tron support and this skill's pipeline cannot deploy there. Requires Foundry, gh, and (production only) VPN for MongoDB.
+description: "Deploys a facet/periphery contract to staging or testnet diamonds (CREATE3, explorer verify, diamondCut/diamondUpdatePeriphery, allowlist writes). Use for \"deploy <Contract> to <testnet>\". Mainnet, even a bare \"deploy X to <network>\" → multisig-rollout; tron/tronshasta → deploy-contract-tron."
 usage: /deploy-contract <ContractName> <network...> [--production]
 ---
 
-# Deploy Contract (LI.FI Contracts)
+# Deploy Contract
 
-Non-interactive deploy of a single contract to N networks via `script/deploy/deployContractToNetworks.sh` (scriptMaster use case 1, repeated). Per network it deploys (CREATE3), verifies on the explorer, and registers in the LiFiDiamond:
+Staging/testnet deploy path, and the deploy primitive `multisig-rollout` calls. A mainnet target — including a bare "deploy <Contract> to <network>" that names no environment — goes to `multisig-rollout`, which owns the Safe-proposal lifecycle mainnet registration requires. Requires Foundry, gh, and (production only) lifi-connect for MongoDB.
+
+Non-interactive deploy of a single contract (the version in the repo) to N networks via `script/deploy/deployContractToNetworks.sh` (scriptMaster use case 1, repeated). Per network it deploys (CREATE3), verifies on the explorer, and registers in the LiFiDiamond:
 
 - **facet** → `diamondCut` (a Safe proposal in production, direct cut in staging)
 - **periphery** → `diamondUpdatePeriphery`
-- **diamond-called periphery** → the above **plus** an allowlist sync (a second proposal in production)
+- **diamond-called periphery** → the above **plus** its allowlist writes (in production inside the registration proposal; in staging a separate sync)
 
 It stops once the contract is deployed, verified, and registered (production: proposal created carrying the deployer's signature). In the standalone staging path it also lands the resulting deployment-log changes via a draft PR (Phase 4). It never drives hardware-wallet signing or posts to Slack — and in production it leaves the PR to `multisig-rollout`.
 
 See also: `rotate-pauser-wallet` calls this skill to redeploy `EmergencyPauseFacet` with the new pauser when rotating the pauser wallet.
-
-## When to use this vs multisig-rollout
-
-| Situation | Skill |
-|---|---|
-| Staging / testnet / non-governed deploy (terminal) | **this skill** |
-| Production rollout needing Safe proposals signed & shepherded | **`multisig-rollout`** (it calls this skill) |
 
 **Hard rail — don't strand production proposals.** A standalone production deploy creates Safe proposals carrying a single signature and then stops; with no PR, no signing hand-off, and no Slack thread, those proposals sit forgotten below threshold. So: if this is a production deploy (`--production`) and you are **not** running it as a step inside `multisig-rollout`, stop and route the user to `/multisig-rollout`. Only proceed with `--production` here when `multisig-rollout` is driving the full lifecycle around you.
 
@@ -60,13 +55,15 @@ For periphery contracts check `.LiFiDiamond.Periphery | has($N)` instead. The gl
 
 Repo version: `grep -m1 "@custom:version" src/Facets/<Contract>.sol` (or `src/Periphery/...`). Report old → new version per network (a new network shows no current version — expected). Networks already on the repo version are re-deployed only if the user asked — surface them and ask.
 
-**Diamond-called periphery needs a second proposal.** A periphery contract the diamond invokes during swaps (e.g. `GasZipPeriphery`, `FeeCollector`, `LiFiDEXAggregator`) must be **both** registered in the diamond *and* added to the diamond's allowlist — registration alone (`PeripheryRegistry`) does not let the diamond call it. Detect deterministically:
+**Diamond-called periphery needs its allowlist writes.** A periphery contract the diamond invokes during swaps (e.g. `GasZipPeriphery`, `FeeCollector`, `LiFiDEXAggregator`) must be **both** registered in the diamond *and* added to the diamond's allowlist — registration alone (`PeripheryRegistry`) does not let the diamond call it. Detect deterministically:
 
 ```bash
 jq -e --arg N "<Contract>" '.whitelistPeripheryFunctions | has($N)' config/global.json >/dev/null && echo "needs whitelist sync"
 ```
 
-If it matches, Phase 3b runs an allowlist sync afterwards (a second production proposal). No manual `whitelist.json` editing: the sync derives the address + selectors from `global.json.whitelistPeripheryFunctions` automatically. Facets and non-diamond-called periphery skip Phase 3b.
+If it matches, in production each registration proposal also de-whitelists the replaced address's `global.json.whitelistPeripheryFunctions` selectors and whitelists the new address's, so there is still one proposal per network and no separate sync; the deploy then regenerates `config/whitelist.json` locally for the PR from every `deployments/*.json` on disk (an uncommitted edit to any of them lands in the file; a failed regeneration fails the run). In staging, Phase 3b syncs the allowlist afterwards. No manual `whitelist.json` editing either way. Facets and non-diamond-called periphery skip Phase 3b.
+
+In production, signing gate W refuses a registration whose selectors will not be allowlisted once the proposal runs, so a registration proposed without its whitelist writes cannot be signed.
 
 A contract listed under `global.json.whitelistPeripheryNetworks` is whitelisted only on the networks named there; one absent from that map is whitelisted on every network it is deployed to.
 
@@ -84,11 +81,11 @@ jq -r --arg C "<Companion>" '.LiFiDiamond.Periphery[$C] // "MISSING"' deployment
 
 `notRequiredOn` in the same coupling entry names networks where the companion is deliberately absent — respect it rather than deploying over it.
 
-Resolve this here, at target resolution, rather than relying on the existing tooling: the pipeline's `facetCompanionReminder.ts` is a non-fatal nudge that only checks the flat deploy log, so it falls silent once the companion is deployed even if it was never registered, and it is easily lost in an interleaved multi-network log; the enforcing `facet-required-periphery` health-check invariant only catches the gap after the fact. The reminder was already in place when a ten-chain facet rollout shipped without its receiver and disabled inbound traffic on all ten (EXSC-823).
+Resolve this here rather than relying on `facetCompanionReminder.ts`: it is a non-fatal nudge that only checks the flat deploy log (silent once the companion is deployed, even if never registered), and the `facet-required-periphery` health-check invariant only catches the gap after the fact.
 
 ## Phase 2 — Confirm plan
 
-Present: contract + version (old → new per network), the full network list, environment, and what will be created (per network: one registration; **two** for a diamond-called periphery — registration + allowlist; in production each is a timelock-wrapped Safe proposal). Wait for explicit go-ahead — deployments cost gas and, in production, mint Safe proposals on many chains.
+Present: contract + version (old → new per network), the full network list, environment, and what will be created (per network: one registration, carrying the allowlist writes for a diamond-called periphery in production; in production each is a timelock-wrapped Safe proposal). Wait for explicit go-ahead — deployments cost gas and, in production, mint Safe proposals on many chains.
 
 ## Phase 3 — Execute
 
@@ -104,34 +101,32 @@ Run in the background (long-running; deploys retry and verify inline), monitor o
 
 Ends with a per-network summary and exits `1` if any network failed. Failures don't block survivors: continue with the succeeded networks, report the failed ones, and offer to retry them individually with the same command. In production each proposal is created already carrying one signature (`signatureCount: 1`).
 
-## Phase 3b — Whitelist a diamond-called periphery
+## Phase 3b — Whitelist a diamond-called periphery (staging)
 
-Run only when Phase 1 flagged the contract as diamond-called. After the deploy registered it, sync the allowlist on the same networks:
+Run only when Phase 1 flagged the contract as diamond-called, and only for staging and directly registered networks. After the deploy registered it, sync the allowlist on the same networks:
 
 ```bash
-# staging sends directly; production proposes (and re-syncs staging afterwards — expected)
-./script/tasks/syncWhitelistToNetworks.sh <network...> [--production]
+./script/tasks/syncWhitelistToNetworks.sh <network...>
 ```
 
-This re-derives `whitelist.json` from `global.json.whitelistPeripheryFunctions` (picking up the just-deployed address) and applies a `batchSetContractSelectorWhitelist` cut — the second proposal per network in production. Skip entirely for facets and non-diamond-called periphery.
+This re-derives `whitelist.json` from `global.json.whitelistPeripheryFunctions` (picking up the just-deployed address) and applies a `batchSetContractSelectorWhitelist` cut. Skip it for production Safe networks: the registration proposal already carries the whitelist writes, and a separate sync proposal could execute first and de-whitelist the address the diamond still has registered. Skip entirely for facets and non-diamond-called periphery.
 
 ## Phase 3c — Verify deployed contracts
 
-The deploy framework attempts explorer verification inline, but it can fail, and the MongoDB `verified` flag is written separately from on-chain verification. Confirm every freshly deployed contract is verified by invoking the `verify-contracts` skill for each target network:
+The deploy framework attempts explorer verification inline and, when it passes, already writes `verified:true` to MongoDB. Re-verify only what it left unverified, once per contract across all of the rollout's networks — `<env>` is `production` or `staging`, `<version>` is the repo version from Phase 1, and the networks are this rollout's targets:
 
-```text
-/verify-contracts <network>
+```bash
+bash script/deploy/verifyRolloutContracts.sh <env> <Contract> <version> <network...>
 ```
 
-It verifies the deployment's addresses on the explorer and writes `verified:true` to MongoDB (both must hold).
+Run it from a checkout with submodules initialized (`git submodule update --init --recursive`) — an empty `lib/` makes every verify fail with a misleading `Unable to verify`.
+
+One MongoDB query loads every record of that contract version. On each listed network the record at the `deployments/<net>.json` address is verified on the explorer with the `solcVersion`/`evmVersion`/`optimizerRuns` it was deployed with (so london networks verify correctly whatever `FOUNDRY_PROFILE` the shell has), unless it is already flagged; the flag is flipped once it passes. Networks run concurrently up to `MAX_CONCURRENT_JOBS`. Tron networks and networks in `DO_NOT_VERIFY_IN_THESE_NETWORKS` are reported as skipped. It exits `0` only when every listed network is verified, already was, or was skipped, and exits `1` naming each failed network — including a network not in `networks.json`, a network with no record of `<version>` at its deployment-file address (a wrong version or contract argument is never read as "nothing to do"), or a failed query.
 
 ## Phase 4 — Commit logs & draft PR (staging path only)
 
-Skip this phase entirely when `multisig-rollout` is driving (production): the
-orchestrator opens one combined PR after capturing proposals, because that body
-needs the per-network Safe nonce table that doesn't exist until then. In the
-standalone staging path the deploy's only leftover is the deployment-log diff,
-and landing it shouldn't be a manual afterthought.
+Skip this phase when `multisig-rollout` is driving (production): it opens one
+combined PR after capturing proposals, since the body needs the Safe nonce table.
 
 1. Collect exactly what the deploy touched — **never `git add -A`**:
 
@@ -146,17 +141,19 @@ and landing it shouldn't be a manual afterthought.
    all of them. If the output is empty (idempotent re-deploy — same CREATE3
    address, version already registered), there's nothing to land; skip.
 
-2. Delegate the branch / commit / template / push / create mechanic
-   to `/create-pr`, passing:
+2. Unless already on `main`, check out a fresh branch from `origin/main`
+   (`git checkout -b deploy-<contract>-<date> origin/main`; the uncommitted logs
+   carry over), so the logs never land in a feature branch or its PR.
+3. Call `/create-pr` as a calling skill, passing:
    - **files to stage**: exactly the paths from step 1.
+   - **title / commit message**: `chore(<Contract>): deploy vX.Y.Z to staging`.
+   - **Linear**: the ticket the user named, else an opt-out (`trivial` label).
    - **body** (the "Why"): contract, version (old → new per network), network
      list, environment (staging), and the registration note for the type —
      `diamondCut` (facet) / `diamondUpdatePeriphery` (periphery) / `+ allowlist
      sync, whitelist.json updated` (diamond-called periphery).
 
-`/create-pr` stages only the named files and has a confirm gate, so a routine
-staging deploy isn't force-PR'd — you approve before it pushes. Don't reimplement
-branching/commit/PR plumbing here; `/create-pr` owns it.
+`/create-pr` stages only the named files, opens a draft, asks nothing and returns the PR URL.
 
 ## Output
 
@@ -167,17 +164,18 @@ Report a per-network result table the caller (or user) can act on:
 | `contract`, `version` | Phase 1 (repo `@custom:version`) |
 | `network`, `chainId` | target list / `config/networks.json` |
 | `address` | deploy summary / `deployments/<net>.json` |
-| `registration` | `diamondCut` (facet) or `diamondUpdatePeriphery` (periphery); `+ allowlist` if Phase 3b ran |
-| `proposalCreated` | production only — one per registration (sig 1); two for diamond-called periphery |
+| `registration` | `diamondCut` (facet) or `diamondUpdatePeriphery` (periphery); `+ allowlist` for diamond-called periphery |
+| `proposalCreated` | production only — one per registration (sig 1), the allowlist writes included for diamond-called periphery |
 | `verified` | Phase 3c result |
 
-In production, note the files changed on disk (`deployments/<net>.json`, and `config/whitelist.json` / `config/whitelist.staging.json` if Phase 3b ran) so the caller commits them, and that proposals carry a single signature awaiting the signing lifecycle. When run inside `multisig-rollout`, hand this table back so it can capture proposal nonces, draft the PR, and run the signing tail.
+In production, note the files changed on disk (`deployments/<net>.json`, and `config/whitelist.json` / `config/whitelist.staging.json` for a diamond-called periphery) so the caller commits them, and that proposals carry a single signature awaiting the signing lifecycle. When run inside `multisig-rollout`, hand this table back so it can capture proposal nonces, draft the PR, and run the signing tail.
 
 ## Failure modes
 
 - `--production` / `.env` mismatch → script aborts with a clear message; do not edit `.env`, relay it.
 - Deploy succeeded but production proposal missing → the propose step failed; check the network's deploy log and re-run that single network.
 - A network has no diamond → drop it from the list (this skill adds to existing diamonds only).
-- Explorer verification flaky → re-run `/verify-contracts <network>`; the MongoDB `verified` flag and on-chain verification must both hold.
-- zkEVM-only target list (zksync/lens/abstract) exits non-zero right after `building zksync artifacts`, with no error in a redirected log → `out/` is missing. The deploy salt comes from the standard artifact (`out/<C>.sol/<C>.json`), which the zk build never writes and `updateFoundryTomlForGroup zkevm` (a no-op) never triggers. Run `forge build --skip test` first; only the salt/address depends on it, never the deployed bytecode. A mixed group list hides this because london/cancun builds `out/` first.
+- Explorer verification flaky → re-run `bash script/deploy/verifyRolloutContracts.sh <env> <Contract> <version> <network...>` (Phase 3c); it picks up only the records still unverified, and the MongoDB `verified` flag and on-chain verification must both hold.
+- `is not verified on Sourcify` warning (mainnet, non-zkEVM) → the deploy still succeeded, but the ERC-7730 clear-signing sync leaves that network out of the registry descriptor until every facet is on Sourcify. Run the `Retry with:` command from the warning; `https://sourcify.dev/server/v2/contract/<chainId>/<address>` returning 200 confirms it.
+- zkEVM-only target list (zksync/abstract) exits non-zero right after `building zksync artifacts`, with no error in a redirected log → `out/` is missing. The deploy salt comes from the standard artifact (`out/<C>.sol/<C>.json`), which the zk build never writes and `prepareGroupBuild zkevm` (a no-op) never triggers. Run `forge build --skip 'test/**'` first; only the salt/address depends on it, never the deployed bytecode. A mixed group list hides this because london/cancun builds `out/` first.
 - `Failed to deploy script` plus a "sufficient funds" warning on a funded deployer → re-run with `DEBUG=true` before chasing balances or RPCs. If the real stderr is ``header validation error: `prevrandao` not set``, the chain's RPC omits `mixHash` and no post-Merge `evm_version` can build the fork environment; set `targetEvmVersion: "london"` so the chain joins the london group (keeps build, deploy and verification consistent). `--legacy`, `--skip-simulation` and `block_prevrandao` do not help. Probe with `cast rpc eth_getBlockByNumber latest false --rpc-url "$R" | tr ',' '\n' | grep -i mixhash`.

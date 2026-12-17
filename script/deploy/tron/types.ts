@@ -23,12 +23,8 @@ export interface IProposeToSafeTronOptions {
   /** When true with generic mode, Safe → target with calldata (no timelock schedule). */
   direct?: boolean
   privateKey?: string
-}
-
-export interface IDiamondRegistrationResult {
-  success: boolean
-  transactionId?: string
-  error?: string
+  /** `--ticket`; falls back to `SAFE_PROPOSAL_TICKET`. */
+  ticket?: string
 }
 
 /** Resume state for `deploy-safe-tron.ts` (singleton + factory addresses). */
@@ -36,3 +32,9 @@ export interface ITronSafeTemp {
   safeSingletonAddress?: string
   safeProxyFactoryAddress?: string
 }
+
+/** What `deploy-core-facets.ts` does with LiFiDiamond. */
+export type TDiamondPlan =
+  | { action: 'deploy' }
+  | { action: 'reuse'; address: string }
+  | { action: 'skip' }

@@ -1,5 +1,3 @@
-#!/usr/bin/env bun
-
 /**
  * Requeue Timelock Op
  *
@@ -25,17 +23,19 @@
  *     --network mode --operationId 0xc465… [--dryRun] [--force]
  */
 
-import 'dotenv/config'
+import '../../utils/loadEnv'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { createPublicClient, http, parseAbi, type Hex } from 'viem'
 
 import { EnvironmentEnum, type SupportedChain } from '../../common/types'
 import { getDeployments } from '../../utils/deploymentHelpers'
+import { isEntrypoint } from '../../utils/is-entrypoint'
 import { normalizeAddressForNetwork } from '../../utils/normalizeAddressStringForViem'
 import { getViemChainForNetworkName } from '../../utils/viemScriptHelpers'
 
+import { flagIsOn, refuseAmbiguousFlags, runMain } from './cli-flags'
 import {
   byOperationId,
   computeOperationIdBatch,
@@ -173,6 +173,7 @@ function classifyMongoError(error: unknown): 'misconfig' | 'error' {
 }
 
 const cmd = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'requeue-timelock-op',
     description:
@@ -193,7 +194,6 @@ const cmd = defineCommand({
       type: 'boolean',
       description: 'Validate and report, but do not write to MongoDB',
       required: false,
-      default: false,
     },
     force: {
       type: 'boolean',
@@ -332,7 +332,7 @@ const cmd = defineCommand({
       }
       if (verdict.warning) consola.warn(verdict.warning)
 
-      if (args.dryRun) {
+      if (flagIsOn(args.dryRun)) {
         consola.success(
           `[DRY RUN] Would flip ${operationId} on ${network} from '${doc.status}' to 'queued'.`
         )
@@ -388,4 +388,4 @@ const cmd = defineCommand({
   },
 })
 
-if (import.meta.main) runMain(cmd)
+if (isEntrypoint(import.meta.url)) runMain(cmd)

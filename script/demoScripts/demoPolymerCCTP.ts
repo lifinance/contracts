@@ -1,5 +1,3 @@
-#!/usr/bin/env bunx tsx
-
 import { randomBytes } from 'crypto'
 
 import { consola } from 'consola'
@@ -30,9 +28,7 @@ import {
   ADDRESS_USDC_SOL,
   DEV_WALLET_ADDRESS,
   NON_EVM_ADDRESS,
-  computeSolanaATABytes32,
   createContractObject,
-  deriveSolanaAddress,
   ensureAllowance,
   ensureBalance,
   executeTransaction,
@@ -41,8 +37,12 @@ import {
   setupEnvironment,
   solanaAddressToBytes32,
 } from './utils/demoScriptHelpers'
+import {
+  computeSolanaATABytes32,
+  deriveSolanaAddress,
+} from './utils/solanaAddress'
 
-config()
+config({ quiet: true })
 
 // IMPORTANT: For Solana destinations, ensure the receiver address has an Associated Token Account (ATA) for USDC.
 // Without an ATA, the relayer will revert when trying to mint tokens on Solana, resulting in a poor state where
@@ -297,8 +297,8 @@ async function main() {
   const destChainName = BRIDGE_TO_SOLANA
     ? 'Solana'
     : SRC_CHAIN === 'arbitrum'
-    ? 'Optimism'
-    : 'Arbitrum'
+      ? 'Optimism'
+      : 'Arbitrum'
   consola.info(
     `📤 Source Chain: ${sourceChainName} (Chain ID: ${sourceChainId})`
   )
@@ -464,7 +464,7 @@ async function main() {
             startBridgeTokensViaPolymerCCTP: (
               args: [
                 ILiFi.BridgeDataStruct,
-                PolymerCCTPFacet.PolymerCCTPDataStruct
+                PolymerCCTPFacet.PolymerCCTPDataStruct,
               ]
             ) => Promise<`0x${string}`>
           }
@@ -487,8 +487,8 @@ async function main() {
         BRIDGE_TO_SOLANA
           ? 'Solana'
           : SRC_CHAIN === 'arbitrum'
-          ? 'Optimism'
-          : 'Arbitrum'
+            ? 'Optimism'
+            : 'Arbitrum'
       }`
     )
     consola.info('')

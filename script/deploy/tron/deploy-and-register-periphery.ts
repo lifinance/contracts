@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bunx tsx
 
 import { resolve } from 'path'
 
@@ -7,41 +7,63 @@ import {
   TRON_ZERO_ADDRESS,
   TronContractDeployer,
   createTronWeb,
+  evmHexToTronBase58,
   loadForgeArtifact,
-  promptEnergyRentalReminder,
   tronAddressLikeToBase58,
   tronAddressToHex,
   tronRegistrationAddressToEvmHex,
   type ITronDeploymentConfig,
   type TronTvmNetworkName,
 } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import type { TronWeb } from 'tronweb'
-import { encodeFunctionData } from 'viem'
 
-import type { SupportedChain } from '../../common/types'
+import type { ExistingDeploymentMode, SupportedChain } from '../../common/types'
 import { EnvironmentEnum } from '../../common/types'
 import { getPrivateKeyForEnvironment } from '../../demoScripts/utils/demoScriptHelpers'
+import type { IPeripheryRouteConfig } from '../../tasks/proposePeripheryWithWhitelist'
 import { sleep } from '../../utils/delay'
+import { normalizeAddressForNetwork } from '../../utils/normalizeAddressStringForViem'
+import { redactUrls } from '../../utils/redactUrls'
 import {
   getEnvVar,
   getRPCEnvVarName,
+  assertDeploymentConfirmed,
   checkExistingDeployment,
   getContractAddress,
   getEnvironment,
   getNetworkConfig,
-  logDeployment,
   readJsonFile,
   saveContractAddress,
   updateDiamondJsonPeriphery,
 } from '../../utils/utils'
+import {
+  flagIsOn,
+  readBooleanFlag,
+  refuseAmbiguousFlags,
+  runMain,
+} from '../safe/cli-flags'
+import { assertTicketPresent } from '../safe/proposal-intent'
 import { ZERO_ADDRESS } from '../shared/constants.js'
 import { getContractVersion } from '../shared/getContractVersion'
 import { retryWithRateLimit } from '../shared/rateLimit.js'
 
+import { buildForgeArtifactsOrThrow } from './assertTronToolchain'
 import { getTronCorePeriphery } from './helpers/tronContractLists.js'
-import { encodeConstructorArgs, getTronWallet } from './tronUtils.js'
+import {
+  proposeTronPeripheryRegistrations,
+  readTronWhitelistedSelectors,
+  tronHasCode,
+} from './propose-periphery-registrations.js'
+import {
+  assertTronDeploymentRecordable,
+  getTronWallet,
+  keepUnlessNamed,
+  recordTronDeployment,
+  tronExistingDeploymentMode,
+  withTronDependencyCheck,
+} from './tronUtils.js'
 
 const ERC20_PROXY_ABI = [
   {
@@ -110,19 +132,6 @@ async function ensureExecutorAuthorizedOnErc20Proxy(
   consola.success(`Executor authorized on ERC20Proxy (tx: ${tx})`)
 }
 
-const PERIPHERY_REGISTRY_ABI = [
-  {
-    name: 'registerPeripheryContract',
-    type: 'function' as const,
-    inputs: [
-      { name: '_name', type: 'string' },
-      { name: '_contractAddress', type: 'address' },
-    ],
-    outputs: [],
-    stateMutability: 'nonpayable',
-  },
-] as const
-
 /**
  * Deploy and register periphery contracts to Tron
  */
@@ -132,8 +141,11 @@ async function deployAndRegisterPeripheryImpl(options: {
   skipConfirmation: boolean
   onlyContracts?: string[]
   registerOnly?: boolean
+  forceRedeploy: boolean
 }) {
   consola.start('TRON Periphery Contracts Deployment & Registration')
+  if (!options.dryRun) assertTicketPresent()
+  buildForgeArtifactsOrThrow()
 
   const environment = getEnvironment()
 
@@ -150,7 +162,7 @@ async function deployAndRegisterPeripheryImpl(options: {
   try {
     tronConfig = getNetworkConfig(networkName as SupportedChain)
   } catch (error: any) {
-    consola.error(error.message)
+    consola.error(redactUrls(error.message))
     consola.error(
       `Please ensure "${networkName}" network is configured in config/networks.json`
     )
@@ -166,7 +178,9 @@ async function deployAndRegisterPeripheryImpl(options: {
     rpcUrl = getEnvVar(envVarName)
   } catch (error: any) {
     consola.error(
-      `Failed to get RPC URL from environment variable: ${error.message}`
+      `Failed to get RPC URL from environment variable: ${redactUrls(
+        error.message
+      )}`
     )
     consola.error(
       `Please ensure the RPC URL environment variable is set for ${networkName}`
@@ -179,7 +193,7 @@ async function deployAndRegisterPeripheryImpl(options: {
   try {
     privateKey = getPrivateKeyForEnvironment(environment)
   } catch (error: any) {
-    consola.error(error.message)
+    consola.error(redactUrls(error.message))
     consola.error(
       `Please ensure ${
         environment === EnvironmentEnum.production
@@ -205,7 +219,6 @@ async function deployAndRegisterPeripheryImpl(options: {
     privateKey,
     verbose,
     dryRun,
-    safetyMargin: 1.5,
     maxRetries: 3,
     confirmationTimeout: 120000,
   }
@@ -276,7 +289,15 @@ async function deployAndRegisterPeripheryImpl(options: {
         '9. Register periphery contracts with PeripheryRegistryFacet\n'
       )
 
-      if (!dryRun) await promptEnergyRentalReminder()
+      if (!dryRun)
+        consola.info(
+          'Tip: renting energy (e.g. from Zinergy.ag for 1 hour) reduces the TRX burned by the deploy.'
+        )
+
+      assertDeploymentConfirmed(environment, network, {
+        skipConfirmation: options.skipConfirmation,
+        broadcasts: !dryRun,
+      })
     } else {
       consola.info(
         '\n Register-only mode: will register contract(s) from deployments file with the Diamond.\n'
@@ -286,39 +307,6 @@ async function deployAndRegisterPeripheryImpl(options: {
     // Delay before first RPC to avoid 429 rate limits
     if (!dryRun) await sleep(10000)
 
-    if (!dryRun && !options.skipConfirmation && !options.registerOnly)
-      if (environment === EnvironmentEnum.production) {
-        consola.warn(
-          ' WARNING: This will deploy contracts to Tron mainnet in PRODUCTION!'
-        )
-        const shouldContinue = await consola.prompt(
-          'Do you want to continue?',
-          {
-            type: 'confirm',
-            initial: false,
-          }
-        )
-
-        if (!shouldContinue) {
-          consola.info('Deployment cancelled')
-          process.exit(0)
-        }
-      } else {
-        consola.warn('This will deploy contracts to Tron mainnet in STAGING!')
-        const shouldContinue = await consola.prompt(
-          'Do you want to continue?',
-          {
-            type: 'confirm',
-            initial: true,
-          }
-        )
-
-        if (!shouldContinue) {
-          consola.info('Deployment cancelled')
-          process.exit(0)
-        }
-      }
-
     const deployedContracts: Record<string, string> = {}
     const deploymentResults: Array<{
       contract: string
@@ -327,6 +315,39 @@ async function deployAndRegisterPeripheryImpl(options: {
       cost: number
       version: string
     }> = []
+    const deployedThisRun = (contract: string) =>
+      deploymentResults.some(
+        (r) =>
+          r.contract === contract &&
+          !['existing', 'FAILED', 'SKIPPED'].includes(r.txId)
+      )
+    const deployFlags = {
+      proposeOnly: false,
+      forceRedeploy: options.forceRedeploy,
+    }
+    // The code match ignores the dependency address a contract stores, so a reused one is
+    // also checked against the dependency this run uses, and redeployed when it differs.
+    const modeAfterDependency = (
+      contract: string,
+      dependency: string,
+      getter: string
+    ): ExistingDeploymentMode =>
+      deployedThisRun(dependency)
+        ? {
+            kind: 'redeploy',
+            reason: `${dependency} was deployed in this run and ${contract} is built against it`,
+          }
+        : withTronDependencyCheck(
+            tronExistingDeploymentMode(deployFlags, contract, tronWeb),
+            {
+              tronWeb,
+              getter,
+              dependency,
+              expected: async () =>
+                deployedContracts[dependency] ||
+                (await getContractAddress(network, dependency)),
+            }
+          )
 
     if (options.registerOnly) {
       consola.info(
@@ -361,7 +382,7 @@ async function deployAndRegisterPeripheryImpl(options: {
           const erc20Deployment = await checkExistingDeployment(
             network,
             'ERC20Proxy',
-            dryRun
+            tronExistingDeploymentMode(deployFlags, 'ERC20Proxy', tronWeb)
           )
 
           if (
@@ -398,6 +419,16 @@ async function deployAndRegisterPeripheryImpl(options: {
             )
             consola.info(`Version: ${version}`)
 
+            assertTronDeploymentRecordable(
+              artifact,
+
+              constructorArgs,
+
+              'ERC20Proxy',
+
+              network
+            )
+
             const result = await deployer.deployContract(
               artifact,
               constructorArgs
@@ -419,25 +450,29 @@ async function deployAndRegisterPeripheryImpl(options: {
             consola.info(`Cost: ${result.actualCost.trxCost} TRX`)
 
             if (!dryRun) {
-              await logDeployment(
-                'ERC20Proxy',
-                network,
-                result.contractAddress,
-                version,
-                '0x',
-                false
-              )
               await saveContractAddress(
                 network,
                 'ERC20Proxy',
                 result.contractAddress
               )
+              await recordTronDeployment({
+                contractName: 'ERC20Proxy',
+                network,
+                address: result.contractAddress,
+                version,
+                artifact,
+                constructorArgs,
+                verified: false,
+              })
             }
           }
 
           if (!dryRun) await sleep(8000)
         } catch (error: any) {
-          consola.error(` Failed to deploy ERC20Proxy:`, error.message)
+          consola.error(
+            ` Failed to deploy ERC20Proxy:`,
+            redactUrls(error.message)
+          )
           process.exit(1)
         }
       }
@@ -451,7 +486,7 @@ async function deployAndRegisterPeripheryImpl(options: {
           const executorDeployment = await checkExistingDeployment(
             network,
             'Executor',
-            dryRun
+            modeAfterDependency('Executor', 'ERC20Proxy', 'erc20Proxy')
           )
 
           if (
@@ -498,6 +533,16 @@ async function deployAndRegisterPeripheryImpl(options: {
             consola.info(`Using refundWallet: ${refundWalletHex}`)
             consola.info(`Version: ${version}`)
 
+            assertTronDeploymentRecordable(
+              artifact,
+
+              constructorArgs,
+
+              'Executor',
+
+              network
+            )
+
             const result = await deployer.deployContract(
               artifact,
               constructorArgs
@@ -517,19 +562,20 @@ async function deployAndRegisterPeripheryImpl(options: {
             consola.info(`Cost: ${result.actualCost.trxCost} TRX`)
 
             if (!dryRun) {
-              await logDeployment(
-                'Executor',
-                network,
-                result.contractAddress,
-                version,
-                '0x',
-                false
-              )
               await saveContractAddress(
                 network,
                 'Executor',
                 result.contractAddress
               )
+              await recordTronDeployment({
+                contractName: 'Executor',
+                network,
+                address: result.contractAddress,
+                version,
+                artifact,
+                constructorArgs,
+                verified: false,
+              })
             }
           }
 
@@ -556,7 +602,10 @@ async function deployAndRegisterPeripheryImpl(options: {
 
           if (!dryRun) await sleep(8000)
         } catch (error: any) {
-          consola.error(` Failed to deploy Executor:`, error.message)
+          consola.error(
+            ` Failed to deploy Executor:`,
+            redactUrls(error.message)
+          )
           deploymentResults.push({
             contract: 'Executor',
             address: 'FAILED',
@@ -576,7 +625,7 @@ async function deployAndRegisterPeripheryImpl(options: {
           const feeCollectorDeployment = await checkExistingDeployment(
             network,
             'FeeCollector',
-            dryRun
+            tronExistingDeploymentMode(deployFlags, 'FeeCollector', tronWeb)
           )
 
           if (
@@ -611,6 +660,16 @@ async function deployAndRegisterPeripheryImpl(options: {
             consola.info(`Using feeCollectorOwner: ${feeCollectorOwnerHex}`)
             consola.info(`Version: ${version}`)
 
+            assertTronDeploymentRecordable(
+              artifact,
+
+              constructorArgs,
+
+              'FeeCollector',
+
+              network
+            )
+
             const result = await deployer.deployContract(
               artifact,
               constructorArgs
@@ -632,25 +691,29 @@ async function deployAndRegisterPeripheryImpl(options: {
             consola.info(`Cost: ${result.actualCost.trxCost} TRX`)
 
             if (!dryRun) {
-              await logDeployment(
-                'FeeCollector',
-                network,
-                result.contractAddress,
-                version,
-                '0x',
-                false
-              )
               await saveContractAddress(
                 network,
                 'FeeCollector',
                 result.contractAddress
               )
+              await recordTronDeployment({
+                contractName: 'FeeCollector',
+                network,
+                address: result.contractAddress,
+                version,
+                artifact,
+                constructorArgs,
+                verified: false,
+              })
             }
           }
 
           if (!dryRun) await sleep(8000)
         } catch (error: any) {
-          consola.error(` Failed to deploy FeeCollector:`, error.message)
+          consola.error(
+            ` Failed to deploy FeeCollector:`,
+            redactUrls(error.message)
+          )
           deploymentResults.push({
             contract: 'FeeCollector',
             address: 'FAILED',
@@ -670,7 +733,7 @@ async function deployAndRegisterPeripheryImpl(options: {
           const feeForwarderDeployment = await checkExistingDeployment(
             network,
             'FeeForwarder',
-            dryRun
+            tronExistingDeploymentMode(deployFlags, 'FeeForwarder', tronWeb)
           )
 
           if (
@@ -707,6 +770,16 @@ async function deployAndRegisterPeripheryImpl(options: {
             )
             consola.info(`Version: ${version}`)
 
+            assertTronDeploymentRecordable(
+              artifact,
+
+              constructorArgs,
+
+              'FeeForwarder',
+
+              network
+            )
+
             const result = await deployer.deployContract(
               artifact,
               constructorArgs
@@ -728,25 +801,29 @@ async function deployAndRegisterPeripheryImpl(options: {
             consola.info(`Cost: ${result.actualCost.trxCost} TRX`)
 
             if (!dryRun) {
-              await logDeployment(
-                'FeeForwarder',
-                network,
-                result.contractAddress,
-                version,
-                '0x',
-                false
-              )
               await saveContractAddress(
                 network,
                 'FeeForwarder',
                 result.contractAddress
               )
+              await recordTronDeployment({
+                contractName: 'FeeForwarder',
+                network,
+                address: result.contractAddress,
+                version,
+                artifact,
+                constructorArgs,
+                verified: false,
+              })
             }
           }
 
           if (!dryRun) await sleep(8000)
         } catch (error: any) {
-          consola.error(` Failed to deploy FeeForwarder:`, error.message)
+          consola.error(
+            ` Failed to deploy FeeForwarder:`,
+            redactUrls(error.message)
+          )
           deploymentResults.push({
             contract: 'FeeForwarder',
             address: 'FAILED',
@@ -789,7 +866,7 @@ async function deployAndRegisterPeripheryImpl(options: {
             const tokenWrapperDeployment = await checkExistingDeployment(
               network,
               'TokenWrapper',
-              dryRun
+              tronExistingDeploymentMode(deployFlags, 'TokenWrapper', tronWeb)
             )
 
             if (
@@ -868,6 +945,16 @@ async function deployAndRegisterPeripheryImpl(options: {
               consola.info(`Using refundWallet: ${refundWalletHex}`)
               consola.info(`Version: ${version}`)
 
+              assertTronDeploymentRecordable(
+                artifact,
+
+                constructorArgs,
+
+                'TokenWrapper',
+
+                network
+              )
+
               const result = await deployer.deployContract(
                 artifact,
                 constructorArgs
@@ -889,25 +976,29 @@ async function deployAndRegisterPeripheryImpl(options: {
               consola.info(`Cost: ${result.actualCost.trxCost} TRX`)
 
               if (!dryRun) {
-                await logDeployment(
-                  'TokenWrapper',
-                  network,
-                  result.contractAddress,
-                  version,
-                  '0x',
-                  false
-                )
                 await saveContractAddress(
                   network,
                   'TokenWrapper',
                   result.contractAddress
                 )
+                await recordTronDeployment({
+                  contractName: 'TokenWrapper',
+                  network,
+                  address: result.contractAddress,
+                  version,
+                  artifact,
+                  constructorArgs,
+                  verified: false,
+                })
               }
             }
 
             if (!dryRun) await sleep(8000)
           } catch (error: any) {
-            consola.error(` Failed to deploy TokenWrapper:`, error.message)
+            consola.error(
+              ` Failed to deploy TokenWrapper:`,
+              redactUrls(error.message)
+            )
             deploymentResults.push({
               contract: 'TokenWrapper',
               address: 'FAILED',
@@ -926,7 +1017,7 @@ async function deployAndRegisterPeripheryImpl(options: {
           const outputValidatorDeployment = await checkExistingDeployment(
             network,
             'OutputValidator',
-            dryRun
+            tronExistingDeploymentMode(deployFlags, 'OutputValidator', tronWeb)
           )
 
           if (
@@ -960,6 +1051,16 @@ async function deployAndRegisterPeripheryImpl(options: {
             )
             consola.info(`Version: ${version}`)
 
+            assertTronDeploymentRecordable(
+              artifact,
+
+              constructorArgs,
+
+              'OutputValidator',
+
+              network
+            )
+
             const result = await deployer.deployContract(
               artifact,
               constructorArgs
@@ -981,25 +1082,29 @@ async function deployAndRegisterPeripheryImpl(options: {
             consola.info(`Cost: ${result.actualCost.trxCost} TRX`)
 
             if (!dryRun) {
-              await logDeployment(
-                'OutputValidator',
-                network,
-                result.contractAddress,
-                version,
-                '0x',
-                false
-              )
               await saveContractAddress(
                 network,
                 'OutputValidator',
                 result.contractAddress
               )
+              await recordTronDeployment({
+                contractName: 'OutputValidator',
+                network,
+                address: result.contractAddress,
+                version,
+                artifact,
+                constructorArgs,
+                verified: false,
+              })
             }
           }
 
           if (!dryRun) await sleep(8000)
         } catch (error: any) {
-          consola.error(` Failed to deploy OutputValidator:`, error.message)
+          consola.error(
+            ` Failed to deploy OutputValidator:`,
+            redactUrls(error.message)
+          )
           deploymentResults.push({
             contract: 'OutputValidator',
             address: 'FAILED',
@@ -1018,7 +1123,7 @@ async function deployAndRegisterPeripheryImpl(options: {
           const receiverOIFDeployment = await checkExistingDeployment(
             network,
             'ReceiverOIF',
-            dryRun
+            modeAfterDependency('ReceiverOIF', 'Executor', 'EXECUTOR')
           )
 
           if (
@@ -1089,6 +1194,16 @@ async function deployAndRegisterPeripheryImpl(options: {
             )
             consola.info(`Version: ${version}`)
 
+            assertTronDeploymentRecordable(
+              artifact,
+
+              constructorArgs,
+
+              'ReceiverOIF',
+
+              network
+            )
+
             const result = await deployer.deployContract(
               artifact,
               constructorArgs
@@ -1110,25 +1225,29 @@ async function deployAndRegisterPeripheryImpl(options: {
             consola.info(`Cost: ${result.actualCost.trxCost} TRX`)
 
             if (!dryRun) {
-              await logDeployment(
-                'ReceiverOIF',
-                network,
-                result.contractAddress,
-                version,
-                await encodeConstructorArgs(constructorArgs),
-                false
-              )
               await saveContractAddress(
                 network,
                 'ReceiverOIF',
                 result.contractAddress
               )
+              await recordTronDeployment({
+                contractName: 'ReceiverOIF',
+                network,
+                address: result.contractAddress,
+                version,
+                artifact,
+                constructorArgs,
+                verified: false,
+              })
             }
           }
 
           if (!dryRun) await sleep(8000)
         } catch (error: any) {
-          consola.error(` Failed to deploy ReceiverOIF:`, error.message)
+          consola.error(
+            ` Failed to deploy ReceiverOIF:`,
+            redactUrls(error.message)
+          )
           deploymentResults.push({
             contract: 'ReceiverOIF',
             address: 'FAILED',
@@ -1151,7 +1270,13 @@ async function deployAndRegisterPeripheryImpl(options: {
             const timelockDeployment = await checkExistingDeployment(
               network,
               'LiFiTimelockController',
-              dryRun
+              onlyContracts?.includes('LiFiTimelockController')
+                ? tronExistingDeploymentMode(
+                    deployFlags,
+                    'LiFiTimelockController',
+                    tronWeb
+                  )
+                : keepUnlessNamed(tronWeb)
             )
 
             if (
@@ -1192,18 +1317,18 @@ async function deployAndRegisterPeripheryImpl(options: {
                   const safeHex = safeAddress.startsWith('T')
                     ? tronAddressToHex(tronWeb, safeAddress)
                     : safeAddress.startsWith('0x')
-                    ? safeAddress
-                    : '0x' + safeAddress
+                      ? safeAddress
+                      : '0x' + safeAddress
                   const diamondHex = diamondAddress.startsWith('T')
                     ? tronAddressToHex(tronWeb, diamondAddress)
                     : diamondAddress.startsWith('0x')
-                    ? diamondAddress
-                    : '0x' + diamondAddress
+                      ? diamondAddress
+                      : '0x' + diamondAddress
                   const cancellerHex = cancellerWallet.startsWith('T')
                     ? tronAddressToHex(tronWeb, cancellerWallet)
                     : cancellerWallet.startsWith('0x')
-                    ? cancellerWallet
-                    : '0x' + cancellerWallet
+                      ? cancellerWallet
+                      : '0x' + cancellerWallet
                   const minDelay = Number(timelockConfig.minDelay)
                   const proposers = [safeHex]
                   const executors = [ZERO_ADDRESS]
@@ -1220,6 +1345,12 @@ async function deployAndRegisterPeripheryImpl(options: {
                   )
                   const version = await getContractVersion(
                     'LiFiTimelockController'
+                  )
+                  assertTronDeploymentRecordable(
+                    artifact,
+                    constructorArgs,
+                    'LiFiTimelockController',
+                    network
                   )
                   const result = await deployer.deployContract(
                     artifact,
@@ -1238,19 +1369,20 @@ async function deployAndRegisterPeripheryImpl(options: {
                     ` LiFiTimelockController deployed: ${result.contractAddress}`
                   )
                   if (!dryRun) {
-                    await logDeployment(
-                      'LiFiTimelockController',
-                      network,
-                      result.contractAddress,
-                      version,
-                      '0x',
-                      false
-                    )
                     await saveContractAddress(
                       network,
                       'LiFiTimelockController',
                       result.contractAddress
                     )
+                    await recordTronDeployment({
+                      contractName: 'LiFiTimelockController',
+                      network,
+                      address: result.contractAddress,
+                      version,
+                      artifact,
+                      constructorArgs,
+                      verified: false,
+                    })
                   }
                 }
               }
@@ -1262,7 +1394,7 @@ async function deployAndRegisterPeripheryImpl(options: {
           } catch (error: any) {
             consola.error(
               ` Failed to deploy LiFiTimelockController:`,
-              error.message
+              redactUrls(error.message)
             )
             deploymentResults.push({
               contract: 'LiFiTimelockController',
@@ -1297,80 +1429,94 @@ async function deployAndRegisterPeripheryImpl(options: {
 
     await sleep(REGISTRATION_RPC_DELAY_MS)
 
-    for (const [name, address] of Object.entries(deployedContracts)) {
-      if (name === 'LiFiTimelockController') continue // governance contract, not registered with PeripheryRegistryFacet (same as EVM)
-      if (!address || address === 'FAILED' || address === 'SKIPPED') continue
+    const candidates = Object.entries(deployedContracts)
+      // governance contract, not registered with PeripheryRegistryFacet (same as EVM)
+      .filter(([name]) => name !== 'LiFiTimelockController')
+      .filter(
+        ([, address]) =>
+          address && address !== 'FAILED' && address !== 'SKIPPED'
+      )
+      .map(([name, address]) => ({
+        name,
+        address,
+        simulated: dryRun && deployedThisRun(name),
+      }))
 
-      try {
-        consola.info(`\n Registering ${name}...`)
-
-        await sleep(REGISTRATION_RPC_DELAY_MS)
-        // Skip if already registered at the same address (retry on 429)
-        const registered = await retryWithRateLimit(
-          () => diamond.getPeripheryContract(name).call(),
-          3,
-          REGISTRATION_RPC_DELAY_MS,
-          (attempt, delay) =>
-            consola.warn(
-              `Rate limit (429) or connection issue, retry ${attempt}/3 in ${
-                delay / 1000
-              }s...`
-            )
+    const toEvm = (value: string) =>
+      normalizeAddressForNetwork(
+        tvmKey,
+        tronAddressLikeToBase58(tronWeb, value)
+      )
+    const withRateLimit = <T>(read: () => Promise<T>) =>
+      retryWithRateLimit(read, 3, REGISTRATION_RPC_DELAY_MS, (attempt, delay) =>
+        consola.warn(
+          `Rate limit (429) or connection issue, retry ${attempt}/3 in ${
+            delay / 1000
+          }s...`
         )
+      )
 
-        if (
-          registered &&
-          typeof registered === 'string' &&
-          registered !== TRON_ZERO_ADDRESS
-        ) {
-          const registeredBase58 = tronAddressLikeToBase58(tronWeb, registered)
-          const currentBase58 = tronAddressLikeToBase58(tronWeb, address)
-
-          if (registeredBase58 === currentBase58) {
-            consola.info(`${name} already correctly registered`)
-            continue
-          }
-
-          consola.warn(`  ${name} registered with different address:`)
-          consola.warn(`   Current: ${registeredBase58}`)
-          consola.warn(`   New: ${currentBase58}`)
-        }
-
-        const addressHex = tronRegistrationAddressToEvmHex(
-          tronWeb,
-          address
-        ) as `0x${string}`
-        const calldata = encodeFunctionData({
-          abi: PERIPHERY_REGISTRY_ABI,
-          functionName: 'registerPeripheryContract',
-          args: [name, addressHex],
-        })
-
-        // Registration goes through the Safe → Timelock governance flow: this
-        // creates a pending proposal in MongoDB rather than sending a direct tx,
-        // so other Safe owners can co-sign before it executes on-chain.
-        const { runPropose } = await import('./propose-to-safe-tron.js')
-        await runPropose({
-          network: tvmKey,
-          to: diamondAddress,
-          calldata,
-          timelock: true,
-          dryRun,
-        })
-
-        // Record the pending registration in tron.diamond.json
-        await updateDiamondJsonPeriphery(
-          tronAddressLikeToBase58(tronWeb, address),
-          name,
-          network
-        )
-      } catch (err: unknown) {
-        consola.error(
-          ` Failed to propose registration for ${name}:`,
-          err instanceof Error ? err.message : err
-        )
+    const registrationOutcome = await proposeTronPeripheryRegistrations(
+      candidates,
+      {
+        network: tvmKey,
+        diamond: diamondAddress,
+        pairWithWhitelist: environment === EnvironmentEnum.production,
+        dryRun,
+        routeConfig: globalConfigRecord as IPeripheryRouteConfig,
+        toEvm,
+        readRegistered: async (name) => {
+          await sleep(REGISTRATION_RPC_DELAY_MS)
+          const registered = await withRateLimit(() =>
+            diamond.getPeripheryContract(name).call()
+          )
+          return typeof registered === 'string' &&
+            registered !== TRON_ZERO_ADDRESS
+            ? toEvm(registered)
+            : undefined
+        },
+        readWhitelistedSelectors: (contract) =>
+          withRateLimit(() =>
+            readTronWhitelistedSelectors(tronWeb, diamondAddress, contract)
+          ),
+        hasCode: tronHasCode(async (address) => {
+          const contract = await withRateLimit(() =>
+            tronWeb.trx.getContract(evmHexToTronBase58(tronWeb, address))
+          )
+          return contract?.bytecode
+        }),
+        propose: async (targets, calldatas) => {
+          // Registration goes through the Safe → Timelock governance flow: this
+          // creates a pending proposal in MongoDB rather than sending a direct tx,
+          // so other Safe owners can co-sign before it executes on-chain.
+          const { runPropose } = await import('./propose-to-safe-tron.js')
+          await runPropose({
+            network: tvmKey,
+            to: targets,
+            calldata: calldatas,
+            timelock: true,
+            dryRun,
+          })
+        },
+        recordPending: (name, address) =>
+          updateDiamondJsonPeriphery(
+            tronAddressLikeToBase58(tronWeb, address),
+            name,
+            network
+          ),
+        log: {
+          info: (message) => consola.info(message),
+          warn: (message) => consola.warn(message),
+          error: (message) => consola.error(message),
+        },
       }
-    }
+    )
+    if (registrationOutcome.failed.length)
+      consola.error(
+        `Registration not proposed for: ${registrationOutcome.failed.join(
+          ', '
+        )}`
+      )
 
     // Print summary
     consola.success('\n Deployment Complete!')
@@ -1392,13 +1538,16 @@ async function deployAndRegisterPeripheryImpl(options: {
       consola.info(
         '\n This was a DRY RUN - no contracts were actually deployed'
       )
+    if (failedDeployments.length || registrationOutcome.failed.length)
+      process.exit(1)
   } catch (error: any) {
-    consola.error('Deployment failed:', error.message)
+    consola.error('Deployment failed:', redactUrls(error.message))
     process.exit(1)
   }
 }
 
 const deployCommand = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'deploy-and-register-periphery',
     description: 'Deploy and register periphery contracts to Tron',
@@ -1407,7 +1556,6 @@ const deployCommand = defineCommand({
     dryRun: {
       type: 'boolean',
       description: 'Simulate deployment without executing',
-      default: false,
     },
     verbose: {
       type: 'boolean',
@@ -1416,8 +1564,13 @@ const deployCommand = defineCommand({
     },
     skipConfirmation: {
       type: 'boolean',
-      description: 'Skip confirmation prompts',
-      default: false,
+      description:
+        'Confirm a production deploy up front; production refuses to broadcast without it',
+    },
+    forceRedeploy: {
+      type: 'boolean',
+      description:
+        'Deploy even when the recorded address holds this build, e.g. after a constructor argument changed; combine with --only',
     },
     only: {
       type: 'string',
@@ -1429,13 +1582,12 @@ const deployCommand = defineCommand({
       type: 'boolean',
       description:
         'Skip deployment; only register contract(s) from deployments file with the Diamond. Use with --only to register a single contract (e.g. after a failed registration).',
-      default: false,
     },
   },
   async run({ args }) {
     try {
       // Also check environment variables for backward compatibility
-      let dryRun = args.dryRun
+      let dryRun = flagIsOn(args.dryRun)
       let verbose = args.verbose
 
       try {
@@ -1468,14 +1620,28 @@ const deployCommand = defineCommand({
       await deployAndRegisterPeripheryImpl({
         dryRun,
         verbose,
-        skipConfirmation: args.skipConfirmation,
+        // Strict: on lets a production broadcast through, so an unreadable
+        // value must be refused.
+        skipConfirmation: readBooleanFlag(process.argv, {
+          camel: 'skipConfirmation',
+          kebab: 'skip-confirmation',
+        }),
         onlyContracts,
-        registerOnly: args.registerOnly,
+        // Strict for the same reason: on bypasses the production
+        // confirmation gate.
+        registerOnly: readBooleanFlag(process.argv, {
+          camel: 'registerOnly',
+          kebab: 'register-only',
+        }),
+        forceRedeploy: readBooleanFlag(process.argv, {
+          camel: 'forceRedeploy',
+          kebab: 'force-redeploy',
+        }),
       })
     } catch (error: unknown) {
       const errorMessage =
         error instanceof Error ? error.message : String(error)
-      consola.error('Deployment failed:', errorMessage)
+      consola.error('Deployment failed:', redactUrls(errorMessage))
       process.exit(1)
     }
   },

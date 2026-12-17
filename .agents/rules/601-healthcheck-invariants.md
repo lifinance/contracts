@@ -21,8 +21,10 @@ wallets/timelock, whitelist synced). Those invariants live as a single declarati
 scope, run() }` descriptor to that array; it is a registry edit, not bespoke control flow.
 
 When you add, remove, or change a facet or periphery contract (including adding/removing
-it from `script/deploy/_targetState.json`), review the registry and decide whether an
-invariant must be added, adjusted, or removed. Use this checklist:
+it from `script/deploy/_targetState.json` — see
+[docs/TargetState.md](../../docs/TargetState.md) for how entries are written), review the
+registry and decide whether an invariant must be added, adjusted, or removed. Use this
+checklist:
 
 - **Facet added** → deployment + registration is already covered generically by the
   `facets-registered` invariant plus the target-state facet lists. Add a bespoke invariant
@@ -33,6 +35,12 @@ invariant must be added, adjusted, or removed. Use this checklist:
   new proxy, etc.) → add a binding invariant mirroring `executor-erc20proxy-binding` /
   `receiver-executor-binding`: register the contract and its getter (for Receivers, extend
   the `RECEIVER_EXECUTOR_GETTERS` list) and assert it points at the deployed counterpart.
+- **Periphery the diamond calls** (listed in `config/global.json` → `whitelistPeripheryFunctions`)
+  → no new invariant is needed. `registered-periphery-allowlisted` reads the address the
+  PeripheryRegistry resolves for every listed name and requires its listed selectors on the
+  diamond allowlist, except on networks `whitelistPeripheryNetworks` scopes the contract away
+  from. It reads the registry, not `config/whitelist.json`, so it also catches a registration
+  re-pointed at an address the allowlist never covered.
 - **Contract removed / deprecated** → remove its registry entry and any hardcoded name
   lists that reference it (e.g. drop the contract from `RECEIVER_EXECUTOR_GETTERS`).
 - **Contract added that binds an EXTERNAL protocol address immutably at construction** (a
@@ -43,11 +51,38 @@ invariant must be added, adjusted, or removed. Use this checklist:
   against config on every chain. Nest the key **inside** the arg object: the deploy-time
   consumer iterates `configData | keys[]`, so a sibling key there breaks deploys. Add
   `legacyGetters` when the fleet still runs builds from before the getter was renamed —
-  without it, the binding silently reports as unverified on every older chain. A
+  without it, the binding silently reports as unverified on every older chain. Add
+  `getterSinceVersion` when the bound value did not exist at all in an older build, naming the
+  contract version that first made it readable: the check still reads those chains and only
+  declines to report the revert it gets back, narrating it instead. The annotation decides how a
+  failure reads, never whether the chain is asked — the version comes from the diamond log, which
+  records what this repo built at cut time rather than chain truth, so a build that answers is
+  compared either way. The `verify-immutable-registry` gate
+  holds it against the contract's own `@custom:version`, because an annotation ahead of the real
+  version would exempt the binding on every chain at once. A
   `keyInConfigFile` with no `<NETWORK>` placeholder is a fleet-wide default: the check
   prefers a `.<network>`-prefixed form of the same key wherever the config file defines one,
   so a chain whose counterparty lives under its own block (Tron's under `.tron`) is compared
-  against that value rather than the EVM default.
+  against that value rather than the EVM default. Annotate an optional arg
+  (`allowToDeployWithZeroAddress: "true"`) too: the check reads that flag as a declaration that
+  `address(0)` is a value, so on a chain whose config holds an explicit zero — or, for a sparse
+  map, no entry at all — it asserts the binding is unset, and a non-zero binding there is an
+  error. Only a config file that does not parse into an object leaves the expectation unknown and
+  warns — a missing key states zero only when the file itself is usable. That makes such
+  a key load-bearing for the healthcheck as well as for the deploy: deleting or renaming one turns
+  every chain that held a non-zero value red, so move the annotation with it.
+  Forgetting the annotation is not silent: the `verify-immutable-registry` CI job reads the
+  compiler AST for the deployed source trees (`src/Facets`, `src/Periphery`, `src/Security`)
+  and fails on any public immutable address getter that is neither annotated nor listed in
+  `script/deploy/immutables/getter-exemptions.json` with a reason.
+  Annotating is the expected fix. Exempt a getter only when no config file holds a value to
+  compare it against (a LI.FI-deployed contract read from the deploy log, or an operated wallet),
+  or when the invariant cannot express the expectation — in which case the reason names the
+  blocking ticket. Naming it is a review expectation, not a validated one: the suite reads the
+  reason only to check it is non-empty, and rejects an exemption that carries none, one whose
+  getter has since been annotated, and one whose getter no longer exists. The gate sees only
+  getters that exist, so it cannot force a binding to become readable — `101-solidity-contracts.md`
+  carries that requirement.
 - **Struct, authorization, or owner semantics changed** → adjust the affected invariant so
   its assertion still matches on-chain reality (e.g. a changed expected owner, a new
   authorized selector, a renamed getter). Renaming a public getter that a
@@ -55,16 +90,26 @@ invariant must be added, adjusted, or removed. Use this checklist:
   `legacyGetters`, or coverage drops to the chains already redeployed.
 
 If none of the above applies, no registry change is needed — but the review itself is not
-optional. Edits to `healthCheckInvariants.ts` follow `200-typescript.md` (module header,
-JSDoc on exports, `bunx eslint` + `bunx tsc-files --noEmit`).
+optional.
 
 ## Intent-aware invariants, chain-only generators ([CONV:HEALTHCHECK-INTENT])
 
 Several invariants compare on-chain reality against a _desired_ state that a merged PR
-already records — `_targetState.json` for `facets-registered` and `periphery-registered`,
-`config/whitelist.json` for the whitelist pair checks, a deleted source file for
-`no-stale-registered-facets`. Between that merge and the multisig operation acting on it the
-two legitimately disagree, and the remediation is "wait", not "fix".
+already records — the **contract names** in `_targetState.json` for `facets-registered` and
+`periphery-registered`, `config/whitelist.json` for the whitelist pair checks, a deleted
+source file for `no-stale-registered-facets`. Between that merge and the multisig operation
+acting on it the two legitimately disagree, and the remediation is "wait", not "fix".
+
+These invariants read only the keys. A target-state value is `latest` (follow the repo) or a
+deliberate version pin; the one invariant that consults it is
+`facet-versions-match-target-state`, which warns when a registered facet is behind or ahead of
+that version and never fails the run ([docs/TargetState.md](../../docs/TargetState.md)). A
+behind facet is reported as expected-pending instead when a `queued` `diamondCut` on that
+network's diamond registers the facet's deploy-log address, matched as for additions below,
+and `deployments/_deployments_log_file.json` records that address for this network's production
+environment at the target's base version. A missing or different version keeps the warning.
+A deploy-log address equal to the live, behind address never qualifies: the target build was
+never logged, so that cut re-registers the build that is behind.
 
 Invariants may consult operator intent to resolve that window and report the finding as
 **expected-pending** instead of a failure:
@@ -112,10 +157,12 @@ Two boundaries are not negotiable:
   compensating write. Deploy logs stay a pure function of the loupe
   ([docs/DeploymentLogs.md](../../docs/DeploymentLogs.md)).
 - **An unreachable queue must never suppress a finding.** What decides the degradation is
-  what the check is *for*, not its severity — all four are error-severity.
+  what the check is *for*, not its severity.
   `no-stale-registered-facets` exists _only_ to police queue coverage, so without the queue
   every finding it could make is noise: it skips and reports the reduced coverage.
-  `facets-registered`, `periphery-registered` and `whitelist-integrity` stand on an
-  independent on-chain signal, so they keep every error and add a warning naming the
-  degraded coverage — a MongoDB blip turning genuinely missing registrations green is far
-  worse than a false alert during a rollout.
+  `facets-registered`, `periphery-registered`, `whitelist-integrity` and
+  `registered-periphery-allowlisted` stand on an independent on-chain signal, so they keep
+  every error and add a warning naming the degraded coverage — a MongoDB blip turning
+  genuinely missing registrations green is far worse than a false alert during a rollout.
+  `facet-versions-match-target-state` is warning-severity but degrades the same way: it keeps
+  every behind warning and adds one warning naming the unreachable queue.

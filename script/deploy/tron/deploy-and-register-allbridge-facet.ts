@@ -1,4 +1,6 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bunx tsx
+
+import { readFile } from 'node:fs/promises'
 
 import {
   TronContractDeployer,
@@ -7,7 +9,7 @@ import {
   type ITronDeploymentConfig,
   type TronTvmNetworkName,
 } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import type { IDeploymentResult, SupportedChain } from '../../common/types'
@@ -25,6 +27,13 @@ import {
   displayRegistrationInfo,
   getFacetSelectors,
 } from '../../utils/utils'
+import {
+  flagIsOn,
+  readBooleanFlag,
+  refuseAmbiguousFlags,
+  runMain,
+} from '../safe/cli-flags'
+import { assertTicketPresent } from '../safe/proposal-intent'
 import { getContractVersion } from '../shared/getContractVersion'
 import { proposeDiamondCut } from '../shared/propose-diamond-cut'
 
@@ -33,18 +42,29 @@ import {
   encodeAllBridgeInitCalldata,
   parseAllBridgeMappings,
 } from './helpers/allBridgeInit'
-import { deployContractWithLogging, validateBalance } from './tronUtils'
+import { buildForgeArtifactsOrThrow } from './assertTronToolchain'
+import {
+  deployContractWithLogging,
+  tronExistingDeploymentMode,
+  validateBalance,
+} from './tronUtils'
 
 /**
  * Deploy and register AllBridgeFacet to Tron
  */
-async function deployAndRegisterAllBridgeFacet(options: { dryRun?: boolean }) {
+async function deployAndRegisterAllBridgeFacet(options: {
+  dryRun?: boolean
+  proposeOnly?: boolean
+  skipConfirmation: boolean
+  forceRedeploy: boolean
+}) {
   consola.start('TRON AllBridgeFacet Deployment & Registration')
+  const dryRun = options.dryRun ?? false
+  const proposeOnly = options.proposeOnly ?? false
+  if (!dryRun) assertTicketPresent()
+  buildForgeArtifactsOrThrow()
 
   const environment = getEnvironment()
-
-  // Load environment variables
-  const dryRun = options.dryRun ?? false
   let verbose = true
 
   try {
@@ -88,7 +108,6 @@ async function deployAndRegisterAllBridgeFacet(options: { dryRun?: boolean }) {
     privateKey,
     verbose,
     dryRun,
-    safetyMargin: 1.5,
     maxRetries: 3,
     confirmationTimeout: 120000,
   }
@@ -111,10 +130,10 @@ async function deployAndRegisterAllBridgeFacet(options: { dryRun?: boolean }) {
 
     // Use new utility for balance validation
     // Pre-flight balance check: warn on low balances but do not abort here
-    await validateBalance(tronWeb, 0)
+    if (!proposeOnly) await validateBalance(tronWeb, 0)
     // Load AllBridge configuration. Kept as raw text as well, because the
     // chain-id mappings must be revived from the JSON source (see allBridgeInit)
-    const allbridgeConfigJson = await Bun.file('config/allbridge.json').text()
+    const allbridgeConfigJson = await readFile('config/allbridge.json', 'utf8')
     const allbridgeConfig = JSON.parse(allbridgeConfigJson)
     const allBridgeAddress = allbridgeConfig[network]?.allBridge
 
@@ -140,9 +159,10 @@ async function deployAndRegisterAllBridgeFacet(options: { dryRun?: boolean }) {
     // Prepare deployment plan
     const contracts = ['AllBridgeFacet']
 
-    // Use new utility for confirmation
-    if (!(await confirmDeployment(environment, network, contracts)))
-      process.exit(0)
+    confirmDeployment(environment, network, contracts, {
+      skipConfirmation: options.skipConfirmation,
+      broadcasts: !dryRun && !proposeOnly,
+    })
 
     const deploymentResults: IDeploymentResult[] = []
 
@@ -152,7 +172,11 @@ async function deployAndRegisterAllBridgeFacet(options: { dryRun?: boolean }) {
     const { exists, address, shouldRedeploy } = await checkExistingDeployment(
       network,
       'AllBridgeFacet',
-      dryRun
+      tronExistingDeploymentMode(
+        { proposeOnly, forceRedeploy: options.forceRedeploy },
+        'AllBridgeFacet',
+        tronWeb
+      )
     )
 
     let facetAddress: string
@@ -253,6 +277,7 @@ async function deployAndRegisterAllBridgeFacet(options: { dryRun?: boolean }) {
 
 // Define CLI command
 const main = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'deploy-and-register-allbridge-facet',
     description: 'Deploy and register AllBridgeFacet to Tron Diamond',
@@ -261,12 +286,38 @@ const main = defineCommand({
     dryRun: {
       type: 'boolean',
       description: 'Perform a dry run without actual deployment',
-      default: false,
+    },
+    proposeOnly: {
+      type: 'boolean',
+      description:
+        'Skip the deploy and propose the address recorded for the network',
+    },
+    skipConfirmation: {
+      type: 'boolean',
+      description:
+        'Confirm a production deploy up front; production refuses to broadcast without it',
+    },
+    forceRedeploy: {
+      type: 'boolean',
+      description:
+        'Deploy even when the recorded address holds this build, e.g. after a constructor argument changed',
     },
   },
   async run({ args }) {
     await deployAndRegisterAllBridgeFacet({
-      dryRun: args.dryRun,
+      dryRun: flagIsOn(args.dryRun),
+      proposeOnly: readBooleanFlag(process.argv, {
+        camel: 'proposeOnly',
+        kebab: 'propose-only',
+      }),
+      skipConfirmation: readBooleanFlag(process.argv, {
+        camel: 'skipConfirmation',
+        kebab: 'skip-confirmation',
+      }),
+      forceRedeploy: readBooleanFlag(process.argv, {
+        camel: 'forceRedeploy',
+        kebab: 'force-redeploy',
+      }),
     })
   },
 })

@@ -38,7 +38,8 @@ paths:
   - `@author LI.FI (https://li.fi)`
   - `@notice` - must describe what the contract/interface contains and its purpose
   - `@custom:version X.Y.Z`
-- NatSpec must appear directly above the `contract`/`interface` keyword — no blank line between the closing `*/` and the declaration.
+- Use **`///` line NatSpec** (and `//` for non-NatSpec). Do **not** use `/* … */` or `/** … */` in LI.FI-owned contracts (`src/Facets/**`, owned periphery/helpers/libraries/errors). Vendor/copied interfaces may keep upstream block comments.
+- NatSpec must appear directly above the `contract`/`interface` keyword — no blank line between the last `///` line and the declaration.
 - Public/external functions require NatSpec including params/returns.
 - For pure test/script scaffolding keep headers minimal but retain SPDX/pragma.
 
@@ -54,7 +55,9 @@ Every deployable contract carries `@custom:version X.Y.Z` (semver). Bump rules:
 
 **Cascade**: if a library you depend on bumps MAJOR, evaluate whether consumers are affected and bump them accordingly.
 
-**GenericErrors.sol** is a shared library — never remove or rename existing errors (selectors are part of the ABI). (Version-bump-on-add is covered under Error Handling.)
+**Tron fork** (`lifinance/contracts-tron`): a contract identical to `main` keeps `main`'s version; one that differs carries `<main-version>-tron`, then `-tron-r2`, `-tron-r3` for further Tron-only revisions on the same baseline. The base always equals the version on `main` the fork last synced, so one version maps to one bytecode.
+
+**GenericErrors.sol** is a shared library — never remove or rename existing errors (selectors are part of the ABI).
 
 ## Blank Lines ([CONV:BLANKLINES])
 

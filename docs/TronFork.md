@@ -66,10 +66,9 @@ of the fork rather than an unanswerable question in `main`.
 ### What actually differs in the fork (the delta)
 
 The fork stays close to upstream, but the delta is more than one line:
-**~19 files across 6 categories** (verified by a clean upstream→fork merge
-of 69 commits with **zero conflicts**, then diffing the fully-synced tree
-against `main`). Everything here is Tron-enablement, CI, test, config or
-audit — **no product features**.
+**23 files across 7 categories**, deploy logs aside (the fork's `main` diffed
+against its merge-base with this repo's `main`, 2026-10-12). Everything here
+is Tron-enablement, CI, test, config or audit — **no product features**.
 
 - **Source (2)** — `LibAsset.sol` → **`2.1.3-tron`**: adds `TRON_CHAIN_ID`
   (`728126428`) and `TRON_USDT` constants plus a bypass branch in
@@ -80,27 +79,32 @@ audit — **no product features**.
   `TODO(EXSC-241)` deferral and routes `withdrawToken` through
   `LibAsset.transferAsset` (so withdrawals inherit the bypass), adding a
   `ZeroAmount` check. First landed in `contracts-tron` PR #9 / EXSC-315.
-- **Tests (5)** — new `MockTronUSDT.sol` (mimics the missing-return
+- **Tests (7)** — new `MockTronUSDT.sol` (mimics the missing-return
   behavior), added `LibAsset.t.sol` and `WithdrawablePeriphery.t.sol` cases,
   and minor tweaks to the ReceiverAcrossV3/V4/OIF/StargateV2 tests.
 - **CI (5)** — `olympixStaticAnalysis.yml` (skip files identical to
-  upstream), `versionControlAndAuditCheck.yml` (accept the `-tron` version
-  suffix and skip the audit-commit-association check for upstream-inherited
-  audits on `sync/upstream-*` PRs), `syncUpstreamContracts.yml` (the weekly
-  sync job itself), `tronForkDeltaCheck.yml` (the fork-delta guard — see
-  below), and `verifyCommitsSigned.yml` **removed** (upstream squash-merges
-  break the signed-commit chain downstream).
-- **Scripts (3)** — `script/tasks/checkTronForkDelta.ts`, its rule engine
-  `tronForkDelta.ts`, and unit tests: the machinery behind the guard.
-- **Agent rules (2)** — `100-solidity-basics.md` documents the `-tron`
-  versioning overlay; `400-solidity-tests.md` uses a Tron test-naming
+  upstream), `syncUpstreamContracts.yml` (the weekly sync job itself),
+  `tronOverlayCheck.yml` (the overlay check — see below), and the
+  `.github/app-manifest/` files for the sync job's GitHub App. Every other
+  workflow, `versionControlAndAuditCheck.yml` and `verifyCommitsSigned.yml`
+  included, is identical to upstream's.
+- **Scripts (4)** — `script/tasks/checkTronOverlays.ts`, its rule engine
+  `tronOverlayGuard.ts`, and their unit tests: the machinery behind the
+  overlay check.
+- **Agent rules (1)** — `400-solidity-tests.md` uses a Tron test-naming
   example.
-- **Audit (2)** — `auditLog.json` entries for `LibAsset 2.1.3-tron` and
-  `WithdrawablePeriphery 1.0.0-tron`, plus the
-  `2026.05.22_TronCanonicalUSDT(Part-2).pdf` report.
+- **Audit (3)** — `auditLog.json` entries for `LibAsset 2.1.3-tron` and
+  `WithdrawablePeriphery 1.0.0-tron`, the
+  `2026.05.22_TronCanonicalUSDT(Part-2).pdf` report, and
+  `auditedPatches.json` (see [the audit gate on the fork](#the-audit-gate-on-the-fork)).
+- **Config (1)** — `config/networks.json` still carries the obsolete
+  `skipHealthcheck` key for `somnia`. It is leftover, not intended delta;
+  remove it from the fork (see "The main pain" below).
 
 If a change lands only in `contracts-tron` and grows beyond this shape,
-stop and reconsider — it almost certainly belongs here in `main` instead
+stop and reconsider. No check enforces this — the overlay check covers
+only `-tron` files — so it rests on review. Such a change almost certainly
+belongs here in `main` instead
 (this doc included: it lives here so it flows to the fork through the
 normal sync rather than becoming its own untracked delta item).
 
@@ -115,6 +119,21 @@ normal sync rather than becoming its own untracked delta item).
 **Production deploy rule (unchanged):** production is deployed only from the
 `main` branch of the respective repo. A Tron production deploy therefore
 runs from `contracts-tron`'s `main`.
+
+**Signing a Tron cut needs the fork's objects in your `contracts` clone.** The
+sign-time codehash gate rebuilds each installed facet at the commit its
+deployment record names, and for Tron that commit is on the fork, not on
+`origin`. Add the fork as a remote called `tron` once:
+
+```bash
+git remote add tron https://github.com/lifinance/contracts-tron.git
+git fetch tron
+```
+
+A clone without it — or with a `tron` remote pointing at anything other than
+`lifinance/contracts-tron` over https or ssh — is refused by name rather than
+graded, because the source fetched through that remote is what the deployed
+code is compared against.
 
 ### Versioning rules (audit traceability)
 
@@ -133,9 +152,9 @@ must map to exactly one bytecode**. The fork uses a `-tron` overlay scheme:
   with it — an overlay left at `2.1.3-tron` on top of upstream's `2.2.0` code
   is a version that no longer maps to one bytecode. This is the single most
   likely way to break the scheme, so CI enforces it (see
-  [the fork-delta guard](#the-fork-delta-guard)).
-- GitHub Actions were adjusted to accept versions beyond the plain
-  `{X.Y.Z}` shape.
+  [the overlay check](#the-overlay-check)).
+- The `@custom:version` parser shared with this repo accepts `-tron` and
+  `-tron-rN` versions (EXSC-1033).
 
 **Deployed ↔ repo drift:** we deliberately accept that the repo can diverge
 from already-deployed bytecode (we do not re-deploy every contract on every
@@ -156,11 +175,15 @@ then flow back down through the normal sync.
 `workflow_dispatch`-able). It merges `upstream/main` (this repo) into the
 fork's `main` and then decides where the result goes:
 
-| Merge      | Gates                    | Result                                                                             |
-| ---------- | ------------------------ | ---------------------------------------------------------------------------------- |
-| clean      | delta guard + tests pass | pushed straight to the fork's `main` as the `lifi-contracts-tron-sync` App          |
-| clean      | either gate fails        | pushed to `sync/upstream-YYYY-MM-DD-<run>` + PR, all required checks apply          |
-| conflicted | not run                  | conflict markers committed to that branch + PR for manual resolution                |
+| Merge      | Condition                                    | Result                                                                                        |
+| ---------- | -------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| clean      | `forge test` passes, no Tron overlay changed | pushed straight to the fork's `main` as the `lifi-contracts-tron-sync` App                    |
+| clean      | `forge test` fails, or an overlay changed    | upstream pushed to `sync/upstream-YYYY-MM-DD-<run>-<attempt>` + PR, all required checks apply |
+| conflicted | tests not run                                | same branch + PR; resolve by merging `main` into it, conflicting paths listed in the PR       |
+
+An overlay counts as changed when the merge touches any `src/**/*.sol` file
+that has a `-tron` version on `main`. The job doesn't judge the change
+itself; [the overlay check](#the-overlay-check) does that on the PR.
 
 The direct-push path depends on the App being registered as a bypass actor
 on the fork's "main protection" ruleset (one-time manual setup, EXSC-587 /
@@ -171,8 +194,8 @@ exception paths.
 Note that a **plain merge is genuinely protective**: it is not a mirror or
 an overwrite, so fork-only hunks survive on their own and an upstream edit
 to the same region raises a conflict rather than clobbering us. What a merge
-cannot judge is whether the result is still correctly *labelled* — that is
-the delta guard's job (next section).
+cannot judge is whether the overlay survived the conflict resolution — that
+is [the overlay check](#the-overlay-check)'s job.
 
 **When to update which — the order:**
 
@@ -186,10 +209,9 @@ the delta guard's job (next section).
 3. **A contract that has a `-tron` variant** → update **both** repos, this
    repo first, then the fork (bumping the `-tron` version).
 
-**CI carve-outs on sync PRs:** to keep routine sync PRs low-noise, they skip
-Olympix for files identical to upstream, and skip the audit-commit-association
-check for audits **inherited from upstream** (an audit entry the sync PR itself
-adds is still verified — see [the fork-delta guard](#the-fork-delta-guard)).
+**CI carve-out on the fork:** Olympix skips files identical to upstream. The
+audit gate has no sync-PR exemption; it judges each file's content against
+the audit for its version, on sync PRs as everywhere else.
 
 ### ⚠️ The main pain — required-check noise on sync PRs
 
@@ -214,10 +236,11 @@ one invariant instead.
 will fire on sync PRs. A new dev should expect this and **verify the real
 diff rather than chase the healthcheck noise.**
 
-### The fork-delta guard
+### The overlay check
 
-Everything above protects the overlay's _content_. The guard protects its
-_label_ — the property audits actually depend on.
+Everything above protects the overlay through a plain merge. The overlay
+check protects it through a **conflict resolution**, which is where a human
+can undo it without any other check noticing.
 
 #### The gap it closes
 
@@ -225,54 +248,69 @@ This repo's `versionControlAndAuditCheck.yml` forces a version bump on any
 non-comment change to a `src/**/*.sol` file. So when upstream changes an
 overlaid contract, upstream's version line moves (`2.1.3` → `2.2.0`) while
 the fork's line reads `2.1.3-tron` — the **same line on both sides**, which
-means git raises a conflict every time. That is a useful accident: an
-upstream change to an overlaid contract can never merge silently.
+means git raises a conflict every time. An upstream change to an overlaid
+contract can never merge silently.
 
-But the conflict then lands on a human, and nothing checked how they
-resolved it. Taking upstream's side on that one line — the natural
-one-keystroke resolution — produces a file that still carries the Tron
-bypass but claims to be plain `2.2.0`. It goes **green**: the audit check
-sees `2.1.3-tron` → `2.2.0`, looks for an audit entry for `LibAsset 2.2.0`,
-finds the one synced from upstream (where the contract was audited _without_
-the bypass), and passes. The result is a mislabelled contract, CI-approved,
-one deploy away from breaking one-version-↔-one-bytecode.
+But the conflict then lands on a human. Resolving it by taking upstream's
+whole file gives audited upstream code at an audited upstream version: the
+audit gate passes and the Tron USDT bypass is gone. `forge test` catches it
+only while the fork's Tron tests (in `LibAsset.t.sol` and
+`WithdrawablePeriphery.t.sol`) survive; a sync that also touches those test
+files can lose them the same way. Dropping the suffix, deleting the file, or leaving the overlay on a
+stale base are quieter versions of the same mistake.
 
-#### What it enforces
+#### What it checks
 
-`tronForkDeltaCheck.yml` runs `script/tasks/checkTronForkDelta.ts` on every
-fork PR, and `syncUpstreamContracts.yml` runs the same script against the
-merge result before anything reaches `main`. Two invariants, keyed off the
-`-tron` suffix itself — there is no manifest to maintain, because the suffix
-*is* the inventory:
+`tronOverlayCheck.yml` runs `script/tasks/checkTronOverlays.ts` (rules in
+`tronOverlayGuard.ts`) on every PR to the fork's `main`, against the PR merge
+ref: `HEAD^1` is `main`, `HEAD` is what would land. It re-runs on every push
+and on label changes.
 
-1. **Every file that carried a `-tron` version before the change still
-   carries one**, its baseline still matches upstream's current version for
-   that file, the overlay is still actually present, and any audit-relevant
-   change bumps the version and lands an audit-log entry.
-2. **No file diverges from upstream without declaring it** with a `-tron`
-   version — so the overlay cannot grow silently.
+- **Overlays are found, not listed.** An overlay is every `src/**/*.sol` file
+  with a `-tron` or `-tron-rN` version on `main`. The suffix _is_ the
+  inventory.
+- **The upstream side is derived.** The upstream commit the fork was synced
+  to is `merge-base(main, upstream/main)`; the one the PR merges is
+  `merge-base(HEAD, upstream/main)`. Upstream moving on after a sync is
+  therefore not a failure. When both are the same commit, the PR brings in
+  nothing from upstream and passes without checking, which is why ordinary
+  fork PRs are unaffected. This relies on upstream's commits becoming
+  ancestors of the fork's `main`, so **merge sync PRs with a merge commit,
+  never squash or rebase**. A squashed sync leaves the merge-base behind,
+  and the next sync re-conflicts and is checked against a stale upstream.
+- **Only overlays the sync reached are checked:** the fork's file changed, or
+  upstream's did. An overlay the sync didn't touch isn't re-flagged.
+- **Git errors fail the run.** A file counts as absent only when
+  `git ls-tree` returns nothing for it.
 
-| Code                      | Fires when                                                              |
-| ------------------------- | ----------------------------------------------------------------------- |
-| `TRON_SUFFIX_LOST`        | an overlaid file came out of the change without its `-tron` suffix       |
-| `TRON_BASELINE_STALE`     | the overlay is `2.1.3-tron` but upstream has moved to `2.2.0`            |
-| `TRON_DELTA_MISSING`      | a `-tron` file is now equivalent to upstream (clobbered, or obsolete)    |
-| `TRON_VERSION_NOT_BUMPED` | an overlaid file changed materially with no version change               |
-| `TRON_AUDIT_MISSING`      | the new `-tron` version has no entry in `auditLog.json`                  |
-| `TRON_FILE_DELETED`       | an overlaid file disappeared                                             |
-| `VERSION_TAG_MISSING`     | an overlaid file lost its `@custom:version` tag                          |
-| `UNDECLARED_FORK_DELTA`   | a file differs from upstream but carries no `-tron` version              |
-| `UPSTREAM_TRON_LEAK`      | upstream itself carries a `-tron` version — the repos have crossed       |
+| Code                       | Fires when                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------- |
+| `OVERLAY_DELETED`          | the sync removed an overlay file                                                            |
+| `OVERLAY_SUFFIX_LOST`      | the version no longer ends in `-tron` / `-tron-rN`                                          |
+| `OVERLAY_DELTA_LOST`       | a code line the fork added on top of upstream is no longer there on top of the new upstream |
+| `OVERLAY_BASE_STALE`       | the version before `-tron` differs from upstream's (`2.1.3-tron` on upstream `2.2.0`)       |
+| `OVERLAY_UPSTREAM_MISSING` | the merged upstream commit no longer has the file                                           |
 
-"Audit-relevant" uses the same comment/pragma/whitespace filter as
-`versionControlAndAuditCheck.yml`, so the two never disagree about whether a
-change needed a bump. Only `src/**/*.sol` is covered: the rest of the delta
-(CI workflows, `config/networks.json`) carries no version tag and is not
-machine-checkable.
+"Code line" uses the audit gate's filter, so comments, pragma and whitespace
+are ignored. Lines are counted, not matched as a set: the bypass adds generic
+lines such as `return;` and `}`, and one of those elsewhere in upstream's code
+doesn't count as the bypass surviving.
+
+Out of scope: drift in files that aren't overlays, overlay edits in ordinary
+PRs (reviewed and audit-gated already), and audit coverage (the audit gate's
+job).
+
+#### Overriding it
+
+The `tron-overlay-change-accepted` PR label turns failures into printed
+overrides and lets the check pass. Use it for a deliberate change the check
+can't tell from a mistake: retiring an overlay, or a rebase that has to
+rewrite a Tron line because upstream renamed something it uses. The label
+stays on for later pushes, so review the final diff, not just the first one.
 
 #### What to do when it fires on a sync PR
 
-Almost always this means upstream bumped an overlaid contract. Then:
+Almost always this means upstream changed an overlaid contract. Then:
 
 1. **Re-apply, don't re-resolve blindly.** Read upstream's change and check
    the overlay still does what it should on top of it — for `LibAsset` that
@@ -284,29 +322,67 @@ Almost always this means upstream bumped an overlaid contract. Then:
 3. **Log the review.** The rebased version is a new version and needs its
    own `auditLog.json` entry. How much review it needs is a **human call,
    recorded in the PR**:
+
    - upstream's change does **not** touch the functions the overlay lives in
      → an internal SC-core review of the re-applied delta is enough; log it
      like any other audit, with a written review note at `auditReportPath`.
    - upstream's change **does** touch them → commission a full external
      audit, as for any other `-tron` change.
 
-   Upstream's audit of `2.2.0` does not cover our delta, which is why an
-   entry is required either way. Write a **new** audit entry — pointing
-   `2.2.0-tron` at the previous overlay's audit ID is rejected, because the
-   audit-commit-association check is skipped only for audits **inherited**
-   from upstream, and that older ID's commit does not live in this PR. A
-   fork-authored entry added by the sync PR is verified normally.
-4. If the guard says `TRON_DELTA_MISSING`, upstream may have adopted an
-   equivalent fix. That is good news — retire the overlay deliberately
-   (drop the `-tron` version along with the code) rather than patching the
-   check.
+   Upstream's audit of `2.2.0` does not cover our delta, and the previous
+   overlay's audit covers different code, so the audit gate rejects either
+   one for `2.2.0-tron`. Write a **new** entry.
+
+4. If upstream adopted an equivalent fix, `OVERLAY_DELTA_LOST` fires too.
+   That is good news — retire the overlay deliberately (drop the `-tron`
+   version along with the code, remove its `audit/auditedPatches.json`
+   entry, and set the override label) rather than patching the check. A
+   stale `auditedPatches.json` entry makes the audit gate report drift on
+   every contract that imports the retired file.
 
 Run it locally from a **`contracts-tron` checkout** (the scripts are
-fork-only and are not present in this repo) against a candidate resolution:
+fork-only and are not present in this repo), with this repo fetched as the
+`upstream` remote. `HEAD` must already have the fork's `main` merged in, as a
+resolved sync branch does. On a raw `sync/upstream-*` branch, which carries
+only upstream's history, every overlay reads as lost:
 
 ```bash
-bunx tsx script/tasks/checkTronForkDelta.ts --base origin/main --head HEAD --upstream upstream/main
+bunx tsx script/tasks/checkTronOverlays.ts --before origin/main --after HEAD --upstream upstream/main
 ```
+
+### The audit gate on the fork
+
+Facet audits pin upstream commits, so upstream `LibAsset` is in their audited
+closure. On the fork every contract importing an overlaid file would report
+`closure-drift` against that audit on every sync. `audit/auditedPatches.json`
+(fork only) declares each overlay as an audited patch:
+
+```json
+{
+  "src/Libraries/LibAsset.sol": {
+    "patchedSourceHash": "0x…",
+    "upstreamCommit": "<upstream commit the patch was applied to, in the audit commit's history>",
+    "auditId": "audit20260522"
+  }
+}
+```
+
+Wherever the file's audit-relevant hash (comments and blank lines ignored, as
+everywhere in the gate) matches `patchedSourceHash`, at PR head or at an audit
+commit, the gate reads it as its source at `upstreamCommit` for every contract
+that imports it, then runs the normal check. The overlaid contract itself is
+still judged as patched code, against its own `-tron` audit. The gate refuses to
+run if an entry is malformed, if its `auditId` is not listed for the version the
+patched file declares, if the file at that audit's commit is not the declared
+patch, if `upstreamCommit` is not in that audit commit's history, or if the
+patch imports a file upstream does not. The file is protected: changing it needs
+the same approval as `.github/`.
+
+When you rebase an overlay (step 3 above), update its entry: the new audit,
+an upstream commit holding the new base, and the new hash. The gate prints PR
+head's hash for any entry that doesn't match. Until the entry is updated, the
+importers show `closure-drift` again. That is intended, because the patch on a
+new base is not what was audited.
 
 ### New-dev gotchas (quick checklist)
 
@@ -318,11 +394,23 @@ bunx tsx script/tasks/checkTronForkDelta.ts --base origin/main --head HEAD --ups
   the `withdrawToken` re-route still apply cleanly on the fork.
 - On sync PRs, unrelated required-check / healthcheck failures are
   **expected** — confirm the real diff is clean; don't fix on-chain state
-  to satisfy a sync PR. The **fork-delta check is the exception**: when it
-  fails it is never noise, it is the overlay being mislabelled.
-- Resolving a version-line conflict on an overlaid contract: **keep our
-  `-tron` suffix and move the baseline**, never take upstream's plain
-  version line. See [the fork-delta guard](#the-fork-delta-guard).
+  to satisfy a sync PR. The **overlay check is the exception**: when it
+  fails it is never noise. Act on the code it reports — a lost suffix or
+  lost Tron lines, a stale base version, a deleted file, or a git error.
+- Resolving a conflict on an overlaid contract: **keep our `-tron` suffix
+  and the Tron lines, and move the baseline**; never take upstream's version
+  line or whole file. See [the overlay check](#the-overlay-check).
+- **Never** edit or re-mint `script/deploy/resources/buildAttestations.json`
+  in the fork: it stays upstream's file byte for byte. The fork mints no
+  manifest of its own (`mintBuildAttestations.yml` skips there), and gate K
+  grades Tron by rebuilding — see
+  [MultisigSigningProcess.md §8.1](./MultisigSigningProcess.md#81-reading-the-build-provenance-attestation).
+  If a sync conflicts on it, take upstream's version.
+- Committing a sync-conflict resolution locally runs the pre-commit
+  formatting hook, which has reformatted the Tron bypass in `LibAsset.sol`
+  and failed `version-control`. Commit with `HUSKY=0`, or check that
+  `git diff origin/main HEAD -- src/Libraries/LibAsset.sol src/Helpers/WithdrawablePeriphery.sol`
+  prints nothing before pushing.
 - Watch versioning: one `@custom:version` ↔ one bytecode. Use `-tron` /
   `-tron-rN` for anything that differs.
 
@@ -352,14 +440,17 @@ single source of truth for deploy logs on every chain, Tron included.
 2. **Deploy from `contracts-tron`.** With the fork synced, run the Tron
    deploy scripts (see
    [Running the deployment scripts](#running-the-deployment-scripts)
-   below) from that repo. This writes the deploy logs —
-   `deployments/tron.json` and `deployments/tron.diamond.json` — in that
-   working tree.
-3. **PR the deploy logs back here, not to the fork.** Open a PR with the
-   updated deploy logs directly against `lifinance/contracts` `main` — _not_
-   against `contracts-tron`. Authoring the PR against this repo directly is
-   why the fork still never "pushes back": the logs land in the canonical
-   repo, not via a fork branch.
+   below) from that repo, inside `/multisig-rollout` for production. This
+   writes `deployments/tron.json` and `deployments/tron.diamond.json` in
+   that working tree.
+3. **Bring the deploy log back here, not to the fork.** Copy only the
+   deployed contract's entry of `deployments/tron.json` into this repo; the
+   rollout PR that `/multisig-rollout` opens against `lifinance/contracts`
+   `main` carries it — _not_ a PR against `contracts-tron`. Never copy the
+   fork's `tron.diamond.json`: here it mirrors the loupe, so `/finish-rollout`
+   regenerates it once the timelock op executes. This is why the fork still
+   never "pushes back": the logs land in the canonical repo, not via a fork
+   branch.
 4. **Let the logs flow back to the fork.** Once merged here, those deploy
    logs reach `contracts-tron` on the next upstream→fork sync (step 1 of
    the next deploy) — usually a direct push to the fork's `main`, or via a
@@ -498,16 +589,41 @@ not reproduced here to avoid this doc drifting out of sync with the code.
 Run these from a `contracts-tron` checkout, not this repo:
 
 ```bash
-# Set environment
-export NETWORK=tron  # or tron-shasta for testnet
-export PRIVATE_KEY=your_64_char_hex_key_without_0x
+# PRODUCTION alone picks the network and key: true → tron + PRIVATE_KEY_PRODUCTION,
+# anything else → tronshasta + PRIVATE_KEY (both read from .env). NETWORK is ignored.
+export PRODUCTION=true  # or PRODUCTION=false for tronshasta
 
-# Deploy in order
-bun script/deploy/tron/deploy-core-facets.ts
-bun script/deploy/tron/register-facets-to-diamond.ts
-bun script/deploy/tron/deploy-and-register-periphery.ts
-bun script/deploy/tron/deploy-and-register-symbiosis-facet.ts
+# Deploy in order. --skipConfirmation is required on production and ignored on tronshasta.
+bunx tsx script/deploy/tron/deploy-core-facets.ts --skipConfirmation
+bunx tsx script/deploy/tron/register-facets-to-diamond.ts
+bunx tsx script/deploy/tron/deploy-and-register-periphery.ts --skipConfirmation
+bunx tsx script/deploy/tron/deploy-and-register-symbiosis-facet.ts --skipConfirmation
 ```
+
+Each `deploy-and-register-*.ts` script proposes what it deploys, so it refuses to start
+without `SAFE_PROPOSAL_TICKET`, before it builds or spends TRX; only `--dryRun` is exempt.
+When a facet is deployed but its proposal is missing, re-run its script with
+`--proposeOnly`: it proposes the address recorded for the network without deploying, and
+refuses when none is recorded, when a `tronshasta` run would take it from `tron.json`, or
+when the code there is not this checkout's build of the facet. Production rollouts run
+these through `/multisig-rollout`.
+
+None of the scripts above prompts. A contract already recorded for the network is reused
+when its on-chain runtime code matches this checkout's artifact in `out/`, and deployed
+when it differs, has no code or is not recorded. The comparison ignores constructor
+arguments, so after changing one pass `--forceRedeploy` (with `--only` to limit it).
+Executor and ReceiverOIF are also redeployed when the ERC20Proxy or Executor they store is
+not the one recorded for the network. A recorded LiFiDiamond or LiFiTimelockController that
+`--only` does not name is kept, and the run stops if no code is deployed at it.
+Each decision is logged with its reason before anything is broadcast. On production
+(`PRODUCTION=true`) a run that broadcasts refuses to start without `--skipConfirmation`;
+`--dryRun` needs no flag. `deploy-core-facets.ts --only <Facet,...>` deploys only the
+named core facets and keeps a recorded `LiFiDiamond` unless `--only` names it.
+
+`deploy-core-facets.ts` and `register-facets-to-diamond.ts` only bootstrap a new diamond
+the deployer still owns: `register-facets-to-diamond.ts` sends `diamondCut` from the
+deployer, with no ticket and no Safe proposal. A rollout on a live diamond runs only the
+contract's `deploy-and-register-*.ts` script.
 
 
 ### Per-network contract references in `config/`
@@ -546,14 +662,34 @@ Tron uses Tronscan instead of Etherscan:
 - **Mainnet**: <https://tronscan.org>
 - **Testnet (Shasta)**: <https://shasta.tronscan.org>
 
-Verification process:
+Verification runs through `verify-tron-contracts.ts`, which replays the multipart
+request Tronscan's verify form submits — there is no official verification API and
+`forge verify-contract` cannot target Tron:
 
-1. Navigate to contract address on Tronscan.
-2. Click "Contract" tab.
-3. Click "Verify and Publish".
-4. Select compiler version (check `foundry.toml`).
-5. Upload flattened source (use `forge flatten`).
-6. Provide constructor arguments (ABI-encoded).
+```bash
+bunx tsx script/deploy/tron/verify-tron-contracts.ts \
+  --network tron --repo-root ../contracts-tron
+```
+
+Point `--repo-root` at the `contracts-tron` checkout. Sources are flattened per
+contract from there; flattening from a drifted `main` fails with a bytecode mismatch
+even when the compiler settings are right, because of
+[the delta](#what-actually-differs-in-the-fork-the-delta). Useful flags:
+`--only`/`--skip` (comma-separated contract names), `--dry-run`, `--flattened-dir`
+for pre-flattened sources, and `--compiler`/`--optimizer-runs`/`--via-ir` when a
+contract was built with settings other than the current defaults.
+
+A successful submission also flags that contract's MongoDB deployment record as
+`verified` — nothing else on the Tron path writes that flag, unlike EVM where
+`deploySingleContract.sh` sets it inline. A record that fails to flag is a warning,
+not a failed verification, and the run still ends non-zero so it is not lost;
+re-running the contract is the fix. See
+[Flagging a record as explorer-verified](DeploymentLogs.md#flagging-a-record-as-explorer-verified)
+for the standalone command and for the two contracts this CLI skips.
+
+The browser path at <https://tronscan.org/contracts/verify> remains as a fallback:
+upload the `forge flatten` output, pick the compiler version from `foundry.toml`,
+and supply ABI-encoded constructor arguments.
 
 Tronscan API endpoints (from `config/networks.json`):
 

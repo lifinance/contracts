@@ -3,9 +3,10 @@
  * shared by deploy scripts and tasks.
  */
 
-import 'dotenv/config'
+import './loadEnv'
 
-import { readFileSync } from 'fs'
+import { existsSync, readFileSync } from 'fs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, resolve } from 'path'
 import { fileURLToPath } from 'url'
 
@@ -15,9 +16,10 @@ import type { Hex } from 'viem'
 import networksConfig from '../../config/networks.json'
 import type {
   EVMVersion,
+  ExistingDeploymentMode,
   IDeploymentResult,
+  IDiamondDeploymentLog,
   IFoundryProfileDefaultConfig,
-  IFoundryTomlConfig,
   INetwork,
   INetworkInfo,
   INetworksObject,
@@ -28,6 +30,7 @@ import { EnvironmentEnum } from '../common/types'
 import { EVM_VERSIONS } from '../deploy/shared/constants'
 import { getContractVersion } from '../deploy/shared/getContractVersion'
 
+import { redactUrls } from './redactUrls'
 import { spawnAndCapture } from './spawnAndCapture'
 
 const networks: INetworksObject = networksConfig
@@ -38,6 +41,14 @@ const networks: INetworksObject = networksConfig
  */
 export function getRPCEnvVarName(networkName: string): string {
   return `ETH_NODE_URI_${networkName.toUpperCase().replace(/-/g, '_')}`
+}
+
+/**
+ * Returns the environment variable name holding a network’s lower-priority RPC URLs,
+ * space-separated. Written by `fetch-rpcs`, read by the viem fallback transport.
+ */
+export function getRPCFallbacksEnvVarName(networkName: string): string {
+  return `${getRPCEnvVarName(networkName)}_FALLBACKS`
 }
 
 /**
@@ -64,7 +75,9 @@ export function node_url(networkName: string): string {
 
   if (uri.indexOf('{{') >= 0)
     throw new Error(
-      `invalid uri or network not supported by node provider : ${uri}`
+      `invalid uri or network not supported by node provider : ${redactUrls(
+        uri
+      )}`
     )
 
   return uri
@@ -86,48 +99,39 @@ export const OUT_ROOT = resolve(
   '../../out'
 )
 
+/**
+ * Reads the three scalar settings the script helpers need from `[profile.default]`.
+ * Extracted by pattern rather than parsed: the repo carries no TOML parser, and
+ * three flat keys do not justify adding one.
+ */
 function readFoundryProfileDefaultConfig(): IFoundryProfileDefaultConfig {
   const content = readFileSync(FOUNDRY_TOML_PATH, 'utf8')
 
-  try {
-    const parsed = Bun.TOML.parse(content) as IFoundryTomlConfig
-    const defaultProfile = parsed.profile?.default
-    if (!defaultProfile)
-      throw new Error('Missing [profile.default] section in foundry.toml')
-    return defaultProfile
-  } catch {
-    // Bun's TOML parser rejects keys starting with digits (e.g. "0g" in rpc_endpoints).
-    // Fall back to regex extraction of [profile.default] values.
-    // Extract only the section body (up to the next section header or end of file)
-    // so keys from other profiles are never matched.
-    const sectionBody =
-      content.match(/\[profile\.default\]\n([\s\S]*?)(?=\n\[|$)/)?.[1] ?? ''
-    if (!sectionBody)
-      throw new Error('Missing [profile.default] section in foundry.toml')
+  // Only the section body (up to the next header or end of file), so keys from
+  // other profiles are never matched.
+  const sectionBody =
+    content.match(/\[profile\.default\]\n([\s\S]*?)(?=\n\[|$)/)?.[1] ?? ''
+  if (!sectionBody)
+    throw new Error('Missing [profile.default] section in foundry.toml')
 
-    const extract = (key: string): string | undefined =>
-      sectionBody.match(
-        new RegExp(`^${key}\\s*=\\s*['"]([^'"]+)['"]`, 'm')
-      )?.[1]
+  const extract = (key: string): string | undefined =>
+    sectionBody.match(new RegExp(`^${key}\\s*=\\s*['"]([^'"]+)['"]`, 'm'))?.[1]
 
-    const extractNumeric = (key: string): number | undefined => {
-      const match = sectionBody.match(
-        new RegExp(`^${key}\\s*=\\s*(\\d(?:_?\\d)*)`, 'm')
-      )?.[1]
-      if (!match) return undefined
-      const value = Number(match.replace(/_/g, ''))
-      return Number.isSafeInteger(value) && value >= 0 ? value : undefined
-    }
+  const extractNumeric = (key: string): number | undefined => {
+    // Anchored to the end of the value, so `1.5` or `200abc` is rejected rather
+    // than read as its leading digits.
+    const match = sectionBody.match(
+      new RegExp(`^${key}\\s*=\\s*(\\d(?:_?\\d)*)\\s*(?:#.*)?$`, 'm')
+    )?.[1]
+    if (!match) return undefined
+    const value = Number(match.replace(/_/g, ''))
+    return Number.isSafeInteger(value) && value >= 0 ? value : undefined
+  }
 
-    const solc_version = extract('solc_version')
-    const evm_version = extract('evm_version')
-    const optimizer_runs = extractNumeric('optimizer_runs')
-
-    return {
-      solc_version,
-      evm_version,
-      optimizer_runs,
-    } as IFoundryProfileDefaultConfig
+  return {
+    solc_version: extract('solc_version'),
+    evm_version: extract('evm_version'),
+    optimizer_runs: extractNumeric('optimizer_runs'),
   }
 }
 
@@ -265,20 +269,18 @@ export function getDeploymentRoots(): string[] {
  * Pick where to write `deployments/*.json` so parent-workspace cwd matches reads in
  * {@link getContractAddress} (existing file or `deployments/`), not only candidate order.
  */
-async function pickDeploymentRootForWrites(
+function pickDeploymentRootForWrites(
   network: SupportedChain,
   fileSuffix: string
-): Promise<string> {
+): string {
   const roots = getDeploymentRoots()
   const envDeploymentPath = `deployments/${network}.${fileSuffix}json`
 
   for (const candidate of roots)
-    if (await Bun.file(resolve(candidate, envDeploymentPath)).exists())
-      return candidate
+    if (existsSync(resolve(candidate, envDeploymentPath))) return candidate
 
   for (const candidate of roots)
-    if (await Bun.file(resolve(candidate, 'deployments')).exists())
-      return candidate
+    if (existsSync(resolve(candidate, 'deployments'))) return candidate
 
   const fallback = roots[0]
   if (!fallback) throw new Error('No deployment root available')
@@ -290,7 +292,7 @@ async function pickDeploymentRootForWrites(
  */
 export async function readJsonFile<T>(filePath: string): Promise<T | null> {
   try {
-    return (await Bun.file(filePath).json()) as T
+    return JSON.parse(await readFile(filePath, 'utf8')) as T
   } catch {
     return null
   }
@@ -376,24 +378,98 @@ export async function saveContractAddress(
   const environment = getEnvironment()
   const fileSuffix =
     environment === EnvironmentEnum.production ? '' : 'staging.'
-  const root = await pickDeploymentRootForWrites(network, fileSuffix)
+  const root = pickDeploymentRootForWrites(network, fileSuffix)
   const deploymentFile = resolve(
     root,
     `deployments/${network}.${fileSuffix}json`
   )
 
-  let deployments: Record<string, string> = {}
-
-  try {
-    const existing = await Bun.file(deploymentFile).json()
-    deployments = existing
-  } catch {
-    // File doesn't exist, start fresh
-  }
+  const deployments = await readDeploymentLogForUpdate(
+    deploymentFile,
+    `record ${contract} at ${address} by hand`
+  )
 
   deployments[contract] = address
 
-  await Bun.write(deploymentFile, JSON.stringify(deployments, null, 2) + '\n')
+  // pickDeploymentRootForWrites falls back to a root without `deployments/`.
+  await writeDeploymentLog(deploymentFile, deployments)
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * Reads a deployment log that is about to be rewritten.
+ *
+ * Only a missing file yields an empty log. One that fails to parse (e.g.
+ * merge conflict markers) or is not a JSON object would otherwise be
+ * rewritten from empty, dropping every entry it recorded; an array root would
+ * also drop the new entry, since `JSON.stringify` omits string keys on arrays.
+ *
+ * @param path - absolute path of the log
+ * @param recovery - what the operator does by hand once the file is fixed
+ * @returns the parsed log, or `{}`
+ * @throws when the file exists but does not hold a JSON object
+ */
+async function readDeploymentLogForUpdate(
+  path: string,
+  recovery: string
+): Promise<Record<string, unknown>> {
+  if (!existsSync(path)) return {}
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(await readFile(path, 'utf8'))
+  } catch (error) {
+    throw new Error(`Cannot parse ${path}; fix it, then ${recovery}`, {
+      cause: error,
+    })
+  }
+  if (!isRecord(parsed))
+    throw new Error(`${path} is not a JSON object; fix it, then ${recovery}`)
+  return parsed
+}
+
+/**
+ * Reads `<network>.diamond.json` for an update, adding whichever of
+ * `LiFiDiamond`, `Facets` and `Periphery` is absent.
+ *
+ * @param path - absolute path of the log
+ * @param recovery - what the operator does by hand once the file is fixed
+ * @returns the log with every section present
+ * @throws when the file cannot be read as a log, or a section is not an object
+ */
+async function readDiamondLogForUpdate(
+  path: string,
+  recovery: string
+): Promise<IDiamondDeploymentLog> {
+  const log = await readDeploymentLogForUpdate(path, recovery)
+  const diamond = log.LiFiDiamond ?? {}
+  if (!isRecord(diamond))
+    throw new Error(
+      `${path}: LiFiDiamond is not an object; fix it, then ${recovery}`
+    )
+  const { Facets = {}, Periphery = {} } = diamond
+  for (const [name, section] of Object.entries({ Facets, Periphery }))
+    if (!isRecord(section))
+      throw new Error(
+        `${path}: LiFiDiamond.${name} is not an object; fix it, then ${recovery}`
+      )
+  return {
+    ...log,
+    LiFiDiamond: { ...diamond, Facets, Periphery },
+  } as IDiamondDeploymentLog
+}
+
+/**
+ * Writes a deployment log, creating its `deployments/` directory if needed.
+ *
+ * @param path - absolute path of the log
+ * @param data - the contents to serialise
+ */
+async function writeDeploymentLog(path: string, data: unknown): Promise<void> {
+  await mkdir(dirname(path), { recursive: true })
+  await writeFile(path, JSON.stringify(data, null, 2) + '\n')
 }
 
 /**
@@ -404,12 +480,28 @@ export async function getContractAddress(
   network: NetworkKey,
   contract: string
 ): Promise<string | null> {
+  return (await findContractAddress(network, contract))?.address ?? null
+}
+
+/**
+ * Finds a contract's recorded address and says whether it came from another
+ * network's log.
+ *
+ * @param network - the network whose logs are searched
+ * @param contract - the contract name to look up
+ * @returns the address and `fromOtherNetwork`, or null when no log records it
+ * @throws when `network` would resolve outside `deployments/`
+ */
+export async function findContractAddress(
+  network: NetworkKey,
+  contract: string
+): Promise<{ address: string; fromOtherNetwork: boolean } | null> {
   const environment = getEnvironment()
   const fileSuffix =
     environment === EnvironmentEnum.production ? '' : 'staging.'
   const roots = getDeploymentRoots()
 
-  const filesToTry: string[] = []
+  const filesToTry: { path: string; fromOtherNetwork: boolean }[] = []
   for (const root of roots) {
     const base = resolve(root, 'deployments')
     for (const target of [
@@ -419,22 +511,21 @@ export async function getContractAddress(
       const relativePath = relative(base, target)
       if (relativePath.startsWith('..') || isAbsolute(relativePath))
         throw new Error(`Invalid network name: ${network}`)
-      filesToTry.push(target)
+      filesToTry.push({ path: target, fromOtherNetwork: false })
     }
   }
   // When staging Tron, mainnet deployment may be the only file
   if (network === 'tronshasta')
     for (const root of roots)
-      filesToTry.push(resolve(root, 'deployments/tron.json'))
+      filesToTry.push({
+        path: resolve(root, 'deployments/tron.json'),
+        fromOtherNetwork: true,
+      })
 
-  for (const deploymentFile of filesToTry) {
-    const deployments = await readJsonFile<Record<string, string>>(
-      deploymentFile
-    )
-    if (deployments) {
-      const address = deployments[contract] || null
-      if (address) return address
-    }
+  for (const { path, fromOtherNetwork } of filesToTry) {
+    const deployments = await readJsonFile<Record<string, string>>(path)
+    const address = deployments?.[contract]
+    if (address) return { address, fromOtherNetwork }
   }
 
   return null
@@ -458,11 +549,8 @@ export async function saveDiamondDeployment(
     `deployments/${network}.diamond.${fileSuffix}json`
   )
 
-  const diamondData = {
-    LiFiDiamond: {
-      Facets: {} as Record<string, { Name: string; Version: string }>,
-      Periphery: {} as Record<string, string>,
-    },
+  const diamondData: IDiamondDeploymentLog = {
+    LiFiDiamond: { Facets: {}, Periphery: {} },
   }
 
   // Add facets with address as key
@@ -472,7 +560,7 @@ export async function saveDiamondDeployment(
       Version: facetInfo.version,
     }
 
-  await Bun.write(diamondFile, JSON.stringify(diamondData, null, 2))
+  await writeDeploymentLog(diamondFile, diamondData)
 }
 
 /**
@@ -491,21 +579,12 @@ export async function getFacetSelectors(
   if (relativePath.startsWith('..') || isAbsolute(relativePath))
     throw new Error(`Invalid facet name: ${facetName}`)
 
-  // Check if artifact exists
-  try {
-    const exists = await Bun.file(artifactPath).exists()
-    if (!exists)
-      throw new Error(
-        `Build artifact not found for ${facetName}. Run 'forge build' first.`
-      )
-  } catch (error) {
+  if (!existsSync(artifactPath))
     throw new Error(
       `Build artifact not found for ${facetName}. Run 'forge build' first.`
     )
-  }
 
-  // Read artifact file
-  const artifact = await Bun.file(artifactPath).json()
+  const artifact = JSON.parse(await readFile(artifactPath, 'utf8'))
 
   if (!artifact.methodIdentifiers)
     throw new Error(`No method identifiers found in ${facetName} artifact`)
@@ -533,43 +612,102 @@ export async function getFacetSelectors(
 }
 
 /**
- * Check if a contract is already deployed and prompt for redeploy
+ * Decides whether a deploy script deploys a contract or reuses the address
+ * recorded for the network.
+ *
+ * @param network - the network being deployed to
+ * @param contractName - the contract to look up
+ * @param mode - `codeMatch` reuses a recorded address holding this checkout's
+ *   build and deploys otherwise; `keepRecorded` reuses any address recorded for
+ *   the network (refusing one with no code) and deploys only when none is; `redeploy` always
+ *   deploys; `proposeOnly` never
+ *   deploys and returns the recorded address for the caller to propose
+ * @returns the recorded address, if any, and whether to deploy
+ * @throws in `proposeOnly` mode when no address is recorded for `network`, when
+ *   the only record is another network's log, or when the build check fails; in
+ *   `codeMatch` mode when the recorded address's code cannot be read
  */
 export async function checkExistingDeployment(
   network: SupportedChain,
   contractName: string,
-  dryRun = false
+  mode: ExistingDeploymentMode
 ): Promise<{
   exists: boolean
   address: string | null
   shouldRedeploy: boolean
 }> {
-  const existingAddress = await getContractAddress(network, contractName)
+  if (mode.kind === 'redeploy') {
+    consola.info(`${contractName}: deploying (${mode.reason})`)
+    return { exists: false, address: null, shouldRedeploy: true }
+  }
 
-  if (existingAddress) {
-    // Always prompt user whether to redeploy (same behavior in both dryRun and non-dryRun)
-    consola.warn(`${contractName} is already deployed at: ${existingAddress}`)
-    const dryRunSuffix = dryRun ? ' (DRY RUN - will simulate)' : ''
-    const shouldRedeploy = await consola.prompt(
-      `Redeploy ${contractName}?${dryRunSuffix}`,
-      {
-        type: 'confirm',
-        initial: false,
-      }
+  if (mode.kind === 'proposeOnly') {
+    const address = await recordedAddressOfThisBuild(
+      network,
+      contractName,
+      mode.assertThisBuild
     )
-
-    return {
-      exists: true,
-      address: existingAddress,
-      shouldRedeploy,
-    }
+    consola.info(`Propose-only: using ${contractName} at ${address}`)
+    return { exists: true, address, shouldRedeploy: false }
   }
 
-  return {
-    exists: false,
-    address: null,
-    shouldRedeploy: true,
+  const found = await findContractAddress(network, contractName)
+  if (!found || found.fromOtherNetwork) {
+    const reason = found
+      ? `recorded for ${network} only through another network's log (${found.address})`
+      : `no address recorded for ${network}`
+    consola.info(`${contractName}: deploying (${reason})`)
+    return { exists: false, address: null, shouldRedeploy: true }
   }
+
+  if (mode.kind === 'keepRecorded') {
+    if (!(await mode.hasCode(found.address)))
+      throw new Error(
+        `${contractName}: the address recorded for ${network} (${found.address}) has no code. ` +
+          `Check the deploy log; name ${contractName} in --only to deploy a new one.`
+      )
+    consola.info(`${contractName}: reusing ${found.address} (${mode.reason})`)
+    return { exists: true, address: found.address, shouldRedeploy: false }
+  }
+
+  const mismatch = await mode.describeMismatch(found.address)
+  if (mismatch) {
+    consola.warn(
+      `${contractName}: deploying (recorded ${found.address} is not this checkout's build: ${mismatch})`
+    )
+    return { exists: true, address: found.address, shouldRedeploy: true }
+  }
+
+  consola.info(
+    `${contractName}: reusing ${found.address} (runtime code matches this checkout's build)`
+  )
+  return { exists: true, address: found.address, shouldRedeploy: false }
+}
+
+async function recordedAddressOfThisBuild(
+  network: SupportedChain,
+  contractName: string,
+  assertThisBuild: (address: string) => Promise<void>
+): Promise<string> {
+  const found = await findContractAddress(network, contractName)
+  if (!found)
+    throw new Error(
+      `--proposeOnly: no ${contractName} address is recorded for ${network}; deploy it first (run without --proposeOnly)`
+    )
+  if (found.fromOtherNetwork)
+    throw new Error(
+      `--proposeOnly: ${contractName} is recorded for ${network} only through another network's log (${found.address}); that address does not exist on ${network} — deploy it there first`
+    )
+  try {
+    await assertThisBuild(found.address)
+  } catch (error: unknown) {
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new Error(
+      `--proposeOnly: could not confirm that ${contractName} at ${found.address} on ${network} is this checkout's build, so nothing was proposed. ${reason}`,
+      { cause: error }
+    )
+  }
+  return found.address
 }
 
 /**
@@ -601,35 +739,16 @@ export async function updateDiamondJson(
       `${network}.diamond.json`
     )
 
-    // Read existing file or create new structure
-    let diamondData: any
-    try {
-      const fileContent = await Bun.file(diamondJsonPath).text()
-      diamondData = JSON.parse(fileContent)
-    } catch {
-      // File doesn't exist or is invalid, create new structure
-      diamondData = {
-        LiFiDiamond: {
-          Facets: {},
-          Periphery: {},
-        },
-      }
-    }
-
-    // Ensure structure exists
-    if (!diamondData.LiFiDiamond)
-      diamondData.LiFiDiamond = {
-        Facets: {},
-        Periphery: {},
-      }
-
-    if (!diamondData.LiFiDiamond.Facets) diamondData.LiFiDiamond.Facets = {}
+    const diamondData = await readDiamondLogForUpdate(
+      diamondJsonPath,
+      `record ${facetName} at ${facetAddress} by hand`
+    )
 
     // Check if facet already exists (by name to avoid duplicates)
     const facets = diamondData.LiFiDiamond.Facets
 
     for (const address in facets)
-      if (facets[address].Name === facetName)
+      if (facets[address]?.Name === facetName)
         if (address === facetAddress) {
           consola.info(`${facetName} already exists in ${network}.diamond.json`)
           return
@@ -647,9 +766,12 @@ export async function updateDiamondJson(
       try {
         version = await getContractVersion(facetName)
       } catch {
-        version = '1.0.0' // Default version if not found
+        // Recorded blank rather than guessed, the way the bash writer does it: the health check
+        // reads this field to decide whether a build is too old to expose a getter, so a guessed
+        // 1.0.0 can exempt a binding from a check that should have failed.
+        version = ''
         consola.warn(
-          `Could not determine version for ${facetName}, using default: ${version}`
+          `Could not determine version for ${facetName}; recording it blank rather than guessing`
         )
       }
 
@@ -660,16 +782,102 @@ export async function updateDiamondJson(
     }
 
     // Write updated file
-    await Bun.write(
-      diamondJsonPath,
-      JSON.stringify(diamondData, null, 2) + '\n'
-    )
+    await writeDeploymentLog(diamondJsonPath, diamondData)
 
     consola.success(`Updated ${network}.diamond.json with ${facetName}`)
-  } catch (error: any) {
-    consola.error(`Failed to update ${network}.diamond.json:`, error.message)
+  } catch (error) {
+    consola.error(
+      `Failed to update ${network}.diamond.json:`,
+      error instanceof Error ? error.message : String(error)
+    )
     // Don't throw - this is not critical for the deployment
   }
+}
+
+/**
+ * Reads the address `<network>.diamond.json` records for a facet name.
+ *
+ * The diamond log is the only place a facet's *identity* survives a redeploy:
+ * on-chain a diamond knows addresses and selectors, never names. An upgrade
+ * resolves the outgoing facet by name here, then asks the loupe what that
+ * address still serves.
+ *
+ * Reads `<network>.diamond.json` only — the same file the three
+ * `updateDiamondJson*` writers produce, and the only diamond log Tron has.
+ * The first deployment root holding one in that shape answers; a file that is
+ * not a diamond log is skipped, not believed and not allowed to block.
+ * EVM networks also carry a `<network>.diamond.staging.json`, written by the
+ * Foundry deploy path; a caller that needs it has to teach this helper about
+ * the environment first.
+ * @param network - The network name
+ * @param facetName - The facet name as recorded, e.g. `EcoFacet`
+ * @returns The recorded address (base58 on Tron), or null when the log has no entry
+ */
+export async function getFacetAddressFromDiamondLog(
+  network: NetworkKey,
+  facetName: string
+): Promise<string | null> {
+  // A file that exists but is not a diamond log does not get to answer for the
+  // network, and does not get to block the root that owns one either: the roots
+  // include the parent workspace, where an unrelated checkout's file can sit in
+  // front of ours. Skip it, and refuse only if no root produced a usable log —
+  // reporting the network as unrecorded would plan a first-registration cut,
+  // which drops the Remove entries whenever the new selectors miss the old ones
+  // entirely, the exact failure the upgrade planner exists to prevent.
+  const unusable: string[] = []
+
+  for (const root of getDeploymentRoots()) {
+    const base = resolve(root, 'deployments')
+    const diamondJsonPath = resolve(base, `${network}.diamond.json`)
+    const relativePath = relative(base, diamondJsonPath)
+    if (relativePath.startsWith('..') || isAbsolute(relativePath))
+      throw new Error(`Invalid network name: ${network}`)
+
+    let contents: string
+    try {
+      contents = await readFile(diamondJsonPath, 'utf8')
+    } catch (error) {
+      // Absent at this root — try the next one.
+      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') continue
+      throw error
+    }
+
+    let parsed: { LiFiDiamond?: { Facets?: Record<string, { Name?: string }> } }
+    try {
+      parsed = JSON.parse(contents)
+    } catch (error) {
+      unusable.push(
+        `${diamondJsonPath} (${(error as Error).message.split('\n')[0]})`
+      )
+      continue
+    }
+
+    // An empty `Facets` object genuinely means "nothing recorded"; a missing one
+    // means the file is not the shape every writer here produces. Arrays are the
+    // same failure wearing an object's typeof — every writer keys Facets by
+    // address, so a list shape would read as "nothing recorded" too.
+    const facets = parsed?.LiFiDiamond?.Facets
+    if (!facets || typeof facets !== 'object' || Array.isArray(facets)) {
+      unusable.push(`${diamondJsonPath} (no LiFiDiamond.Facets object)`)
+      continue
+    }
+
+    // The first root holding a log in that shape owns the answer, entry or not —
+    // the same root a write would land in, per pickDeploymentRootForWrites.
+    for (const [address, entry] of Object.entries(facets))
+      if (entry?.Name === facetName) return address
+
+    return null
+  }
+
+  if (unusable.length > 0)
+    throw new Error(
+      `No readable ${network}.diamond.json — the log is malformed, not empty: ${unusable.join(
+        ', '
+      )}`
+    )
+
+  return null
 }
 
 /**
@@ -692,28 +900,10 @@ export async function updateDiamondJsonBatch(
       `${network}.diamond.json`
     )
 
-    // Read existing file or create new structure
-    let diamondData: any
-    try {
-      const fileContent = await Bun.file(diamondJsonPath).text()
-      diamondData = JSON.parse(fileContent)
-    } catch {
-      diamondData = {
-        LiFiDiamond: {
-          Facets: {},
-          Periphery: {},
-        },
-      }
-    }
-
-    // Ensure structure exists
-    if (!diamondData.LiFiDiamond)
-      diamondData.LiFiDiamond = {
-        Facets: {},
-        Periphery: {},
-      }
-
-    if (!diamondData.LiFiDiamond.Facets) diamondData.LiFiDiamond.Facets = {}
+    const diamondData = await readDiamondLogForUpdate(
+      diamondJsonPath,
+      `record ${facetEntries.map((entry) => entry.name).join(', ')} by hand`
+    )
 
     const facets = diamondData.LiFiDiamond.Facets
     let updatedCount = 0
@@ -723,7 +913,7 @@ export async function updateDiamondJsonBatch(
       // Check if facet already exists by name
       let existingAddress: string | null = null
       for (const address in facets)
-        if (facets[address].Name === entry.name) {
+        if (facets[address]?.Name === entry.name) {
           existingAddress = address
           break
         }
@@ -747,9 +937,11 @@ export async function updateDiamondJsonBatch(
         try {
           version = await getContractVersion(entry.name)
         } catch {
-          version = '1.0.0'
+          // Blank, not guessed — see updateDiamondJson: a guessed version is read back by the
+          // health check as evidence about what the deployed build can answer.
+          version = ''
           consola.warn(
-            `Could not determine version for ${entry.name}, using default: ${version}`
+            `Could not determine version for ${entry.name}; recording it blank rather than guessing`
           )
         }
 
@@ -763,17 +955,17 @@ export async function updateDiamondJsonBatch(
 
     if (updatedCount > 0) {
       // Write updated file
-      await Bun.write(
-        diamondJsonPath,
-        JSON.stringify(diamondData, null, 2) + '\n'
-      )
+      await writeDeploymentLog(diamondJsonPath, diamondData)
 
       consola.success(
         `Updated ${network}.diamond.json with ${updatedCount} facet(s)`
       )
     }
-  } catch (error: any) {
-    consola.error(`Failed to update ${network}.diamond.json:`, error.message)
+  } catch (error) {
+    consola.error(
+      `Failed to update ${network}.diamond.json:`,
+      error instanceof Error ? error.message : String(error)
+    )
     // Don't throw - this is not critical for the deployment
   }
 }
@@ -796,30 +988,10 @@ export async function updateDiamondJsonPeriphery(
       `${network}.diamond.json`
     )
 
-    // Read existing file or create new structure
-    let diamondData: any
-    try {
-      const fileContent = await Bun.file(diamondJsonPath).text()
-      diamondData = JSON.parse(fileContent)
-    } catch {
-      // File doesn't exist or is invalid, create new structure
-      diamondData = {
-        LiFiDiamond: {
-          Facets: {},
-          Periphery: {},
-        },
-      }
-    }
-
-    // Ensure structure exists
-    if (!diamondData.LiFiDiamond)
-      diamondData.LiFiDiamond = {
-        Facets: {},
-        Periphery: {},
-      }
-
-    if (!diamondData.LiFiDiamond.Periphery)
-      diamondData.LiFiDiamond.Periphery = {}
+    const diamondData = await readDiamondLogForUpdate(
+      diamondJsonPath,
+      `record ${contractName} at ${contractAddress} by hand`
+    )
 
     // Update or add periphery contract (simple key-value format)
     const periphery = diamondData.LiFiDiamond.Periphery
@@ -840,32 +1012,67 @@ export async function updateDiamondJsonPeriphery(
     periphery[contractName] = contractAddress
 
     // Write updated file
-    await Bun.write(
-      diamondJsonPath,
-      JSON.stringify(diamondData, null, 2) + '\n'
-    )
+    await writeDeploymentLog(diamondJsonPath, diamondData)
 
     consola.success(
       `Updated ${network}.diamond.json with ${contractName} (Periphery)`
     )
-  } catch (error: any) {
-    consola.error(`Failed to update ${network}.diamond.json:`, error.message)
+  } catch (error) {
+    consola.error(
+      `Failed to update ${network}.diamond.json:`,
+      error instanceof Error ? error.message : String(error)
+    )
     // Don't throw - this is not critical for the deployment
   }
 }
 
 /**
- * Display deployment confirmation prompt
+ * Warns which environment a deploy targets and refuses a production broadcast the
+ * operator has not confirmed with `--skipConfirmation`. Never prompts, so a run
+ * without a terminal cannot hang on it.
+ *
+ * @param environment - the environment the run deploys to
+ * @param network - the network the run deploys to
+ * @param options.skipConfirmation - the run's `--skipConfirmation` flag
+ * @param options.broadcasts - false for a dry run or a propose-only run, which send nothing
+ *   on chain and need no confirmation
+ * @throws on a production run that broadcasts without `--skipConfirmation`
  */
-export async function confirmDeployment(
+export function assertDeploymentConfirmed(
   environment: EnvironmentEnum,
   network: SupportedChain,
-  contracts: string[]
-): Promise<boolean> {
-  const isProduction = environment === EnvironmentEnum.production
+  options: { skipConfirmation: boolean; broadcasts: boolean }
+): void {
   const networkName = network.includes('shasta') ? 'Shasta Testnet' : 'Mainnet'
+  if (environment !== EnvironmentEnum.production) {
+    consola.warn(`This will deploy to ${network} ${networkName} in STAGING!`)
+    return
+  }
 
-  // Use consola.box for deployment plan
+  consola.warn(
+    `WARNING: This will deploy to ${network} ${networkName} in PRODUCTION!`
+  )
+  if (!options.broadcasts || options.skipConfirmation) return
+  throw new Error(
+    `Refusing to broadcast to ${network} in PRODUCTION without --skipConfirmation. Re-run with --skipConfirmation once the plan above is the one you mean to deploy.`
+  )
+}
+
+/**
+ * Prints the deployment plan, then applies `assertDeploymentConfirmed`.
+ *
+ * @param environment - the environment the run deploys to
+ * @param network - the network the run deploys to
+ * @param contracts - the contracts in the plan
+ * @param options - the run's `--skipConfirmation` flag and whether it broadcasts
+ * @throws on a production run that broadcasts without `--skipConfirmation`
+ */
+export function confirmDeployment(
+  environment: EnvironmentEnum,
+  network: SupportedChain,
+  contracts: string[],
+  options: { skipConfirmation: boolean; broadcasts: boolean }
+): void {
   const planContent = contracts
     .map((contract, index) => `${index + 1}. ${contract}`)
     .join('\n')
@@ -878,23 +1085,7 @@ export async function confirmDeployment(
     },
   })
 
-  if (isProduction)
-    consola.warn(
-      `WARNING: This will deploy to ${network} ${networkName} in PRODUCTION!`
-    )
-  else consola.warn(`This will deploy to ${network} ${networkName} in STAGING!`)
-
-  const shouldContinue = await consola.prompt('Do you want to continue?', {
-    type: 'confirm',
-    initial: !isProduction,
-  })
-
-  if (!shouldContinue) {
-    consola.info('Deployment cancelled')
-    return false
-  }
-
-  return true
+  assertDeploymentConfirmed(environment, network, options)
 }
 
 /**
@@ -955,7 +1146,7 @@ export function displayNetworkInfo(
 
   const infoContent = `
 Network: ${networkName}
-RPC URL: ${rpcUrl}
+RPC URL: ${redactUrls(rpcUrl)}
 Environment: ${environmentString}
 Address: ${networkInfo.address}
 Balance: ${networkInfo.balance}

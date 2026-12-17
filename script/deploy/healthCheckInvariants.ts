@@ -23,6 +23,7 @@ import {
   getAddress,
   getContract,
   parseAbi,
+  toFunctionSelector,
   zeroAddress,
   type Address,
   type Hex,
@@ -38,14 +39,34 @@ import { redactUrls } from '../utils/redactUrls'
 import { normalizeSelector } from '../utils/utils'
 
 import {
+  PINNED_CODEHASHES_REPO_PATH,
+  pinnedAddressesByNetwork,
+} from './codehash/pinned-codehashes'
+import {
+  loadDeployLog,
+  versionsAtAddress,
+  type DeployLog,
+} from './healthCheckBehindMain'
+import {
   diffFacets,
   getExpectedFacetNames,
   getProtectedNames,
   cachedSourceContractNames,
   type IFacetRemoval,
+  type IRemovalDiff,
 } from './safe/diamondRemovalDiff'
 import type { IParkedTask } from './safe/parked-tasks'
 import { type IPendingRegistration } from './safe/pending-registrations'
+import {
+  baseSemanticVersion,
+  TARGET_STATE_VERSION_LATEST,
+} from './safe/pinned-target-state'
+import {
+  evaluateAttestableSelectors,
+  parseAttestableSelectors,
+  type IAttestableSelector,
+  type IAttestableSelectorsConfig,
+} from './shared/attestableSelectors'
 import { DAY_MS, SAFE_THRESHOLD } from './shared/constants'
 import {
   evaluateFacetPeripheryCouplings,
@@ -54,14 +75,29 @@ import {
   loadCompiledFacetSelectors,
   resolveLiveFacets,
 } from './shared/facetPeripheryCouplings'
+import { getContractVersion } from './shared/getContractVersion'
+import { sanitizeProvenanceText } from './shared/git-provenance'
 import { getCorePeriphery } from './shared/globalContractLists'
 import {
+  addressesMatch,
   collectImmutableBindingChecks,
+  compareContractVersions,
   isFacetContract,
   isZeroAddressValue,
+  liveVersionPredatingGetter,
+  loadDiamondLog,
+  resolveRegisteredFacetVersion,
   TRON_ZERO_ADDRESS_BASE58,
+  type DiamondFacetLog,
   type IImmutableBindingCheck,
 } from './shared/immutableBindings'
+import {
+  evaluatePeripheryAllowlist,
+  parsePeripheryAllowlistRequirements,
+  peripheryAllowlistRequirementOn,
+  type IPeripheryAllowlistRequirements,
+  type SelectorAllowlistRead,
+} from './shared/peripheryAllowlist'
 import { isRateLimitError } from './shared/rateLimit'
 import { parseTroncastFacetsOutput } from './tron/helpers/parseTroncastFacetsOutput'
 import { getTronCorePeriphery } from './tron/helpers/tronContractLists'
@@ -114,6 +150,10 @@ export interface IHealthCheckGlobalConfig {
   approvedSelectorsForRefundWallet: Array<{ selector: string; name: string }>
   safeOwners: string[]
   whitelistPeripheryFunctions: Record<string, unknown>
+  /** Contract name → networks it is allowlisted on; a contract absent from it is allowlisted everywhere. */
+  whitelistPeripheryNetworks?: Record<string, unknown>
+  /** Selectors AttestedBridgeFacet is expected to dispatch, and where; see `attestableSelectors.ts`. */
+  attestableSelectors?: unknown
 }
 
 /** A single registered facet with its selector list, as read from `LiFiDiamond.facets()`. */
@@ -164,6 +204,23 @@ export interface IHealthCheckContext {
    */
   diamondLogPeripheryNames?: string[]
   /**
+   * Facet address → name and version, from `deployments/<network>.diamond.json`. Undefined = read
+   * from disk (the default); injectable so the version-aware skip is testable without pinning a
+   * test to whatever version the fleet happens to be running.
+   */
+  diamondFacetLog?: DiamondFacetLog
+  /**
+   * `deployments/_deployments_log_file.json`. Undefined = read from disk (the default); injectable
+   * so the queued-upgrade version check is testable without pinning a test to the fleet's log.
+   */
+  deployLog?: DeployLog | null
+  /**
+   * Reads a contract's `@custom:version` from this checkout, which is what a `latest` target
+   * state entry expects. Undefined = read `src/` (the default); injectable so the target-version
+   * comparison is testable without pinning a test to the version the repo happens to be at.
+   */
+  contractSourceVersion?: (contractName: string) => Promise<string>
+  /**
    * Facet name → compiled selector set, used to identify an on-chain facet the deploy log cannot
    * name. Undefined = read from the build output (the default); injectable so both invariants
    * that consume it are testable without a Foundry build.
@@ -189,6 +246,12 @@ export interface IHealthCheckContext {
   pendingRegistrations?:
     | Map<string, Map<string, IPendingRegistration[]>>
     | { unreachable: string }
+  /**
+   * Lowercased network → the pinned `BridgeCommitmentLedger` address, or why the pinned-codehash
+   * file could not be read. Undefined = read the file (the default); injectable so the
+   * `bridge-attester-pinned` invariant is testable without pinning a test to the committed file.
+   */
+  pinnedLedgerAddresses?: ReadonlyMap<string, string> | { unreadable: string }
   errors: string[]
   warnings: string[]
   logError: (msg: string) => void
@@ -308,9 +371,6 @@ export const CORE_FACET_EXEMPTIONS: ICoreFacetExemption[] = [
       'avalanche',
       'basesepolia',
       'berachain',
-      'blast',
-      'bob',
-      'boba',
       'celo',
       'cronos',
       'etherlink',
@@ -319,23 +379,19 @@ export const CORE_FACET_EXEMPTIONS: ICoreFacetExemption[] = [
       'fraxtal',
       'fuse',
       'gnosis',
-      'gravity',
       'hemi',
       'hyperevm',
       'immutablezkevm',
       'injective',
       'ink',
       'kaia',
-      'lens',
       'linea',
-      'lisk',
       'mantle',
       'metis',
       'mode',
       'monad',
       'morph',
       'nibiru',
-      'opbnb',
       'optimismsepolia',
       'plasma',
       'plume',
@@ -349,7 +405,6 @@ export const CORE_FACET_EXEMPTIONS: ICoreFacetExemption[] = [
       'stable',
       'telos',
       'tempo',
-      'tron',
       'tronshasta',
       'unichain',
       'vana',
@@ -1181,11 +1236,6 @@ async function readPeripheryRegistryUncached(
   return address === zeroAddress ? null : getAddress(address)
 }
 
-/** Network keys compose into a path, so anything outside this shape is refused outright. */
-function isValidNetworkName(name: string): boolean {
-  return /^[A-Za-z0-9_-]+$/.test(name)
-}
-
 /**
  * Read the periphery names recorded in `deployments/<network>.diamond.json`.
  *
@@ -1197,22 +1247,7 @@ function isValidNetworkName(name: string): boolean {
  * @returns the recorded periphery names, or an empty list when the log cannot be read
  */
 function loadDiamondLogPeripheryNames(networkLower: string): string[] {
-  if (!isValidNetworkName(networkLower)) return []
-  const deploymentsDir = path.resolve(process.cwd(), 'deployments')
-  const logPath = path.resolve(deploymentsDir, `${networkLower}.diamond.json`)
-  const relativeToDir = path.relative(deploymentsDir, logPath)
-  if (relativeToDir.startsWith('..') || path.isAbsolute(relativeToDir))
-    return []
-  if (!existsSync(logPath)) return []
-
-  try {
-    const parsed = JSON.parse(readFileSync(logPath, 'utf8')) as {
-      LiFiDiamond?: { Periphery?: Record<string, string> }
-    }
-    return Object.keys(parsed.LiFiDiamond?.Periphery ?? {})
-  } catch {
-    return []
-  }
+  return Object.keys(loadDiamondLog(networkLower)?.Periphery ?? {})
 }
 
 /**
@@ -1244,7 +1279,7 @@ function tryGetAddress(value: string): Address | null {
  */
 export function isDeterministicReadFailure(error: unknown): boolean {
   const seen = new Set<unknown>()
-  for (let current = error; current && !seen.has(current); ) {
+  for (let current = error; current && !seen.has(current);) {
     seen.add(current)
     const candidate = current as {
       name?: unknown
@@ -1296,12 +1331,12 @@ function report(
 /**
  * Read one PeripheryRegistry entry through the run-wide cache on `ctx`.
  *
- * Registry state does not change during a run, but four invariants now probe overlapping name
+ * Registry state does not change during a run, but several invariants probe overlapping name
  * sets; uncached that multiplies the RPC reads per network and feeds the rate limits that degrade
  * other checks. The promise is cached before it settles so concurrent invariants share one
  * in-flight read, and a failed read is evicted so a retry reaches the RPC again.
  */
-async function readPeripheryRegistry(
+export async function readPeripheryRegistry(
   name: string,
   ctx: IHealthCheckContext
 ): Promise<string | null> {
@@ -1353,6 +1388,259 @@ async function resolvePeripheryAddress(
 }
 
 /**
+ * Read `isContractSelectorWhitelisted(address, selector)` from the diamond for each selector.
+ *
+ * @param ctx - the health-check context (diamond address and client)
+ * @param address - the contract address to ask about (hex on EVM, base58 on Tron)
+ * @param selectors - the selectors to ask about
+ * @returns each selector's answer or failure, plus the first thrown error so the caller can
+ *   classify it as deterministic or transient
+ */
+async function readSelectorAllowlist(
+  ctx: IHealthCheckContext,
+  address: string,
+  selectors: readonly Hex[]
+): Promise<{
+  answers: Map<Hex, SelectorAllowlistRead>
+  firstError: unknown
+}> {
+  const answers = new Map<Hex, SelectorAllowlistRead>()
+  let firstError: unknown
+  const record = (selector: Hex, error: unknown): void => {
+    firstError ??= error
+    answers.set(selector, {
+      failed: error instanceof Error ? error.message : String(error),
+    })
+  }
+
+  if (ctx.isTron) {
+    const { tronWeb } = ctx
+    if (!tronWeb) {
+      for (const selector of selectors)
+        record(selector, new Error('no Tron client configured'))
+      return { answers, firstError }
+    }
+    for (const selector of selectors)
+      try {
+        answers.set(
+          selector,
+          await callTronContractBoolean(
+            tronWeb,
+            ctx.diamondAddress,
+            'isContractSelectorWhitelisted(address,bytes4)',
+            [
+              { type: 'address', value: address },
+              { type: 'bytes4', value: selector },
+            ],
+            'function isContractSelectorWhitelisted(address,bytes4) external view returns (bool)'
+          )
+        )
+      } catch (error: unknown) {
+        record(selector, error)
+      }
+    return { answers, firstError }
+  }
+
+  const { publicClient } = ctx
+  if (!publicClient) {
+    for (const selector of selectors)
+      record(selector, new Error('no EVM client configured'))
+    return { answers, firstError }
+  }
+  const manager = getContract({
+    address: ctx.diamondAddress as Address,
+    abi: parseAbi([
+      'function isContractSelectorWhitelisted(address,bytes4) external view returns (bool)',
+    ]),
+    client: publicClient,
+  })
+  const results = await Promise.allSettled(
+    selectors.map((selector) =>
+      manager.read.isContractSelectorWhitelisted([address as Address, selector])
+    )
+  )
+  selectors.forEach((selector, index) => {
+    const result = results[index]
+    if (result?.status === 'fulfilled') answers.set(selector, result.value)
+    else record(selector, result?.reason ?? 'no result')
+  })
+  return { answers, firstError }
+}
+
+/** Registry name of the attester `AttestedBridgeFacet` reports bridge calls to. */
+const BRIDGE_ATTESTER = 'BridgeAttester'
+
+/** The externally built contract registered under `BridgeAttester`, as the pinned file names it. */
+const BRIDGE_COMMITMENT_LEDGER = 'BridgeCommitmentLedger'
+
+/**
+ * Read the pinned `BridgeCommitmentLedger` address per network from the pinned-codehash file.
+ *
+ * @param file - absolute path of the pinned-codehash file
+ * @returns Lowercased network → checksummed address, or `unreadable` naming the path and the
+ *   read or parser message when the file is missing or malformed
+ */
+export function loadPinnedLedgerAddresses(
+  file: string
+): ReadonlyMap<string, string> | { unreadable: string } {
+  try {
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as Record<
+      string,
+      unknown
+    >
+    return pinnedAddressesByNetwork(raw, BRIDGE_COMMITMENT_LEDGER)
+  } catch (error: unknown) {
+    const reason = error instanceof Error ? error.message : String(error)
+    return { unreadable: `${file}: ${reason}` }
+  }
+}
+
+/**
+ * Read `getWhitelistedSelectorsForContract(address)` from the diamond.
+ *
+ * @param ctx - the health-check context (diamond address and client)
+ * @param address - the contract to ask about (hex on EVM, base58 on Tron)
+ * @returns the selectors the diamond allowlists for `address`
+ * @throws when no client is configured or the read fails
+ */
+async function readWhitelistedSelectors(
+  ctx: IHealthCheckContext,
+  address: string
+): Promise<readonly string[]> {
+  if (ctx.isTron) {
+    if (!ctx.tronRpcUrl) throw new Error('no Tron RPC URL configured')
+    const output = await callTronContract(
+      ctx.diamondAddress,
+      'getWhitelistedSelectorsForContract(address)',
+      [address],
+      'bytes4[]',
+      ctx.tronRpcUrl
+    )
+    return parseTroncastArrayOutput(output).map(String)
+  }
+
+  if (!ctx.publicClient) throw new Error('no EVM client configured')
+  const manager = getContract({
+    address: ctx.diamondAddress as Address,
+    abi: parseAbi([
+      'function getWhitelistedSelectorsForContract(address) external view returns (bytes4[])',
+    ]),
+    client: ctx.publicClient,
+  })
+  return manager.read.getWhitelistedSelectorsForContract([address as Address])
+}
+
+/** `AttestedBridgeFacet`'s own selectors, which the contract never lets be attestable. */
+const ATTESTED_BRIDGE_GATEWAY_SELECTORS: ReadonlySet<Hex> = new Set([
+  toFunctionSelector('startBridgeAttested(bytes,bytes)'),
+  toFunctionSelector('setAttestableSelector(bytes4,bool)'),
+  toFunctionSelector('isAttestableSelector(bytes4)'),
+])
+const IS_ATTESTABLE_SELECTOR = toFunctionSelector(
+  'isAttestableSelector(bytes4)'
+)
+
+/**
+ * Check the diamond's attestable selectors against `config/global.json` → `attestableSelectors`.
+ *
+ * The mapping cannot be listed on chain, so every selector the diamond routes is probed, plus each
+ * listed one: that covers every flag the gateway could act on, and a listed flag whose selector
+ * has since left the diamond. A flag on a selector that is neither routed nor listed is harmless
+ * (the gateway reverts `FunctionDoesNotExist`) and is not looked for.
+ */
+async function checkAttestableSelectors(
+  ctx: IHealthCheckContext
+): Promise<void> {
+  if (ctx.onChainFacets.length === 0) {
+    ctx.logWarn(
+      'On-chain facet list unavailable - attestable selectors not checked'
+    )
+    return
+  }
+  const routedTo = new Map<Hex, string>()
+  for (const facet of ctx.onChainFacets)
+    for (const selector of facet.selectors)
+      routedTo.set(selector.toLowerCase() as Hex, facet.address)
+  if (!routedTo.has(IS_ATTESTABLE_SELECTOR)) {
+    consola.info('AttestedBridgeFacet is not cut - nothing to check')
+    return
+  }
+  if (ctx.isTron || !ctx.publicClient) {
+    ctx.logWarn(
+      'AttestedBridgeFacet is cut, but its selectors are checked on EVM networks only'
+    )
+    return
+  }
+
+  let config: IAttestableSelectorsConfig
+  try {
+    config = parseAttestableSelectors(ctx.globalConfig.attestableSelectors)
+  } catch (error: unknown) {
+    ctx.logError(`config/global.json: ${String(error)}`)
+    return
+  }
+  const expected: ReadonlyMap<Hex, IAttestableSelector> = config.networks.has(
+    ctx.networkLower
+  )
+    ? config.selectors
+    : new Map()
+  const probed = new Set<Hex>(
+    [...routedTo.keys()].filter(
+      (selector) => !ATTESTED_BRIDGE_GATEWAY_SELECTORS.has(selector)
+    )
+  )
+  for (const selector of expected.keys()) probed.add(selector)
+
+  const gateway = getContract({
+    address: ctx.diamondAddress as Address,
+    abi: parseAbi([
+      'function isAttestableSelector(bytes4) external view returns (bool)',
+    ]),
+    client: ctx.publicClient,
+  })
+  let enabled: Map<Hex, boolean>
+  try {
+    // Concurrent so the client's multicall batching folds them into a few round-trips.
+    const selectors = [...probed]
+    const answers = await Promise.all(
+      selectors.map((selector) => gateway.read.isAttestableSelector([selector]))
+    )
+    enabled = new Map(
+      selectors.map((selector, i) => [selector, answers[i] === true])
+    )
+  } catch (error: unknown) {
+    report(
+      ctx,
+      error,
+      `could not read isAttestableSelector: ${redactUrls(String(error))}`
+    )
+    return
+  }
+
+  const { errors, warnings } = evaluateAttestableSelectors({
+    expected,
+    enabled,
+    routedTo,
+    deployedContracts: Object.fromEntries(
+      Object.entries(ctx.deployedContracts).map(([name, address]) => [
+        name,
+        String(address),
+      ])
+    ),
+  })
+  for (const message of errors) ctx.logError(message)
+  for (const message of warnings) ctx.logWarn(message)
+  if (errors.length === 0 && warnings.length === 0) {
+    const checked = [...expected.keys()].filter(
+      (selector) => routedTo.has(selector) || enabled.get(selector)
+    ).length
+    consola.success(
+      `Attestable selectors match config (${checked} expected, ${probed.size} probed)`
+    )
+  }
+}
+
+/**
  * Facets that are routed by the diamond but should no longer exist: absent from
  * target state, not on the never-remove allowlist, and with no `.sol` source left
  * under `src/` — i.e. deprecated by `/deprecate-contract` whose removal never
@@ -1373,7 +1661,55 @@ async function resolvePeripheryAddress(
  * @returns The deprecated-but-routed facets, each with the selectors the loupe
  *   currently routes to it.
  */
-export function findDeprecatedLiveFacets(params: {
+export function findDeprecatedLiveFacets(
+  params: ILiveFacetDiffParams
+): IFacetRemoval[] {
+  return diffKnownLiveFacets(params)?.removals ?? []
+}
+
+/** A facet the diamond routes and the deploy log names, but target state does not list. */
+export interface IUntargetedLiveFacet {
+  name: string
+  address: string
+  /** On the never-remove allowlist (core facet / diamond machinery). */
+  isCore: boolean
+}
+
+/**
+ * Facets that are routed by the diamond, named by the deploy log and still have
+ * source under `src/`, yet have no key in the network's target state — the live
+ * deployment is ahead of what target state declares. The complement of
+ * {@link findDeprecatedLiveFacets}, which covers the source-gone case.
+ *
+ * Same `[]`-when-no-entry and unnamed-address rules as {@link findDeprecatedLiveFacets}.
+ *
+ * @param params - See {@link findDeprecatedLiveFacets}.
+ * @returns The untargeted facets with their deploy-log address (the one the loupe routes them
+ *   at, in the deploy log's spelling), core facets included.
+ */
+export function findUntargetedLiveFacets(
+  params: ILiveFacetDiffParams
+): IUntargetedLiveFacet[] {
+  const diff = diffKnownLiveFacets(params)
+  if (!diff) return []
+  const addressOf = (name: string): string =>
+    String(params.deployedContracts[name])
+  return [
+    ...diff.driftDetected.map((name) => ({
+      name,
+      address: addressOf(name),
+      isCore: false,
+    })),
+    ...diff.targetStateMissingProtected.map((name) => ({
+      name,
+      address: addressOf(name),
+      isCore: true,
+    })),
+  ]
+}
+
+/** Inputs shared by the live-facet-vs-target-state diffs. */
+export interface ILiveFacetDiffParams {
   networkLower: string
   environment: EnvironmentEnum
   onChainFacets: IOnChainFacet[]
@@ -1381,9 +1717,13 @@ export function findDeprecatedLiveFacets(params: {
   expectedNames: Set<string> | undefined
   protectedNames: Set<string>
   sourceNames: Set<string>
-}): IFacetRemoval[] {
+}
+
+function diffKnownLiveFacets(
+  params: ILiveFacetDiffParams
+): IRemovalDiff | undefined {
   const { expectedNames } = params
-  if (!expectedNames) return []
+  if (!expectedNames) return undefined
 
   const addressToName: Record<string, string> = {}
   for (const [name, address] of Object.entries(params.deployedContracts))
@@ -1406,7 +1746,7 @@ export function findDeprecatedLiveFacets(params: {
     // (`cleanUpProdDiamond`) computes the real held-back set anyway.
     activeSelectors: new Set<string>(),
     sourceNames: params.sourceNames,
-  }).removals
+  })
 }
 
 /**
@@ -1575,8 +1915,8 @@ async function readAddressGetter(
     // parseTronAddressOutput returns the last non-diagnostic line, so unexpected tooling output
     // that still exits 0 would arrive here as a "value". Throwing keeps that an unverified
     // warning instead of an error-severity mismatch against a line of prose.
-    // A zero address in any encoding is a real answer the caller must report as an error, so
-    // it passes the shape check; anything else non-base58 is unusable output.
+    // A zero address in any encoding is a real answer for the caller to judge, so it passes the
+    // shape check; anything else non-base58 is unusable output.
     if (
       !isZeroAddressValue(parsed) &&
       (!parsed.startsWith('T') || parsed.length !== 34)
@@ -1592,6 +1932,13 @@ async function readAddressGetter(
   })
   return getAddress(value as Address)
 }
+
+/**
+ * The two error shapes that mean "this build has no such function": a revert, and viem's
+ * zero-data error when the call returns "0x". An unreachable RPC matches neither, which is the
+ * point — both callers have to tell a build that cannot answer from a node that did not.
+ */
+const ABSENT_FUNCTION_ERROR_PATTERN = /revert|returned no data/i
 
 /**
  * Read a binding's value, falling back to earlier names of the same getter when the current one
@@ -1614,11 +1961,8 @@ async function readBindingValue(
     }
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error)
-    // Two error shapes mean "this build has no such function": a revert, and viem's zero-data
-    // error when the call returns "0x". Matching only reverts skips the fallback for the second,
-    // leaving the binding unverified. An unreachable RPC matches neither and must not retry.
     if (
-      !/revert|returned no data/i.test(message) ||
+      !ABSENT_FUNCTION_ERROR_PATTERN.test(message) ||
       check.legacyGetters.length === 0
     )
       throw error
@@ -1681,6 +2025,123 @@ async function resolveBindingTargetAddress(
 }
 
 /**
+ * The registered addresses at which the diamond serves a facet: each one the diamond log names it
+ * at, plus its deploy-log address when the diamond registers that one.
+ *
+ * @remarks The deploy-log address is what surfaces a facet the diamond log does not record at
+ *   all: it is live, but its version is unknown, and that has to be reported rather than read as
+ *   "not registered". Only registered addresses count, so a log entry the diamond no longer
+ *   serves never answers for the facet.
+ * @param contractName - facet name as the target state spells it
+ * @param ctx - the network being evaluated, with `onChainFacets` populated
+ * @param log - the network's diamond facet log
+ * @returns the registered addresses, empty when the diamond does not serve the facet
+ */
+function registeredFacetAddresses(
+  contractName: string,
+  ctx: IHealthCheckContext,
+  log: DiamondFacetLog
+): string[] {
+  const deployedAddress = ctx.deployedContracts[contractName]
+  const loggedAddresses = Object.entries(log)
+    .filter(([, entry]) => entry?.Name === contractName)
+    .map(([address]) => address)
+  if (deployedAddress) loggedAddresses.push(String(deployedAddress))
+
+  return ctx.onChainFacets
+    .map((facet) => facet.address)
+    .filter((registered) =>
+      loggedAddresses.some((address) => addressesMatch(address, registered))
+    )
+}
+
+/** The version a target-state entry expects, and how to name it in a warning. */
+type TargetFacetVersion =
+  | { version: string; label: string }
+  | { unresolvedReason: string }
+
+/**
+ * Resolve the version a target-state entry expects: a pin as written, `latest` as the contract's
+ * `@custom:version` in this checkout.
+ *
+ * @param contractName - facet name as the target state spells it
+ * @param declared - the target-state value, `latest` or a pin
+ * @param ctx - the network being evaluated
+ * @returns the expected version, or why `latest` could not be resolved
+ */
+async function resolveTargetFacetVersion(
+  contractName: string,
+  declared: string,
+  ctx: IHealthCheckContext
+): Promise<TargetFacetVersion> {
+  if (declared !== TARGET_STATE_VERSION_LATEST)
+    return { version: declared, label: `${declared} (pinned)` }
+
+  try {
+    const version = await (ctx.contractSourceVersion ?? getContractVersion)(
+      contractName
+    )
+    return { version, label: `${version} (latest)` }
+  } catch (error: unknown) {
+    return {
+      unresolvedReason: error instanceof Error ? error.message : String(error),
+    }
+  }
+}
+
+/**
+ * Report how one registered facet's live version stands against its target.
+ *
+ * @remarks The text names the contract and both versions but never the network or the address,
+ *   so the same drift reads identically on every chain. The fleet digest masks version digits,
+ *   so it merges per contract and direction; only the run log keeps the versions apart.
+ * @param ctx - the network being evaluated
+ * @param contractName - facet name as the target state spells it
+ * @param liveVersion - the version the diamond log records at the registered address, if any
+ * @param target - the resolved target version
+ * @param isUpgradeQueued - consulted only for a behind facet: true when a queued timelock
+ *   diamondCut registers the facet's deploy-log address and the master deploy log records that
+ *   address at the target's base version, which turns the warning into expected-pending
+ * @returns true when the live version equals the target
+ */
+async function reportFacetVersionDrift(
+  ctx: IHealthCheckContext,
+  contractName: string,
+  liveVersion: string | null,
+  target: { version: string; label: string },
+  isUpgradeQueued: () => Promise<boolean>
+): Promise<boolean> {
+  if (liveVersion === null) {
+    ctx.logWarn(
+      `${contractName} is registered but the diamond log records no version for it — cannot compare against target ${target.label}`
+    )
+    return false
+  }
+
+  const versions = `live ${liveVersion}, target ${target.label}`
+  // A build suffix (2.1.3-tron) marks a variant of its base release, so bases are compared, as
+  // the deploy guard and the sign-time gate do. Null is "no ordering", never equality: a version
+  // nobody can order is unverified drift.
+  const order = compareContractVersions(
+    baseSemanticVersion(liveVersion),
+    baseSemanticVersion(target.version)
+  )
+  if (order === null)
+    ctx.logWarn(
+      `${contractName} version cannot be compared against the target state: ${versions}`
+    )
+  else if (order < 0) {
+    if (await isUpgradeQueued())
+      consola.info(
+        `${contractName} is behind the target state (${versions}) — expected-pending: an upgrade is queued in the timelock`
+      )
+    else ctx.logWarn(`${contractName} is behind the target state: ${versions}`)
+  } else if (order > 0)
+    ctx.logWarn(`${contractName} is ahead of the target state: ${versions}`)
+  return order === 0
+}
+
+/**
  * Scheduled-but-unexecuted registrations fleet-wide, fetched once per process and
  * grouped by network. Same shape, sharing and failure handling as
  * {@link fetchOpenParkedAddressesByNetwork}: one read serves every network in the
@@ -1698,9 +2159,8 @@ function fetchPendingRegistrationsByNetwork(): Promise<
 > {
   return (pendingRegistrationsPromise ??= (async () => {
     try {
-      const { listPendingRegistrationsByNetwork } = await import(
-        './safe/pending-registrations'
-      )
+      const { listPendingRegistrationsByNetwork } =
+        await import('./safe/pending-registrations')
       return await listPendingRegistrationsByNetwork()
     } catch (error: unknown) {
       pendingRegistrationsPromise = undefined
@@ -1754,6 +2214,27 @@ async function resolvePendingRegistrations(
     if (matching.length > 0) forDiamond.set(address, matching)
   }
   return forDiamond
+}
+
+/**
+ * Names a `safeOwners` entry that cannot be used, for an operator to read.
+ *
+ * Carries the position and the length rather than relying on the rendering being visible:
+ * sanitising strips most invisible characters but not all of them (a zero-width joiner and
+ * a Hangul filler both survive it and occupy no width), and a value that renders blank is
+ * indistinguishable from the next one inside a comma-joined list. Position and length
+ * identify the line to fix whatever the characters are.
+ * @param entry - the unusable entry, whatever it held
+ * @param index - its position in `safeOwners`, as an operator counts them
+ * @returns A control-character-free description that identifies the entry
+ */
+const describeConfigEntry = (entry: unknown, index: number): string => {
+  const raw = String(entry)
+  const size = `${raw.length} char${raw.length === 1 ? '' : 's'}`
+  const rendered = sanitizeProvenanceText(raw)
+  return rendered === ''
+    ? `entry ${index} (nothing printable, ${size})`
+    : `entry ${index} "${rendered}" (${size})`
 }
 
 /**
@@ -2207,7 +2688,17 @@ export const HEALTH_CHECK_INVARIANTS: IHealthCheckInvariant[] = [
         // Not present on this chain — nothing to compare.
         if (!address) continue
 
-        if (!check.expectedAddress) {
+        // `allowToDeployWithZeroAddress` makes a zero binding a declared value rather than drift,
+        // so an explicit zero is an expectation to assert. An absent key is one too: whichever
+        // overload the deploy script used, no deploy can have produced a non-zero binding from a
+        // key config does not carry. A config file that could not be read states neither.
+        const expectsZeroAddress =
+          check.zeroAddressAllowed &&
+          check.configFileLoaded &&
+          (check.expectedAddress === null ||
+            isZeroAddressValue(check.expectedAddress))
+
+        if (!check.expectedAddress && !expectsZeroAddress) {
           ctx.logWarn(
             `${check.contractName} is deployed but ${check.configFileName} has no ${check.resolvedKeyInConfigFile} value for this network — cannot verify ${check.getter}()`
           )
@@ -2218,18 +2709,21 @@ export const HEALTH_CHECK_INVARIANTS: IHealthCheckInvariant[] = [
         // only known to be non-empty strings, so a malformed one throws here — folding that
         // into the read's catch would report a broken config entry as an unverified binding
         // and let this error-severity check pass on exactly the drift it exists to catch.
-        let expectedValue: string
-        try {
-          expectedValue =
-            ctx.isTron && tronWeb
-              ? ensureTronAddress(check.expectedAddress, tronWeb)
-              : getAddress(check.expectedAddress as Address)
-        } catch {
-          ctx.logError(
-            `${check.configFileName} ${check.resolvedKeyInConfigFile} is not a valid address (${check.expectedAddress}), so ${check.contractName}.${check.getter}() cannot be verified`
-          )
-          continue
-        }
+        // A zero expectation skips normalization: `isZeroAddressValue` already answers in every
+        // encoding a read can return, including both Tron ones.
+        let expectedValue: string | null = null
+        if (!expectsZeroAddress)
+          try {
+            expectedValue =
+              ctx.isTron && tronWeb
+                ? ensureTronAddress(check.expectedAddress as string, tronWeb)
+                : getAddress(check.expectedAddress as Address)
+          } catch {
+            ctx.logError(
+              `${check.configFileName} ${check.resolvedKeyInConfigFile} is not a valid address (${check.expectedAddress}), so ${check.contractName}.${check.getter}() cannot be verified`
+            )
+            continue
+          }
 
         try {
           const { value: onChainValue, getterUsed } = await readBindingValue(
@@ -2242,7 +2736,21 @@ export const HEALTH_CHECK_INVARIANTS: IHealthCheckInvariant[] = [
           // build they differ, and the reader needs to know which contract version was read.
           const readLabel = `${check.contractName}.${getterUsed}()`
 
-          if (isZeroAddressValue(onChainValue))
+          const bindingIsZero = isZeroAddressValue(onChainValue)
+
+          if (expectsZeroAddress && bindingIsZero)
+            consola.success(
+              `${readLabel} is the zero address, as ${check.configFileName} declares`
+            )
+          else if (expectsZeroAddress)
+            ctx.logError(
+              `${readLabel} is ${onChainValue} but ${
+                check.expectedAddress === null
+                  ? `${check.configFileName} carries no ${check.resolvedKeyInConfigFile} value for this network`
+                  : `${check.configFileName} ${check.resolvedKeyInConfigFile} is the zero address`
+              }`
+            )
+          else if (bindingIsZero)
             ctx.logError(
               `${readLabel} is the zero address, expected ${expectedValue} from ${check.configFileName} ${check.resolvedKeyInConfigFile}`
             )
@@ -2257,19 +2765,179 @@ export const HEALTH_CHECK_INVARIANTS: IHealthCheckInvariant[] = [
               }`
             )
         } catch (error: unknown) {
-          // A revert here usually means the live build predates a rename of the getter, so the
-          // binding stays unverified rather than wrong — say so, because a bare read failure
-          // reads like a transient RPC blip instead of a hole in this check's coverage.
+          const rawMessage =
+            error instanceof Error ? error.message : String(error)
           const errorMessage = redactUrls(
-            (error instanceof Error ? error.message : String(error)).split(
-              '\n'
-            )[0] ?? 'unknown error'
+            rawMessage.split('\n')[0] ?? 'unknown error'
           )
+
+          // The one revert this does not report: a build the deploy log records as older than the
+          // version that introduced the getter has no such function, so its revert describes a
+          // pending upgrade rather than anything wrong with this chain's config. Classified here
+          // rather than skipping the read, because `Version` in the diamond log is what this repo
+          // wrote at cut time, not what is deployed — a stale checkout or a hand-edited entry can
+          // label a live address older than its bytecode, and skipping on that would retire an
+          // error-severity binding check silently. A build that answers is still compared either
+          // way; only its revert is reclassified. Transient RPC failures are not reverts and keep
+          // warning, whatever the log says about the version.
+          const versionPredatingGetter = ABSENT_FUNCTION_ERROR_PATTERN.test(
+            rawMessage
+          )
+            ? liveVersionPredatingGetter(
+                check,
+                address,
+                ctx.networkLower,
+                ctx.diamondFacetLog
+              )
+            : null
+          if (versionPredatingGetter !== null) {
+            consola.info(
+              `${check.contractName}.${check.getter}() reverted and is not reported: ${address} is v${versionPredatingGetter}, and the getter arrived in v${check.getterSinceVersion}`
+            )
+            continue
+          }
+
+          // Every other failure stays a finding. A revert usually means the live build predates
+          // a rename of the getter, so the binding is unverified rather than wrong — say so,
+          // because a bare read failure reads like a transient RPC blip instead of a hole in
+          // this check's coverage.
           ctx.logWarn(
             `${check.contractName}.${check.getter}() left unverified — read failed: ${errorMessage}`
           )
         }
       }
+    },
+  },
+  {
+    name: 'facet-versions-match-target-state',
+    description:
+      'Every target-state facet the diamond registers runs the version the target state expects',
+    // Warning, not error: most of the fleet runs facets behind target today, and an error gate
+    // would turn nearly every network red on day one over a rollout backlog nobody can close in
+    // the same change. Revisit once the backlog is small, with a reviewed exemption list.
+    severity: 'warning',
+    scope: { environments: ['production'] },
+    readsOnChainFacets: true,
+    remediation:
+      'Behind: roll the target version out to this network. Ahead: the live build is newer than the target — correct the pin in _targetState.json, or land the source bump that build came from. Unverifiable: re-sync deployments/<network>.diamond.json from the loupe, or fix the version it cannot order.',
+    run: async (ctx) => {
+      // The two sides of the comparison come from different places on purpose: the live version is
+      // the diamond log's entry at the address the diamond registers, and the target is what the
+      // target state allows. Without this check a network can run a build several versions behind
+      // while every other invariant stays green.
+      const targets = Object.entries(
+        ctx.targetState[ctx.networkLower]?.production?.LiFiDiamond ?? {}
+      ).filter(([contractName]) => isFacetContract(contractName))
+      if (targets.length === 0) return
+
+      if (ctx.onChainFacets.length === 0) {
+        ctx.logWarn(
+          'On-chain facet list unavailable — facet versions not compared against the target state'
+        )
+        return
+      }
+      const log =
+        ctx.diamondFacetLog ?? loadDiamondLog(ctx.networkLower)?.Facets ?? null
+      if (log === null) {
+        ctx.logWarn(
+          'Diamond log unavailable — facet versions not compared against the target state'
+        )
+        return
+      }
+
+      // A rollout PR moves the target before its cut executes, so a behind facet whose target
+      // build a queued diamondCut already registers is waiting, not drifting. Resolved once, and
+      // only when something is behind, so a network at target never touches the queue.
+      let scheduled:
+        | Map<string, IPendingRegistration[]>
+        | { unreachable: string }
+        | undefined
+      let unreachableReason: string | undefined
+      const isUpgradeQueued = async (
+        contractName: string,
+        liveAddress: string,
+        targetVersion: string
+      ): Promise<boolean> => {
+        scheduled ??= await resolvePendingRegistrations(ctx)
+        if (!(scheduled instanceof Map)) {
+          unreachableReason = scheduled.unreachable
+          return false
+        }
+        const deployed = ctx.deployedContracts[contractName]
+        if (!deployed) return false
+        // A deploy log still naming the live build never logged the target one, so a queued cut
+        // of that address would re-register the build that is behind.
+        if (addressesMatch(String(deployed), liveAddress)) return false
+        const isCutQueued =
+          scheduled
+            .get(String(deployed).toLowerCase())
+            ?.some((record) => record.kind === 'facet-cut') ?? false
+        if (!isCutQueued) return false
+        // A cut queued before the target moved on would land a build that is still behind, and
+        // the sign-time gate may refuse it, so only a queued build at the target version waits.
+        return versionsAtAddress(
+          ctx.deployLog === undefined ? loadDeployLog() : ctx.deployLog,
+          contractName,
+          ctx.networkLower,
+          String(deployed)
+        ).some(
+          (queuedVersion) =>
+            compareContractVersions(
+              baseSemanticVersion(queuedVersion),
+              baseSemanticVersion(targetVersion)
+            ) === 0
+        )
+      }
+
+      let matching = 0
+      for (const [contractName, declared] of targets) {
+        // An unregistered target-state facet is facets-registered's finding, not this one's.
+        const addresses = registeredFacetAddresses(contractName, ctx, log)
+        if (addresses.length === 0) continue
+
+        const target = await resolveTargetFacetVersion(
+          contractName,
+          declared,
+          ctx
+        )
+        if ('unresolvedReason' in target) {
+          ctx.logWarn(
+            `${contractName} version cannot be compared against the target state: target is ${declared} but ${target.unresolvedReason}`
+          )
+          continue
+        }
+
+        for (const address of addresses) {
+          const liveVersion = resolveRegisteredFacetVersion(
+            contractName,
+            ctx.networkLower,
+            address,
+            log
+          )
+          if (
+            await reportFacetVersionDrift(
+              ctx,
+              contractName,
+              liveVersion,
+              target,
+              () => isUpgradeQueued(contractName, address, target.version)
+            )
+          )
+            matching++
+        }
+      }
+
+      // As in facets-registered, an unreachable queue suppresses nothing: every behind facet
+      // still warns, and this names the reduced coverage.
+      if (unreachableReason !== undefined)
+        ctx.logWarn(
+          `Timelock queue unreachable — expected-pending downgrade skipped, behind facets reported as behind: ${unreachableReason}`
+        )
+
+      if (matching > 0)
+        consola.success(
+          `${matching} registered facet(s) match their target-state version`
+        )
     },
   },
   {
@@ -2475,8 +3143,11 @@ export const HEALTH_CHECK_INVARIANTS: IHealthCheckInvariant[] = [
       // reads its address from the deploy log, and diamond-owner validates that against
       // owner(). A registry entry for it is therefore not an address anything resolves.
       // periphery-registered skips it for the same reason.
+      // The attester is built outside this repo, so no deploy log records it;
+      // bridge-attester-pinned checks its registry entry against the pinned file instead.
       const notPeriphery = (name: string): boolean =>
         name === 'LiFiTimelockController' ||
+        name === BRIDGE_ATTESTER ||
         name.includes('Facet') ||
         name.startsWith('LiFiDiamond') ||
         ctx.coreFacetsToCheck.includes(name) ||
@@ -2562,7 +3233,7 @@ export const HEALTH_CHECK_INVARIANTS: IHealthCheckInvariant[] = [
         }
         // Tron addresses are base58 and case-sensitive; only EVM hex gets checksum-normalized.
         const normalize = (address: string): string =>
-          ctx.isTron ? address : tryGetAddress(address) ?? address
+          ctx.isTron ? address : (tryGetAddress(address) ?? address)
         if (normalize(String(logged)) !== normalize(onChain))
           ctx.logWarn(
             `${name}: the deploy log has ${String(
@@ -2586,7 +3257,7 @@ export const HEALTH_CHECK_INVARIANTS: IHealthCheckInvariant[] = [
     scope: { environments: ['production'] },
     readsOnChainFacets: true,
     remediation:
-      'Deploy the missing companion contract on this network and register it via diamondUpdatePeriphery, or - if destination calls genuinely do not apply here - add a reasoned notRequiredOn entry to config/global.json -> facetPeripheryCouplings.',
+      'Deploy the missing companion contract on this network and register it via diamondUpdatePeriphery, or - if the facet genuinely does not need it here - add a reasoned notRequiredOn entry to config/global.json -> facetPeripheryCouplings.',
     run: async (ctx) => {
       // Triggers on facets live in the diamond, not on target state: the failure this guards against
       // is a facet being live while its companion is absent, and target state itself was missing the
@@ -2626,7 +3297,7 @@ export const HEALTH_CHECK_INVARIANTS: IHealthCheckInvariant[] = [
       const wanted = required.map((requirement) => requirement.companion)
       // A companion is present iff the registry returns a non-null (non-zero) address. A read that
       // fails or returns malformed output is undetermined, never treated as absence - one flaky RPC
-      // (or troncast output drift) must not raise a false "destination calls disabled" gate.
+      // (or troncast output drift) must not raise a false "companion missing" gate.
       const registered = new Map<string, boolean>()
       const unresolved = new Set<string>()
       const markUnresolved = (companion: string, reason: unknown): void => {
@@ -2682,7 +3353,7 @@ export const HEALTH_CHECK_INVARIANTS: IHealthCheckInvariant[] = [
         ctx.logError(
           `${triggeredBy.join(
             ', '
-          )} live but companion ${companion} not registered in Diamond - destination calls for this integration are disabled on this network`
+          )} live but companion ${companion} not registered in Diamond - the facet cannot work on this network without it`
         )
       }
     },
@@ -2772,10 +3443,296 @@ export const HEALTH_CHECK_INVARIANTS: IHealthCheckInvariant[] = [
         }
       } catch (error) {
         const errorMessage =
-          error instanceof Error ? error.stack ?? error.message : String(error)
+          error instanceof Error
+            ? (error.stack ?? error.message)
+            : String(error)
         ctx.logError(`Whitelist configuration not available: ${errorMessage}`)
       }
     },
+  },
+  {
+    name: 'registered-periphery-allowlisted',
+    description:
+      'The address the PeripheryRegistry resolves for each diamond-called periphery contract has its configured selectors allowlisted',
+    severity: 'error',
+    scope: { environments: ['production'] },
+    remediation:
+      'Allowlist the registered address for the selectors in config/global.json -> whitelistPeripheryFunctions (update config/whitelist.json and sync), or re-register the previously allowlisted address.',
+    run: async (ctx) => {
+      // whitelist-integrity compares the chain to config/whitelist.json, so a registry entry
+      // re-pointed at an address that file does not list is invisible to it. This reads the
+      // address from the registry itself: the one the diamond actually calls.
+      let requirements: IPeripheryAllowlistRequirements
+      try {
+        requirements = parsePeripheryAllowlistRequirements(
+          ctx.globalConfig.whitelistPeripheryFunctions,
+          ctx.globalConfig.whitelistPeripheryNetworks
+        )
+      } catch (error: unknown) {
+        ctx.logError(
+          `config/global.json periphery allowlist config is unusable: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        )
+        return
+      }
+
+      const required = new Map<string, readonly Hex[]>()
+      for (const name of [...requirements.selectors.keys()].sort()) {
+        const requirement = peripheryAllowlistRequirementOn(
+          requirements,
+          name,
+          ctx.networkLower
+        )
+        if (requirement.kind === 'required')
+          required.set(name, requirement.selectors)
+        else if (requirement.kind === 'out-of-scope')
+          consola.info(
+            `⏭  ${name}: not allowlisted on ${ctx.networkLower} by design (config/global.json whitelistPeripheryNetworks)`
+          )
+      }
+      const names = [...required.keys()]
+      const registered: Array<PromiseSettledResult<string | null>> = []
+      if (ctx.isTron)
+        for (const name of names)
+          registered.push(
+            await readPeripheryRegistry(name, ctx).then(
+              (value): PromiseSettledResult<string | null> => ({
+                status: 'fulfilled',
+                value,
+              }),
+              (reason: unknown): PromiseSettledResult<string | null> => ({
+                status: 'rejected',
+                reason,
+              })
+            )
+          )
+      else
+        registered.push(
+          ...(await Promise.allSettled(
+            names.map((name) => readPeripheryRegistry(name, ctx))
+          ))
+        )
+
+      const missingPairs: Array<IWhitelistPair & { name: string }> = []
+      let verified = 0
+      for (const [index, name] of names.entries()) {
+        const result = registered[index]
+        if (result?.status !== 'fulfilled') {
+          report(
+            ctx,
+            result?.reason,
+            `${name}: could not read the PeripheryRegistry, so its allowlist was not checked: ${String(
+              result?.reason ?? 'no result'
+            )}`
+          )
+          continue
+        }
+        const address = result.value
+        if (address === null) continue
+
+        const selectors = required.get(name) ?? []
+        const reads = await readSelectorAllowlist(ctx, address, selectors)
+        const verdict = evaluatePeripheryAllowlist(selectors, reads.answers)
+        if (verdict.allowlisted) {
+          verified++
+          continue
+        }
+        if (verdict.undetermined.length > 0)
+          report(
+            ctx,
+            reads.firstError,
+            `${name} (${address}): allowlist state for ${verdict.undetermined
+              .map((entry) => `${entry.selector} (${entry.reason})`)
+              .join(', ')} could not be read`
+          )
+        for (const selector of verdict.missing)
+          missingPairs.push({ name, contract: address, selector })
+      }
+
+      if (missingPairs.length > 0) {
+        const coverage = await resolvePendingRegistrations(ctx)
+        const split =
+          coverage instanceof Map
+            ? splitByPendingWhitelist(missingPairs, coverage)
+            : { pending: [], uncovered: missingPairs }
+        if (!(coverage instanceof Map))
+          ctx.logWarn(
+            `Timelock queue unreachable — expected-pending downgrade skipped, unallowlisted periphery reported as errors: ${coverage.unreachable}`
+          )
+        for (const pending of split.pending)
+          consola.info(
+            `${pending.contract} / ${pending.selector} is registered but not yet allowlisted — expected-pending: a queued timelock operation allowlists it`
+          )
+
+        const uncoveredByName = new Map<
+          string,
+          { address: string; selectors: Hex[] }
+        >()
+        for (const uncovered of split.uncovered as typeof missingPairs) {
+          const entry = uncoveredByName.get(uncovered.name) ?? {
+            address: uncovered.contract,
+            selectors: [],
+          }
+          entry.selectors.push(uncovered.selector)
+          uncoveredByName.set(uncovered.name, entry)
+        }
+        for (const [name, { address, selectors }] of uncoveredByName)
+          ctx.logError(
+            `${name} is registered at ${address} but the diamond does not allowlist ${selectors.join(
+              ', '
+            )} for it - calls routed to ${name} through the diamond revert`
+          )
+      }
+
+      if (verified > 0)
+        consola.success(
+          `${verified} registered periphery contract(s) have their selectors allowlisted`
+        )
+    },
+  },
+  {
+    name: 'bridge-attester-not-allowlisted',
+    description:
+      'The attester registered under BridgeAttester has no selector on the diamond allowlist',
+    severity: 'error',
+    scope: { environments: ['production'] },
+    remediation:
+      'Remove every allowlisted selector of the BridgeAttester address (config/whitelist.json, then sync). While any is listed, a swap step could call the attester as the diamond, and the Intent Factory ledger refuses every attestation (LedgerAllowListed).',
+    run: async (ctx) => {
+      // The attester trusts any call from the diamond. The allowlist is the generic path by which
+      // a swap step makes the diamond call an arbitrary contract, so it must name no attester
+      // selector. The check mirrors the ledger's own guard: any listed selector at all.
+      let attester: string | null
+      try {
+        attester = await readPeripheryRegistry(BRIDGE_ATTESTER, ctx)
+      } catch (error: unknown) {
+        report(
+          ctx,
+          error,
+          `${BRIDGE_ATTESTER}: could not read the PeripheryRegistry, so its allowlist was not checked: ${redactUrls(
+            String(error)
+          )}`
+        )
+        return
+      }
+      if (attester === null) return
+
+      let selectors: readonly string[]
+      try {
+        selectors = await readWhitelistedSelectors(ctx, attester)
+      } catch (error: unknown) {
+        report(
+          ctx,
+          error,
+          `${BRIDGE_ATTESTER} (${attester}): could not read its allowlisted selectors: ${redactUrls(
+            String(error)
+          )}`
+        )
+        return
+      }
+
+      if (selectors.length > 0) {
+        ctx.logError(
+          `${BRIDGE_ATTESTER} (${attester}) has allowlisted selectors ${selectors.join(
+            ', '
+          )} - the diamond can call it outside AttestedBridgeFacet`
+        )
+        return
+      }
+      consola.success(`${BRIDGE_ATTESTER} (${attester}) is not allowlisted`)
+    },
+  },
+  {
+    name: 'bridge-attester-pinned',
+    description: `The attester registered under BridgeAttester is the ${BRIDGE_COMMITMENT_LEDGER} pinned for this network`,
+    severity: 'error',
+    scope: { environments: ['production'], chains: 'evm-only' },
+    remediation:
+      'Pin the registered ledger in script/deploy/resources/pinnedExternalCodehashes.json, or re-register the pinned address',
+    run: async (ctx) => {
+      // Whether an attester must be registered at all is facet-required-periphery's question;
+      // this check only holds a registered one to the reviewed address.
+      let attester: string | null
+      try {
+        attester = await readPeripheryRegistry(BRIDGE_ATTESTER, ctx)
+      } catch (error: unknown) {
+        report(
+          ctx,
+          error,
+          `${BRIDGE_ATTESTER}: could not read the PeripheryRegistry, so it was not compared with the pinned ${BRIDGE_COMMITMENT_LEDGER}: ${redactUrls(
+            String(error)
+          )}`
+        )
+        return
+      }
+      if (attester === null) return
+
+      const pins =
+        ctx.pinnedLedgerAddresses ??
+        loadPinnedLedgerAddresses(
+          path.join(process.cwd(), PINNED_CODEHASHES_REPO_PATH)
+        )
+      if ('unreadable' in pins) {
+        ctx.logError(
+          `${BRIDGE_ATTESTER} (${attester}): could not read the pinned ${BRIDGE_COMMITMENT_LEDGER} addresses: ${pins.unreadable}`
+        )
+        return
+      }
+
+      const registered = getAddress(attester as Address)
+      const pinnedRaw = pins.get(ctx.networkLower)
+      if (pinnedRaw === undefined) {
+        ctx.logWarn(
+          `${BRIDGE_ATTESTER} (${registered}) is registered, but no ${BRIDGE_COMMITMENT_LEDGER} is pinned for ${ctx.network} - pin it in ${PINNED_CODEHASHES_REPO_PATH}`
+        )
+        return
+      }
+      const pinned = getAddress(pinnedRaw as Address)
+      if (pinned === registered) {
+        consola.success(
+          `${BRIDGE_ATTESTER} (${registered}) is the pinned ${BRIDGE_COMMITMENT_LEDGER}`
+        )
+        return
+      }
+
+      // A ledger replacement merges its pin before the timelock executes the re-registration.
+      // The registry is keyed by name, so only a queued registration of the pinned address under
+      // this name counts.
+      const coverage = await resolvePendingRegistrations(ctx)
+      if (coverage instanceof Map) {
+        const queued = coverage
+          .get(pinned.toLowerCase())
+          ?.some(
+            (record) =>
+              record.kind === 'periphery' &&
+              record.peripheryName === BRIDGE_ATTESTER
+          )
+        if (queued) {
+          consola.info(
+            `${BRIDGE_ATTESTER} is ${registered}, pinned ${BRIDGE_COMMITMENT_LEDGER} is ${pinned} — expected-pending: a queued timelock operation registers it`
+          )
+          return
+        }
+      } else
+        ctx.logWarn(
+          `Timelock queue unreachable — expected-pending downgrade skipped, ${BRIDGE_ATTESTER} mismatch reported as an error: ${coverage.unreachable}`
+        )
+      ctx.logError(
+        `${BRIDGE_ATTESTER} is registered as ${registered}, but the ${BRIDGE_COMMITMENT_LEDGER} pinned for ${ctx.network} is ${pinned}`
+      )
+    },
+  },
+  {
+    name: 'attestable-selectors-match-config',
+    description:
+      'AttestedBridgeFacet dispatches only the selectors config lists for this network, each routed to its deploy-log facet',
+    severity: 'error',
+    scope: { environments: ['production'] },
+    readsOnChainFacets: true,
+    remediation:
+      'Align setAttestableSelector with config/global.json attestableSelectors: enable each listed selector, disable any other. A listed selector that routes to another facet or to nothing means the facet changed since review: re-confirm it with the Intent Factory team, then update the config or disable the selector.',
+    run: checkAttestableSelectors,
   },
   {
     name: 'erc20proxy-owner',
@@ -2797,6 +3754,23 @@ export const HEALTH_CHECK_INVARIANTS: IHealthCheckInvariant[] = [
       else if (ctx.publicClient)
         await checkOwnership(
           'ERC20Proxy',
+          ctx.refundWallet,
+          ctx,
+          ctx.publicClient
+        )
+    },
+  },
+  {
+    name: 'permit2proxy-owner',
+    description: 'Permit2Proxy owner is the refund wallet',
+    severity: 'error',
+    scope: { environments: ['production'], chains: 'evm-only' },
+    remediation:
+      'Redeploy Permit2Proxy (its constructor sets refundWallet as owner) and register the new address, or have the current owner call transferOwnership(refundWallet) and refundWallet call confirmOwnershipTransfer().',
+    run: async (ctx) => {
+      if (ctx.publicClient)
+        await checkOwnership(
+          'Permit2Proxy',
           ctx.refundWallet,
           ctx,
           ctx.publicClient
@@ -3288,6 +4262,78 @@ export const HEALTH_CHECK_INVARIANTS: IHealthCheckInvariant[] = [
     },
   },
   {
+    name: 'no-untargeted-live-facets',
+    description:
+      'Every live facet the deploy log names (source still in src/) is listed in target state',
+    // A warning until the existing backlog is backfilled into target state; as an error it
+    // would red most of the fleet daily on drift that predates this check.
+    severity: 'warning',
+    // skipTestnet for the same reason as no-stale-registered-facets: testnets have no
+    // production target state, so the run would early-return anyway.
+    scope: { environments: ['production'], skipTestnet: true },
+    readsOnChainFacets: true,
+    remediation:
+      'Add each facet the run log lists to script/deploy/_targetState.json under <network>.production.LiFiDiamond (scriptMaster use case 7). If it should not be live on that network, remove it from that diamond (scriptMaster use case 12); /deprecate-contract removes it from every network. See docs/TargetState.md.',
+    run: async (ctx) => {
+      if (ctx.onChainFacets.length === 0) {
+        consola.info(
+          'On-chain facet list unavailable; skipping untargeted-facet check'
+        )
+        return
+      }
+      const expectedNames = getExpectedFacetNames(
+        ctx.networkLower,
+        EnvironmentEnum.production
+      )
+      if (!expectedNames) {
+        consola.info(
+          `No LiFiDiamond target-state entry for ${ctx.networkLower}/production; skipping untargeted-facet check`
+        )
+        return
+      }
+
+      const untargeted = findUntargetedLiveFacets({
+        networkLower: ctx.networkLower,
+        environment: EnvironmentEnum.production,
+        onChainFacets: ctx.onChainFacets,
+        deployedContracts: ctx.deployedContracts,
+        expectedNames,
+        protectedNames: getProtectedNames(),
+        sourceNames: cachedSourceContractNames(),
+      })
+      if (untargeted.length === 0) {
+        consola.success('Every live facet is listed in target state')
+        return
+      }
+
+      const facetLog =
+        ctx.diamondFacetLog ?? loadDiamondLog(ctx.networkLower)?.Facets ?? null
+      // Per-facet detail goes to the run log only. The digest masks network and counts, so one
+      // summary warning per network collapses the whole backlog into a single Slack bullet
+      // instead of one per facet crowding the digest's few slots.
+      for (const facet of untargeted) {
+        const version = resolveRegisteredFacetVersion(
+          facet.name,
+          ctx.networkLower,
+          facet.address,
+          facetLog
+        )
+        consola.warn(
+          `${facet.isCore ? 'Core facet' : 'Facet'} ${facet.name} (${
+            version === null
+              ? `version not recorded in deployments/${ctx.networkLower}.diamond.json`
+              : `v${version}`
+          }) is routed on-chain at ${
+            facet.address
+          } but not listed in target state`
+        )
+      }
+      ctx.logWarn(
+        `${untargeted.length} live facet(s) missing from ${ctx.networkLower}.production.LiFiDiamond in _targetState.json (names in the run log)`
+      )
+    },
+  },
+  {
     name: 'safe-config',
     description: 'Governance Safe has the expected owners and threshold',
     severity: 'error',
@@ -3298,12 +4344,15 @@ export const HEALTH_CHECK_INVARIANTS: IHealthCheckInvariant[] = [
     },
     run: async (ctx) => {
       if (!ctx.networkConfig.safeAddress) {
-        consola.warn('SAFE address not configured')
+        // `ctx.logWarn`, not `consola`: the run summary counts only what the
+        // context collected, so a raw warn makes a network that skipped this
+        // check read as one that passed it.
+        ctx.logWarn(`No SAFE address configured, cannot check the owner set`)
         return
       }
       if (!ctx.publicClient) return
 
-      const safeOwners = ctx.globalConfig.safeOwners
+      const safeOwners = ctx.globalConfig.safeOwners ?? []
       const safeAddress = ctx.networkConfig.safeAddress
 
       try {
@@ -3313,18 +4362,86 @@ export const HEALTH_CHECK_INVARIANTS: IHealthCheckInvariant[] = [
           safeAddress as Address
         )
 
-        for (const o in safeOwners) {
-          const safeOwnerAddr = safeOwners[o]
-          if (!safeOwnerAddr) continue
-          const safeOwner = getAddress(safeOwnerAddr)
-          const isOwner = safeInfo.owners.some(
-            (owner) => getAddress(owner) === safeOwner
-          )
-          if (!isOwner)
-            ctx.logError(`SAFE owner ${safeOwner} not in SAFE configuration`)
-          else
-            consola.success(`SAFE owner ${safeOwner} is in SAFE configuration`)
+        // Checksummed on both sides, because the two sources disagree on case:
+        // `getOwners()` returns whatever the node encodes and the config file is
+        // hand-written.
+        const configured = new Set<string>()
+        const unusable: string[] = []
+        let duplicates = 0
+        for (const [index, entry] of safeOwners.entries()) {
+          // A blank entry leaves the configured set incomplete by exactly the
+          // argument that governs an unparseable one, so it takes the same
+          // route: comparing against a partial set names a legitimate owner as
+          // unexpected.
+          if (!entry) {
+            unusable.push(describeConfigEntry(entry, index))
+            continue
+          }
+          try {
+            const normalised = getAddress(entry)
+            if (configured.has(normalised)) duplicates += 1
+            configured.add(normalised)
+          } catch {
+            unusable.push(describeConfigEntry(entry, index))
+          }
         }
+
+        const onChain = new Set<string>()
+        for (const owner of safeInfo.owners) onChain.add(getAddress(owner))
+
+        let mismatches = 0
+        const report = (message: string): void => {
+          mismatches += 1
+          ctx.logError(message)
+        }
+
+        for (const safeOwner of configured)
+          if (!onChain.has(safeOwner))
+            report(
+              `SAFE owner ${safeOwner} is in config/global.json but is NOT an owner of ${safeAddress} on chain`
+            )
+
+        if (unusable.length > 0)
+          // Reported instead of compared: an incomplete configured set would
+          // name an on-chain owner as unexpected when it may be configured and
+          // merely mistyped.
+          report(
+            `Cannot check ${safeAddress} for unexpected owners: ${
+              unusable.length
+            } entr${
+              unusable.length === 1 ? 'y' : 'ies'
+            } in config/global.json safeOwners ${
+              unusable.length === 1 ? 'is' : 'are'
+            } not a valid address (${unusable.join(
+              ', '
+            )}). An owner added to the Safe stays invisible until the full set can be compared.`
+          )
+        else if (configured.size === 0)
+          // An empty expected set agrees with every on-chain set there is.
+          report(
+            `Cannot check ${safeAddress} for unexpected owners: config/global.json lists no safeOwners`
+          )
+        else
+          for (const safeOwner of onChain)
+            if (!configured.has(safeOwner))
+              report(
+                `SAFE owner ${safeOwner} is an owner of ${safeAddress} on chain but is NOT in config/global.json`
+              )
+
+        // Set equality pins the distinct owners, not the entry count, so a
+        // duplicated entry is outside it: the sets agree while config names
+        // fewer distinct owners than it has entries.
+        if (duplicates > 0)
+          report(
+            `config/global.json safeOwners lists ${duplicates} duplicate entr${
+              duplicates === 1 ? 'y' : 'ies'
+            }, so it names fewer distinct owners than it has entries`
+          )
+
+        if (mismatches === 0)
+          consola.success(
+            `SAFE owner set matches config/global.json (${onChain.size} owner(s))`
+          )
 
         if (safeInfo.threshold < BigInt(SAFE_THRESHOLD))
           ctx.logError(

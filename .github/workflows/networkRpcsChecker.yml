@@ -2,7 +2,9 @@ name: Check Active Networks for Missing RPC Endpoints
 # - will read all "active" networks from config/networks.json
 # - will check if for all these networks a RPC endpoint variable (e.g. ETH_NODE_URI_{NETWORK}) exists
 # - If an RPC is missing, please run in the main folder of the repo:
-#   bun add-network-rpc --network {networkName} --rpcUrl {rpcUrl} - this will add rpc with highest priority
+#   bun add-network-rpc --network {networkName} --rpcUrl {rpcUrl}
+#   A network's first endpoint becomes its primary; on a network that already has endpoints the
+#   new one is added below them, so pass --priority to make it primary.
 
 on:
   push:
@@ -16,41 +18,34 @@ permissions:
 
 jobs:
   check-secrets:
+    # Upstream-only: needs lifinance/contracts' RPCs and Slack webhook. On forks (e.g. contracts-tron)
+    # the guard is false, so the job is skipped (neutral, not failed).
+    if: ${{ github.repository == 'lifinance/contracts' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@d632683dd7b4114ad314bca15554477dd762a938 # v4.2.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@3d267786b128fe76c2f16a390aa2448b815359f3 # v2.1.2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
 
       - name: Install dev dependencies
         run: bun install
 
       - name: Fetch RPC endpoints from MongoDB
-        run: |
-          # Run the fetch-rpcs.ts script to update .env with RPC endpoint variables
-          # This will fetch prioritized RPCs from MongoDB, or fall back to public RPCs from networks.json if MongoDB is unavailable
-          bun fetch-rpcs
-          # Only inject RPC endpoint variables into the GitHub Actions environment.
-          # Mask the URL (which may carry an API key) before forwarding so it is
-          # redacted from all subsequent log output for the rest of the run.
-          while IFS= read -r line || [[ -n "$line" ]]; do
-            if [[ "$line" =~ ^ETH_NODE_URI_ ]]; then
-              value="${line#*=}"
-              if [[ "$value" == \"*\" ]]; then value="${value:1:-1}"; fi
-              if [[ "$value" == \'*\' ]]; then value="${value:1:-1}"; fi
-              echo "::add-mask::$value"
-              echo "$line" >> "$GITHUB_ENV"
-            fi
-          done < ".env"
-        env:
-          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+        uses: ./.github/actions/fetch-rpcs
+        with:
+          mongodb-uri: ${{ secrets.MONGODB_URI }}
 
       - name: Read Networks Configuration
         id: read-networks
@@ -86,16 +81,16 @@ jobs:
 
           if [ -n "$MISSING_RPCS" ]; then
             echo -e "\033[31mMissing RPC endpoints found: $MISSING_RPCS\033[0m"
-            echo "MISSING_RPCS=$MISSING_RPCS" >> $GITHUB_ENV
+            echo "MISSING_RPCS=$MISSING_RPCS" >> "$GITHUB_ENV"
           else
             echo -e "\033[32mFound an RPC endpoint for each active network. Check passed.\033[0m"
           fi
 
-      - name: Send Reminder to Slack SC-general Channel
+      - name: Send Reminder to Slack CI Notifications Channel
         if: env.MISSING_RPCS != ''
-        uses: slackapi/slack-github-action@485a9d42d3a73031f12ec201c457e2162c45d02d # v2.0.0
+        uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d # v4.0.0
         with:
-          webhook: ${{ secrets.SLACK_WEBHOOK_SC_GENERAL }}
+          webhook: ${{ secrets.SLACK_WEBHOOK_DEV_SC_GITHUB_CI_NOTIFICATIONS }}
           webhook-type: incoming-webhook
           payload: |
             text: "Missing RPC endpoints for Network(s): ${{ env.MISSING_RPCS }}"

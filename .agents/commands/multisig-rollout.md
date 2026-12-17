@@ -1,14 +1,16 @@
 ---
 name: multisig-rollout
-description: Orchestrates a PRODUCTION multisig rollout end-to-end — deploy (via `deploy-contract`), propose-only for already-deployed bytecode, or whitelist sync across chains — then captures Safe proposals, drafts a PR when needed, hands hardware-wallet signing to the user, verifies signatures in MongoDB, and posts the #dev-sc-multisig-proposals Slack thread. Use for "roll out <Facet> vX.Y.Z", "create the diamond cut proposals", "propose cuts for already-deployed X", "re-propose after deleting Safe txs", "sync the whitelist for PR <N>", or Polymer CCTP domain propagation. Also triggers on a bare "deploy <Contract> to <network>" or "the receiver is missing on <chain>" when the target is a mainnet/production diamond — production deploys ALWAYS enter here, never `deploy-contract` directly, because registration needs Safe proposals shepherded to signing. Staging/test deploy without the proposal lifecycle → `deploy-contract`. Requires lifi-connect (MongoDB), gh, and Slack MCP.
+description: "Production rollout: deploy, propose-only or whitelist sync, then Safe proposals through signing and Slack. Use for \"roll out <Facet> vX.Y.Z\", \"propose cuts\", re-proposing deleted Safe txs, Polymer CCTP domain propagation or any mainnet deploy, Tron included. Testnet → deploy-contract; executed → finish-rollout."
 usage: /multisig-rollout <ContractName> | /multisig-rollout --propose-only <ContractName> [networks…] | /multisig-rollout --whitelist-pr <PR number or URL>
 ---
 
-# Multisig Rollout (LI.FI Contracts)
+# Multisig Rollout
 
-Drives the production rollout lifecycle in three modes:
+Production deploys always enter here, never `deploy-contract` directly — registration needs Safe proposals shepherded to signing. Requires lifi-connect (MongoDB) and gh; without Slack MCP the user posts the Phase 8 thread.
 
-- **deploy mode** — get a facet/periphery contract (version currently in the repo) on-chain across production networks and proposed to each Safe. The deploy itself (preflight, target resolution, the deploy, diamond-called-periphery allowlist sync, explorer verification) is delegated to the **`deploy-contract`** skill; this skill owns the proposal lifecycle around it.
+Three modes:
+
+- **deploy mode** — get a facet/periphery contract (version currently in the repo) on-chain across production networks and proposed to each Safe. The deploy itself (preflight, target resolution, the deploy, diamond-called-periphery allowlist writes, explorer verification) is delegated to the **`deploy-contract`** skill (to **`deploy-contract-tron`** for `tron`); this skill owns the proposal lifecycle around it.
 - **propose-only mode** — bytecode already in `deployments/<net>.json` (deferred cuts, recreate-after-delete). Runs `proposeContractToNetworks.sh` — no CREATE3. Same signing/Slack tail as deploy.
 - **whitelist mode** — given a whitelist PR (merged by default, or still open when the user explicitly confirms rolling out ahead of merge), sync `config/whitelist.json` onto the affected chains' diamonds, proposing the changes to each chain's Safe.
 
@@ -17,8 +19,6 @@ All modes converge on the same tail: capture proposals → (deploy mode only, or
 **Per-diamond chainId-mapping add-on**: a `PolymerCCTPFacet` or `FraxFacet` rollout that adds a chain also has to propagate its chainId mapping to every already-live chain — extra Safe proposals that ride through the same tail. See Phase 3b.
 
 **Signing model** (Safe threshold is 3): a freshly created proposal already carries one signature. The user running this skill adds a second via `confirm-safe-tx.ts`. The Slack thread then recruits the remaining signer(s) to reach the threshold, the last of whom executes. So the verification gate before posting is "the runner has signed" — `signatureCount >= 2` — deliberately short of the threshold; recruiting the rest is the whole point of the Slack ask.
-
-See also: the wallet-rotation orchestrators `rotate-deployer-wallet` and `offboard-sc-dev` drive this skill to propose Safe owner / CANCELLER-role swaps.
 
 ## Hard rails
 
@@ -30,7 +30,7 @@ See also: the wallet-rotation orchestrators `rotate-deployer-wallet` and `offboa
 
 ## Phase 0 — Preflight
 
-**Proceed optimistically — do not pre-gate on tunnel or signing.** Assume the human has the `lifi-connect` tunnel up (per `docs/Setup-agents.md`). Do not ask "how should we run this given I can't open the tunnel / sign" — just execute. The MongoDB scripts fail fast (`list-pending-proposals.ts` exits `2`) if the tunnel is actually down, and signing is handed off in Phase 6 when it's actually needed. The only up-front gate is confirming the resolved plan (contract/version/networks) in Phase 2, since it costs gas across many chains.
+Do not pre-gate on tunnel or signing: assume the human has the `lifi-connect` tunnel up (per `docs/Setup-agents.md`) — `list-pending-proposals.ts` exits `2` if it is down, and signing is handed off in Phase 6. The only up-front gate is the Phase 2 plan confirmation.
 
 Run from the repo root. Check and report (don't fix silently) the lifecycle prerequisites:
 
@@ -38,8 +38,11 @@ Run from the repo root. Check and report (don't fix silently) the lifecycle prer
 - `SAFE_PROPOSAL_TICKET` exported with the Linear issue this rollout belongs to,
   e.g. `export SAFE_PROPOSAL_TICKET="EXSC-812"` (a full issue URL works too).
   **Mandatory** — no proposal is created without it, so an unset value fails every
-  network in Phase 2. Export it **before Phase 2**; only `propose-to-safe.ts` has a
-  `--ticket` flag, every other funnel reads this variable.
+  network in Phase 2. Export it **before Phase 2** — every route this playbook
+  takes into `propose-to-safe.ts` is a bash one (`diamondUpdateFacet` /
+  `diamondUpdatePeriphery` for propose-only, the `sendOrPropose` chokepoint
+  elsewhere) and none of them passes `--ticket`, so the variable is the channel
+  here.
 - `SAFE_PROPOSAL_REASON` exported with a one-line rationale for this rollout, e.g.
   `export SAFE_PROPOSAL_REASON="roll out AcrossFacetV4 v1.2.0 (EXSC-812)"`. Every
   proposal stored during the run records it, and `confirm-safe-tx` shows it to the
@@ -64,23 +67,7 @@ In deploy mode, `deploy-contract` re-checks the deploy-side prerequisites (Found
 
 ### deploy mode
 
-If the user named explicit chains, use those. Otherwise discover every chain where the contract is already live:
-
-```bash
-for F in deployments/*.diamond.json; do
-  NET=$(basename "$F" .diamond.json)
-  V=$(jq -r --arg N "<Contract>" '(.LiFiDiamond.Facets // {}) | to_entries[] | select(.value.Name == $N) | .value.Version' "$F" 2>/dev/null | head -1)
-  [ -n "$V" ] && echo "$NET $V"
-done
-```
-
-Repo version: `grep -m1 "@custom:version" src/Facets/<Contract>.sol` (or `src/Periphery/...`). Report old → new per network. Check if the contract is diamond-called (needs a second allowlist proposal per network):
-
-```bash
-jq -e --arg N "<Contract>" '.whitelistPeripheryFunctions | has($N)' config/global.json
-```
-
-Also resolve any **required companion periphery** before confirming the plan — a facet with a `facetPeripheryCouplings` entry in `config/global.json` needs its companion deployed *and* registered on every target chain, or destination calls stay disabled there. `deploy-contract` Phase 1 carries the detection recipes; run them here too, since propose-only and whitelist modes never call that skill.
+Explicit chains if the user named them; otherwise every chain where the contract is already live. Run the commands from `deploy-contract` Phase 1 directly for live-chain discovery, repo version (report old → new per network), the diamond-called check (its registration proposal then carries the allowlist writes), and the **required companion periphery** — a facet with a `facetPeripheryCouplings` entry in `config/global.json` needs its companion deployed *and* registered on every target chain its `notRequiredOn` does not name, or destination calls stay disabled there. Run the companion recipes in propose-only and whitelist modes too, since they never call that skill.
 
 ### propose-only mode — resolve targets
 
@@ -88,7 +75,7 @@ Triggered by `--propose-only <Contract>` (or natural language: “create the cut
 
 - Explicit networks if the user named them; otherwise `--all-where-deployed` (every network with a non-null address in `deployments/<net>.json`).
 - Report per network: log address, whether on-chain code exists, whether the diamond already registers that address.
-- Diamond-called periphery (`jq -e --arg N "<Contract>" '.whitelistPeripheryFunctions | has($N)' config/global.json`) → expect a second allowlist proposal per OK network (handled inside the script).
+- Diamond-called periphery (`jq -e --arg N "<Contract>" '.whitelistPeripheryFunctions | has($N)' config/global.json`) → each OK network's registration proposal carries the allowlist writes; no separate sync proposal.
 
 ### whitelist mode — resolve targets
 
@@ -114,11 +101,13 @@ git diff --quiet "$(gh pr view <N> --repo lifinance/contracts --json headRefOid 
 
 The sync itself is on-chain-diff-driven, so a too-wide network list is harmless (extra networks no-op) — but keep the list tight so the run stays fast and the Slack post stays truthful.
 
+> **Warning:** the sync leaves out every `whitelistPeripheryFunctions` name whose on-chain `getPeripheryContract` differs from the address `config/whitelist.json` lists, and prints `<name>: registry points at X, config at Y — left to the paired registration batch`. That name's registration is mid-way through its paired proposal (or the deploy log is stale), and writing its pairs separately could de-whitelist the address the diamond still calls. A network whose registry cannot be read is refused, not synced. If the PR changes such a name, its pairs land through the registration batch, not this rollout.
+
 ## Phase 2 — Confirm plan, then execute
 
-Present: mode, contract + version (or PR + summary), full network list, and what will be created (one timelock-wrapped Safe proposal per chain — **two** for a diamond-called periphery: registration + whitelist). Wait for explicit go-ahead before proceeding.
+Present: mode, contract + version (or PR + summary), full network list, and what will be created (one timelock-wrapped Safe proposal per chain — for a diamond-called periphery it carries the registration and its whitelist writes). Wait for explicit go-ahead before proceeding.
 
-Set the interaction model up front: this rollout is **semi-automated** — it will pause for Ledger signing; the user comes back saying “signed”; then you verify + post Slack. Do not let them do Phases 7–8 by hand.
+Tell the user up front: the rollout pauses for Ledger signing; they come back saying “signed”; you then verify + post Slack (Phases 7–8 are yours, not theirs).
 
 After confirmation:
 
@@ -128,7 +117,9 @@ After confirmation:
 /deploy-contract <Contract> <network...> --production
 ```
 
-It deploys (CREATE3), verifies on the explorer, and registers in the diamond (`diamondCut` for facets, `diamondUpdatePeriphery` for periphery), plus the allowlist sync for diamond-called periphery. Carry forward: deployed addresses, succeeded/failed networks, allowlist sync flag. Files changed on disk are committed in Phase 5.
+It deploys (CREATE3), verifies on the explorer, and registers in the diamond (`diamondCut` for facets, `diamondUpdatePeriphery` for periphery), with the allowlist writes in the registration proposal for diamond-called periphery. Carry forward: deployed addresses, succeeded/failed networks. Files changed on disk are committed in Phase 5.
+
+**Tron (`tron` in the network list)** — split it out before the call above; `deploy-contract` has no Tron pipeline. Run `/deploy-contract-tron <Contract> tron --from-rollout` instead (the marker stops it redirecting back here): it deploys and proposes from the `contracts-tron` fork, verifies on Tronscan, and copies `deployments/tron.json` into this checkout (its Phase 5) for this skill's Phase 5 to stage. Then rejoin here at Phase 4 with `tron` in the network list. The Phase 0 ticket and reason exports must also reach the shell that runs the fork's scripts. Tron already deployed and only the proposal missing (propose-only mode) → that skill's facet scripts take `--proposeOnly`, and periphery takes `deploy-and-register-periphery.ts --registerOnly --only <Contract>`; `proposeContractToNetworks.sh` has no Tron path.
 
 **propose-only mode** — run (do **not** call `deploy-contract`):
 
@@ -222,13 +213,13 @@ Variants (both scripts): `--network <name>` (one chain), `--excludeNetworks '["m
 bunx tsx script/deploy/safe/list-pending-proposals.ts --network <csv> --maxAgeHours 2 --json
 ```
 
-Expect one `pending` proposal per succeeded network with `signatureCount: 1` (the signature added at creation), plus **one more** when a diamond-called periphery's allowlist synced (registration + whitelist) — so **one or two** per network. The Phase 3.5 deferred-cleanup drain adds **no** extra proposal: its removals are folded into the network's facet-cut proposal as extra `scheduleBatch` elements (visible via that proposal's `parkedTaskRefs`), so do **not** wait for or count a separate removal proposal. Targets are the chain's `LiFiTimelockController` (proposals wrap in a timelock `scheduleBatch`). Keep `nonce` per network — the PR table needs it. Missing networks here mean the propose step failed even though the deploy succeeded — investigate before continuing; a periphery network showing only one proposal means its allowlist sync didn't land.
+Expect one `pending` proposal per succeeded network with `signatureCount: 1` (the signature added at creation), exactly one per registration: a diamond-called periphery's whitelist writes are inside it. The Phase 3.5 deferred-cleanup drain adds **no** extra proposal: its removals are folded into the network's facet-cut proposal as extra `scheduleBatch` elements (visible via that proposal's `parkedTaskRefs`), so do **not** wait for or count a separate removal proposal. Targets are the chain's `LiFiTimelockController` (proposals wrap in a timelock `scheduleBatch`). Keep `nonce` per network — the PR table needs it. Missing networks here mean the propose step failed even though the deploy succeeded — investigate before continuing; a second proposal on a diamond-called periphery network is a separate sync that must not execute before the registration batch.
 
 ## Phase 5 — Draft PR (deploy mode; propose-only when files dirty)
 
-**deploy mode:** The deploy updated `deployments/<net>.json` (and staging logs if staging was deployed). If a diamond-called periphery's allowlist synced, `updateWhitelistPeriphery.ts` also rewrote `config/whitelist.json` (and `config/whitelist.staging.json`) on disk — that diff must ship in this PR too. Model the PR on #1917. Delegate to `/create-pr` (as **draft**): stage deployment logs + any whitelist diffs; body includes `| Chain | Contract address | Safe nonce |` from Phases 2 and 4.
+**deploy mode:** One PR covers every network, Tron included, because `/finish-rollout` finishes one PR. For `tron`, stage the `deployments/tron.json` that `/deploy-contract-tron` Phase 5 copied in (never `tron.diamond.json`) and state the fork commit `$TRON_COMMIT` in the body. The deploy updated `deployments/<net>.json` (and staging logs if staging was deployed). For a diamond-called periphery, `updateWhitelistPeriphery.ts` also rewrote `config/whitelist.json` (and `config/whitelist.staging.json`) on disk — that diff must ship in this PR too. Model the PR on #1917. Unless already on `main`, check out `deploy-<contract>-<date>` from `origin/main` (the uncommitted logs carry over), then call `/create-pr` as a calling skill: stage deployment logs + any whitelist diffs; pass `SAFE_PROPOSAL_TICKET` as the Linear ID with the partial-work flag, so merging does not close the rollout ticket; the PR stays draft until `/finish-rollout`; body includes `| Chain | Contract address | Safe nonce |` from Phases 2 and 4.
 
-**propose-only mode:** usually no deployment-log changes — skip the PR unless allowlist sync dirtied `config/whitelist.json` / `config/whitelist.staging.json` (then open a small PR for those). Prefer an existing deploy PR (e.g. deferred-cut PR) as the Slack link when one already has the addresses.
+**propose-only mode:** usually no deployment-log changes — skip the PR unless the regenerated allowlist dirtied `config/whitelist.json` / `config/whitelist.staging.json` (then open a small PR for those). Prefer an existing deploy PR (e.g. deferred-cut PR) as the Slack link when one already has the addresses.
 
 **whitelist mode:** no files — skip; the input PR is the Slack link.
 
@@ -285,7 +276,7 @@ Safe proposals live on:
 
 ## Phase 9 — Report
 
-Summarize: networks rolled out (+ failures and their state), proposal nonces, PR URL, Slack thread link, and what remains (team signatures/execution; timelock ops execute via the scheduled pipeline after the delay — once they have, finish with `/finish-rollout <thread link>`).
+Summarize: networks rolled out (+ failures and their state), proposal nonces, PR URL, Slack thread link, and what remains (team signatures/execution; timelock ops execute via the scheduled pipeline after the delay — once they have, finish with `/finish-rollout <thread link>`; in deploy mode it also adds the `_targetState.json` entry to the rollout PR, while a propose-only rollout adds the key by hand per `docs/TargetState.md`; do not add it in this skill).
 
 ## Failure modes
 

@@ -23,43 +23,66 @@ All non-packed variants share the standard `ILiFi.BridgeData` struct:
   "intent": "Bridge via <Bridge>",
   "interpolatedIntent": "Bridge {_bridgeData.minAmount} via <Bridge> to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver}",
   "fields": [
-    { "path": "_bridgeData.minAmount",          "label": "Amount to Bridge",   "format": "tokenAmount", "params": { "tokenPath": "_bridgeData.sendingAssetId" }, "visible": "always" },
-    { "path": "_bridgeData.destinationChainId", "label": "Destination Chain", "format": "raw",         "visible": "always" },
-    { "path": "_bridgeData.receiver",           "label": "Recipient",         "format": "addressName", "params": { "types": ["eoa","contract"], "sources": ["local","ens"] }, "visible": "always" },
+    {
+      "path": "_bridgeData.minAmount",
+      "label": "Amount to Bridge",
+      "format": "tokenAmount",
+      "params": { "tokenPath": "_bridgeData.sendingAssetId" },
+      "visible": "always"
+    },
+    {
+      "path": "_bridgeData.destinationChainId",
+      "label": "Destination Chain",
+      "format": "raw",
+      "visible": "always"
+    },
+    {
+      "path": "_bridgeData.receiver",
+      "label": "Recipient",
+      "format": "addressName",
+      "params": { "types": ["eoa", "contract"], "sources": ["local", "ens"] },
+      "visible": "always"
+    },
+    /* bridge-specific fields, see below */
+    {
+      "path": "@.value",
+      "label": "Native Value Sent",
+      "format": "amount",
+      "visible": "always"
+    }
     /* hidden plumbing: transactionId, bridge, integrator, referrer, hasSourceSwaps, hasDestinationCall */
   ]
 }
 ```
 
-Reads on a hardware wallet as one sentence: *"Bridge 100 USDC via Across to chain 137 for vitalik.eth"*.
+`@.value` is on every payable bridge format (non-payable entrypoints such as `startBridgeTokensViaPolymerCCTP` omit it): several facets take a native fee from `msg.value` on top of an ERC-20 amount (AllBridge, Arbitrum, Centrifuge, DeBridgeDln, Frax, Glacis, Paxos, Squid, Stargate, Superset, Symbiosis).
+
+Reads on a hardware wallet as one sentence: _"Bridge 100 USDC via Across to chain 137 for vitalik.eth"_.
 
 Note the bridge name (`<Bridge>`) is a literal substituted at descriptor-generation time, not a `{path}` placeholder resolved by the wallet — it's constant per selector and doesn't change between transactions.
 
-#### Bridge-specific recipient (`BRIDGE_EXTRA_RECEIVERS`)
+#### Bridge-specific fields (`BRIDGE_FACET_DISPLAY`)
 
-For most bridges the on-chain recipient is `_bridgeData.receiver`, so the standard `Recipient` field is the whole story. A number of bridges credit funds on the destination chain to a **bridge-specific** struct field instead, and `_bridgeData.receiver` is then a sentinel (`NON_EVM_ADDRESS`) or an intermediary contract. For those, the generator appends an extra **always-visible** field sourced from the bridge-specific field, e.g. for AcrossV4:
+`_bridgeData` is what the transfer claims to do. In many facets the facet's own struct decides part of it instead, without checking it against `_bridgeData`. The rule: **any facet value that changes the amount bridged or received, the token received, the chain or address the funds go to, or where refunds land is displayed.** A value the facet checks against `_bridgeData` (Frax and Superset bind their LayerZero endpoint to `destinationChainId`) stays hidden.
 
-```json
-{ "path": "_acrossData.receiverAddress", "label": "Across Recipient", "format": "raw", "visible": "always" }
-```
+`BRIDGE_FACET_DISPLAY` in the generator lists these fields per bridge, keyed by `bridgeFacetName()`. Each entry names the component path, its exact ABI type, label, format and visibility, and can restrict a field to the `start` or `swap` entrypoint when the other one ignores or rewrites it. The classes:
 
-The extra field is `bytes`/`bytes32` (it may hold a non-EVM address such as a Solana pubkey), and ERC-7730 v2 `addressName` only accepts `address` — there is no `bytes32`→EVM-address formatter — so the honest rendering is `raw` (hex). `interpolatedIntent` intentionally stays on `_bridgeData.receiver`: for the dominant EVM path it resolves to a trusted name/ENS, and the raw field carries the ground truth for the rest. The mapping is **strict-by-default**: if a referenced struct component is renamed or retyped, the generator fails and blocks CI rather than emit a dead display path.
+- **Amount actually bridged or delivered** — Mayan bridges `mayanAmountIn`, not the swap output, rounded down to 8 decimals; PolymerCCTP cuts `polymerTokenFee` from the amount; Paxos delivers the amount minus `protocolFee` and `integratorFee`; AcrossV4, LiFiIntentEscrowV2, DeBridgeDln, Stargate, M0 and Superset deliver an output amount, minimum or multiplier from their own struct. The output multipliers render as a percentage labelled `Output Ratio (raw units)`: they fold the token decimal difference into the ratio, so the percentage is of raw units and reads as a price only when both tokens share decimals.
+- **Token taken or received** — both Squid entrypoints hand `depositAssetId` to the router, so the amount is formatted in that token, and Squid shows the Axelar `bridgedTokenSymbol` and the source calls (target and raw call data); GasZip's swap entrypoint bridges the native swap output; AcrossV4 shows its own `sendingAssetId` (ignored when bridging native). Tokens received: Across, AllBridge, OptimismBridge and MegaETHBridge (`assetIdOnL2`, with the custom-bridge flag that bypasses it), DeBridgeDln, Glacis, LiFiIntentEscrowV2, M0, Paxos, NEARIntents, Chainflip, Superset (the omni-token id in the last 32 bytes of `path`).
+- **Where the funds go** — Stargate's `dstEid` and `sendParams.to`; Squid's `destinationChain`, `destinationAddress` and route type: route 1 (CallBridge) delivers to `_bridgeData.receiver` and ignores `destinationAddress`, routes 0 and 2 deliver to the `destinationAddress` contract and refund to `_bridgeData.receiver`, so the sentence names neither address and the labels say which route uses which; DeBridgeDln's `receiver` and `orderAuthorityDst`; ThorSwap's vault and memo; GasZip's `destinationChains`; Symbiosis' `callTo`; Paxos' `destEID`; PolymerCCTP's Solana token account and Stellar forwarder hook; Mayan's order (`protocolData`, raw: its token, minimum and chain sit at offsets that differ per Mayan protocol); AcrossV4Swap's route and Across call data (raw; its hash is backend-signed). Where the facet does not use `_bridgeData.receiver` or `destinationChainId`, their labels say so (`chainLabel`, `receiverLabel`): Squid, Stargate, Paxos, Mayan, Symbiosis, ThorSwap, GasZip, Garden and RelayDepository. Arbitrum, Optimism, MegaETH, Polygon and Omni bridges fix the destination chain, so the sentence names it (`fixedDestination`).
+- **Deposit addresses and off-chain orders** — Unit, NEARIntents, LayerSwap and Garden send the funds to a deposit address or solver; for those the sentence names it and says the recipient is filled off-chain. RelayDepository deposits into the Relay Depository contract, so its sentence says the order is filled off-chain, and it shows the depositor the deposit is recorded under.
+- **Destination calls** — on AcrossV4, Chainflip, LiFiIntentEscrowV2 and Stargate a destination call replaces the recipient check, so `Destination Call` and the call receiver are shown.
+- **Native fees** — shown as `amount`, alongside `@.value`.
+- **Fields read on one path only** — a non-EVM recipient, a Solana token account, a forwarder hook, a destination-call receiver, a fee taken only on one route: `visible: { ifNotIn: [0] }`, so they show whenever set and stay off screens where the facet ignores them.
+- **Refund recipients** — shown as `addressName` with `visible: optional`, except where the refund recipient receives part of the output on the normal path: the swap entrypoints of PaxosTransit, NEARIntents, Eco and Symbiosis (which bridge a fixed amount and refund the swap surplus), both Mayan entrypoints, Frax (HopV2 dust on every transfer) and LiFiIntentEscrowV2.
 
-Two shapes, keyed by `bridgeFacetName()`:
+A `bytes32` recipient may hold a non-EVM address, so it keeps a `raw` field; its address bytes are shown a second time as `addressName` through a `[12:32]` slice. GasZip's recipient is shown raw only: it equals `_bridgeData.receiver` on EVM targets. On facets that accept `LiFiData.NON_EVM_ADDRESS` as `_bridgeData.receiver`, the recipient label says that `0x11f1…11F1` means the real recipient is in a non-EVM field below. Where `_bridgeData` misstates the transfer, the entry also replaces the sentence (`interpolatedIntent`) or the amount label: DeBridgeDln names `_deBridgeData.receiver`, Stargate names `dstEid` and `sendParams.to`, PaxosTransit names `destEID`.
 
-- **TYPE-A** — the field is the on-chain recipient in **every** branch (always populated). `AcrossV4` (`_acrossData.receiverAddress`) and `DeBridgeDln` (`_deBridgeData.receiver`) can differ from `_bridgeData.receiver` even on EVM (destination call → our Receiver contract; DeBridgeDln never cross-checks its `receiver`), so the field adds signal on EVM too. `Glacis`, `AllBridge`, `LiFiIntentEscrowV2`, `GasZip` enforce equality on plain EVM transfers, so there the field re-shows the recipient and carries the real value on non-EVM. Labelled `"<Bridge> Recipient"`.
-- **TYPE-B** — a `nonEVMReceiver`-style field only set on non-EVM transfers (`0x0` on EVM, where `_bridgeData.receiver` is the faithful recipient): `Mayan`, `LayerSwap`, `Chainflip`, `Eco`, `NEARIntents`, `PolymerCCTP`, `Frax`. Labelled `"Non-EVM Recipient"` so the `0x0` on an EVM transfer reads as "N/A".
-
-> **`GasZip` caveat:** its `receiverAddress` is a **right-padded** `bytes32` (`bytes32(bytes20(addr))`), unlike the left-padded convention elsewhere; `raw` shows the address in the high bytes.
-
-Deliberately **excluded** (no clean static fix — tracked as follow-up):
-
-- **Opaque / EIP-712-gated flows** — `AcrossV4Swap`, `Garden`, `ThorSwap`, `Symbiosis`, `RelayDepository`: the receiver lives in opaque calldata or an off-chain order and is not on-chain-verifiable by design.
-- **`Squid`** — the recipient is route-type-dependent (`_squidData.destinationAddress` for `BridgeCall`/`CallBridgeCall`, `_bridgeData.receiver` for `CallBridge`), so no single field is always correct; needs its own design.
+The mapping is **strict-by-default**: a renamed or retyped component, or a token path that does not resolve, fails the generator and blocks CI rather than emitting a dead display path. Every `{placeholder}` in a sentence must name a field the format displays.
 
 ### Swap-and-bridge: `swapAndStartBridgeTokensVia<Bridge>`
 
-Adds the head of the swap chain (`_swapData.[0]`) as a separate field:
+Adds every swap input (`_swapData.[].fromAmount`, formatted against `_swapData.[].sendingAssetId`) as a separate field, with its `requiresDeposit` flag ("Swap Step Taken From Wallet"): `LibAsset.depositAssets` pulls `fromAmount` from the signer for every entry with `requiresDeposit`, not only the first; a step without it spends what an earlier step produced.
 
 ```json
 {
@@ -68,25 +91,33 @@ Adds the head of the swap chain (`_swapData.[0]`) as a separate field:
 }
 ```
 
-The user sees both the swap input amount and the minimum bridge output. Intentionally does not interpolate `_swapData.[0].fromAmount` into the sentence — hardware wallets struggle to render two token amounts on one line, and the bridge output is the user-facing commitment.
+The user sees the swap inputs and the minimum bridge output. The sentence does not interpolate the swap inputs — there can be several, and the bridge output is the user-facing commitment.
 
-### Packed / Min variants: `*ERC20Packed`, `*NativePacked`, `*ERC20Min`, `*NativeMin`
+### Packed / Min variants: `*ERC20Packed`, `*NativePacked`, `*ERC20Min`, `*NativeMin` — excluded
 
-Each facet's packed/min entry-point has a bespoke calldata layout (Across packed, …). These are signed almost exclusively by relayer infrastructure, not end users. We emit a static `intent` only (e.g. `"Bridge via AcrossV4 (ERC-20, packed)"`) and leave `fields: []` — the wallet falls back to raw calldata display, which is acceptable for the audience.
+Each facet's packed/min entry-point has a bespoke calldata layout (Across packed, …). These are signed almost exclusively by relayer infrastructure, not end users.
 
-Full interpolation for packed variants is deferred to a follow-up once we know which packed entry-points wallets actually want to surface to users.
+**No entry is emitted for them.** `*Packed` declares no ABI parameters at all (it reads `msg.data` by hand), so ERC-7730 has nothing to describe; `*Min` carries a packed tuple the templates do not decode. The only entry we could write is title-only — an `intent` with `fields: []` — and the registry rejects those: a format that renders no amount, receiver or destination is worse than an honest fallback to raw calldata display. We shipped such entries once and they were reverted upstream (EXSC-926). Two guards keep them out now:
+
+- `verifyClearSigning.yml` fails any PR whose proposal contains an entry with no `fields`.
+- `tasks/generateLedgerClearSigning.ts` scrubs the residual `*Packed` / `*Min` title-only entries left in the registry file by earlier syncs. The scrub is deliberately narrow — it matches only those names, and only when `fields` is present and empty — so it can never delete an EF-authored entry that inherits its `fields` from an `includes` file.
+
+Full decoding for packed variants is deferred to a follow-up once we know which packed entry-points wallets actually want to surface to users. Until then they blind-sign.
+
+These selectors are still resolved by name in the Safe signing CLI: `script/deploy/safe/selector-registry.ts` carries them in its well-known list precisely because the proposal no longer does.
 
 ### Swap-only: `swapTokens<Variant>`
 
-The seven existing `display.formats` entries from the current registry descriptor, re-authored with `interpolatedIntent` added. Pattern:
+The `display.formats` entries carried over from the registry descriptor, re-authored with `interpolatedIntent` added. Pattern:
 
-| Variant | `interpolatedIntent` |
-|---|---|
-| `SingleV3ERC20ToERC20` / `SingleV3ERC20ToNative` | `Swap {_swapData.fromAmount} for at least {_minAmountOut} to {_receiver}` |
-| `SingleV3NativeToERC20` | `Swap {@.value} for at least {_minAmountOut} to {_receiver}` |
-| `MultipleV3ERC20ToERC20` / `MultipleV3ERC20ToNative` | `Swap {_swapData.[0].fromAmount} for at least {_minAmountOut} to {_receiver}` |
-| `MultipleV3NativeToERC20` | `Swap {@.value} for at least {_minAmountOut} to {_receiver}` |
-| `swapTokensGeneric` | `Swap {_swapData.[0].fromAmount} for at least {_minAmount} to {_receiver}` (note: this signature uses `_minAmount`, not `_minAmountOut`) |
+| Variant                                              | `interpolatedIntent`                                                                                                                                                                                                                               |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SingleV3ERC20ToERC20` / `SingleV3ERC20ToNative`     | `Swap {_swapData.fromAmount} for at least {_minAmountOut} to {_receiver}`                                                                                                                                                                          |
+| `SingleV3NativeToERC20`                              | `Swap {@.value} for at least {_minAmountOut} to {_receiver}`                                                                                                                                                                                       |
+| `MultipleV3ERC20ToERC20` / `MultipleV3ERC20ToNative` | `Swap for at least {_minAmountOut} to {_receiver}` (every deposited input is its own `_swapData.[].fromAmount` field)                                                                                                                              |
+| `MultipleV3NativeToERC20`                            | `Swap {@.value} for at least {_minAmountOut} to {_receiver}`                                                                                                                                                                                       |
+
+`swapTokensGeneric` (the deprecated GenericSwapFacet) has no entry: the sync drops it from the registry as a retired LI.FI function.
 
 ## Conventions & deliberate choices
 
@@ -95,112 +126,97 @@ The seven existing `display.formats` entries from the current registry descripto
 3. **`destinationChainId` as `raw`, deliberately not `chainId`** — `chainId` is the format that renders an EIP-155 id as a network name, and it is the obvious choice here, but it cannot be used: it resolves through public EIP-155 chain lists that mislabel LI.FI chains. Chain `999` is HyperEVM to us and resolves to "Wanchain Testnet"; `1337` is HyperCore and resolves to "Geth Testnet" — both mainnet destinations shown to a signer as testnets. Only 7 of 30 ids tested render identically across the two ERC-7730 reference implementations. The spec defines `chainId` over EIP-155 reference values only, with no fallback (unlike `tokenAmount` and `nft`) and no pinned name source, so the rendering of this field is not something the descriptor can bound. A wrong network name is worse than a number here, so it stays raw until that is settled upstream (EXSC-838).
 
    A LI.FI-authored `format: enum` map was the natural alternative and does not work either: the on-device ENUM_VALUE struct encodes an entry value in a single byte taken from the enum key, so no chain id above 255 is representable and `erc7730 calldata` silently drops the entire descriptor.
-4. **All `BridgeData` plumbing fields hidden** (`transactionId`, `bridge` (free-text), `integrator`, `referrer`, `hasSourceSwaps`, `hasDestinationCall`) — these carry no user-facing decision content.
-5. **Swap-data array tail hidden** — for `swapAndStart*` we hide `_swapData.[].callData`, `callTo`, `approveTo`, `requiresDeposit` since they're opaque to a non-technical signer. The aggregate effect is captured by `_bridgeData.minAmount`.
+
+4. **`BridgeData` plumbing fields hidden** (`transactionId`, `bridge` (free-text), `integrator`, `referrer`, `hasSourceSwaps`) — these carry no user-facing decision content. `hasDestinationCall` is hidden too, except on the facets where a destination call replaces the recipient check (see above).
+5. **Swap-data array tail hidden** — for `swapAndStart*` we hide `_swapData.[].callData`, `callTo` and `approveTo` since they're opaque to a non-technical signer. The aggregate effect is captured by `_bridgeData.minAmount`.
 
 ## Full proposal — per function
 
-| Function | `intent` | `interpolatedIntent` |
-|---|---|---|
-| `startBridgeTokensViaAcross` | Bridge via Across | Bridge {_bridgeData.minAmount} via Across to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaAcrossERC20Min` | Bridge via Across (ERC-20, min) | _(packed / no interpolation, see notes)_ |
-| `startBridgeTokensViaAcrossERC20Packed` | Bridge via Across (ERC-20, packed) | _(packed / no interpolation, see notes)_ |
-| `startBridgeTokensViaAcrossNativeMin` | Bridge via Across (native, min) | _(packed / no interpolation, see notes)_ |
-| `startBridgeTokensViaAcrossNativePacked` | Bridge via Across (native, packed) | _(packed / no interpolation, see notes)_ |
-| `startBridgeTokensViaAcrossV3` | Bridge via AcrossV3 | Bridge {_bridgeData.minAmount} via AcrossV3 to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaAcrossV3ERC20Min` | Bridge via AcrossV3 (ERC-20, min) | _(packed / no interpolation, see notes)_ |
-| `startBridgeTokensViaAcrossV3ERC20Packed` | Bridge via AcrossV3 (ERC-20, packed) | _(packed / no interpolation, see notes)_ |
-| `startBridgeTokensViaAcrossV3NativeMin` | Bridge via AcrossV3 (native, min) | _(packed / no interpolation, see notes)_ |
-| `startBridgeTokensViaAcrossV3NativePacked` | Bridge via AcrossV3 (native, packed) | _(packed / no interpolation, see notes)_ |
-| `startBridgeTokensViaAcrossV4` | Bridge via AcrossV4 | Bridge {_bridgeData.minAmount} via AcrossV4 to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaAcrossV4ERC20Min` | Bridge via AcrossV4 (ERC-20, min) | _(packed / no interpolation, see notes)_ |
-| `startBridgeTokensViaAcrossV4ERC20Packed` | Bridge via AcrossV4 (ERC-20, packed) | _(packed / no interpolation, see notes)_ |
-| `startBridgeTokensViaAcrossV4NativeMin` | Bridge via AcrossV4 (native, min) | _(packed / no interpolation, see notes)_ |
-| `startBridgeTokensViaAcrossV4NativePacked` | Bridge via AcrossV4 (native, packed) | _(packed / no interpolation, see notes)_ |
-| `startBridgeTokensViaAcrossV4Swap` | Bridge via AcrossV4Swap | Bridge {_bridgeData.minAmount} via AcrossV4Swap to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaAllBridge` | Bridge via AllBridge | Bridge {_bridgeData.minAmount} via AllBridge to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaArbitrumBridge` | Bridge via ArbitrumBridge | Bridge {_bridgeData.minAmount} via ArbitrumBridge to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaCelerCircleBridge` | Bridge via CelerCircleBridge | Bridge {_bridgeData.minAmount} via CelerCircleBridge to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaChainflip` | Bridge via Chainflip | Bridge {_bridgeData.minAmount} via Chainflip to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaDeBridgeDln` | Bridge via DeBridgeDln | Bridge {_bridgeData.minAmount} via DeBridgeDln to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaEco` | Bridge via Eco | Bridge {_bridgeData.minAmount} via Eco to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaGarden` | Bridge via Garden | Bridge {_bridgeData.minAmount} via Garden to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaGasZip` | Bridge via GasZip | Bridge {_bridgeData.minAmount} via GasZip to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaGlacis` | Bridge via Glacis | Bridge {_bridgeData.minAmount} via Glacis to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaGnosisBridge` | Bridge via GnosisBridge | Bridge {_bridgeData.minAmount} via GnosisBridge to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaLiFiIntentEscrowV2` | Bridge via LiFiIntentEscrowV2 | Bridge {_bridgeData.minAmount} via LiFiIntentEscrowV2 to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaMayan` | Bridge via Mayan | Bridge {_bridgeData.minAmount} via Mayan to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaMegaETHBridge` | Bridge via MegaETHBridge | Bridge {_bridgeData.minAmount} via MegaETHBridge to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaNEARIntents` | Bridge via NEARIntents | Bridge {_bridgeData.minAmount} via NEARIntents to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaOmniBridge` | Bridge via OmniBridge | Bridge {_bridgeData.minAmount} via OmniBridge to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaOptimismBridge` | Bridge via OptimismBridge | Bridge {_bridgeData.minAmount} via OptimismBridge to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaPioneer` | Bridge via Pioneer | Bridge {_bridgeData.minAmount} via Pioneer to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaPolygonBridge` | Bridge via PolygonBridge | Bridge {_bridgeData.minAmount} via PolygonBridge to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaPolymerCCTP` | Bridge via PolymerCCTP | Bridge {_bridgeData.minAmount} via PolymerCCTP to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaRelayDepository` | Bridge via RelayDepository | Bridge {_bridgeData.minAmount} via RelayDepository to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaSquid` | Bridge via Squid | Bridge {_bridgeData.minAmount} via Squid to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaStargate` | Bridge via Stargate | Bridge {_bridgeData.minAmount} via Stargate to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaSymbiosis` | Bridge via Symbiosis | Bridge {_bridgeData.minAmount} via Symbiosis to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaThorSwap` | Bridge via ThorSwap | Bridge {_bridgeData.minAmount} via ThorSwap to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `startBridgeTokensViaUnit` | Bridge via Unit | Bridge {_bridgeData.minAmount} via Unit to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaAcross` | Swap & Bridge via Across | Swap then bridge {_bridgeData.minAmount} via Across to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaAcrossV3` | Swap & Bridge via AcrossV3 | Swap then bridge {_bridgeData.minAmount} via AcrossV3 to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaAcrossV4` | Swap & Bridge via AcrossV4 | Swap then bridge {_bridgeData.minAmount} via AcrossV4 to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaAcrossV4Swap` | Swap & Bridge via AcrossV4Swap | Swap then bridge {_bridgeData.minAmount} via AcrossV4Swap to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaAllBridge` | Swap & Bridge via AllBridge | Swap then bridge {_bridgeData.minAmount} via AllBridge to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaArbitrumBridge` | Swap & Bridge via ArbitrumBridge | Swap then bridge {_bridgeData.minAmount} via ArbitrumBridge to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaCelerCircleBridge` | Swap & Bridge via CelerCircleBridge | Swap then bridge {_bridgeData.minAmount} via CelerCircleBridge to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaChainflip` | Swap & Bridge via Chainflip | Swap then bridge {_bridgeData.minAmount} via Chainflip to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaDeBridgeDln` | Swap & Bridge via DeBridgeDln | Swap then bridge {_bridgeData.minAmount} via DeBridgeDln to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaEco` | Swap & Bridge via Eco | Swap then bridge {_bridgeData.minAmount} via Eco to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaGarden` | Swap & Bridge via Garden | Swap then bridge {_bridgeData.minAmount} via Garden to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaGasZip` | Swap & Bridge via GasZip | Swap then bridge {_bridgeData.minAmount} via GasZip to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaGlacis` | Swap & Bridge via Glacis | Swap then bridge {_bridgeData.minAmount} via Glacis to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaGnosisBridge` | Swap & Bridge via GnosisBridge | Swap then bridge {_bridgeData.minAmount} via GnosisBridge to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaLiFiIntentEscrowV2` | Swap & Bridge via LiFiIntentEscrowV2 | Swap then bridge {_bridgeData.minAmount} via LiFiIntentEscrowV2 to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaMayan` | Swap & Bridge via Mayan | Swap then bridge {_bridgeData.minAmount} via Mayan to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaMegaETHBridge` | Swap & Bridge via MegaETHBridge | Swap then bridge {_bridgeData.minAmount} via MegaETHBridge to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaNEARIntents` | Swap & Bridge via NEARIntents | Swap then bridge {_bridgeData.minAmount} via NEARIntents to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaOmniBridge` | Swap & Bridge via OmniBridge | Swap then bridge {_bridgeData.minAmount} via OmniBridge to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaOptimismBridge` | Swap & Bridge via OptimismBridge | Swap then bridge {_bridgeData.minAmount} via OptimismBridge to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaPioneer` | Swap & Bridge via Pioneer | Swap then bridge {_bridgeData.minAmount} via Pioneer to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaPolygonBridge` | Swap & Bridge via PolygonBridge | Swap then bridge {_bridgeData.minAmount} via PolygonBridge to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaPolymerCCTP` | Swap & Bridge via PolymerCCTP | Swap then bridge {_bridgeData.minAmount} via PolymerCCTP to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaRelayDepository` | Swap & Bridge via RelayDepository | Swap then bridge {_bridgeData.minAmount} via RelayDepository to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaSquid` | Swap & Bridge via Squid | Swap then bridge {_bridgeData.minAmount} via Squid to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaStargate` | Swap & Bridge via Stargate | Swap then bridge {_bridgeData.minAmount} via Stargate to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaSymbiosis` | Swap & Bridge via Symbiosis | Swap then bridge {_bridgeData.minAmount} via Symbiosis to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaThorSwap` | Swap & Bridge via ThorSwap | Swap then bridge {_bridgeData.minAmount} via ThorSwap to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapAndStartBridgeTokensViaUnit` | Swap & Bridge via Unit | Swap then bridge {_bridgeData.minAmount} via Unit to chain {_bridgeData.destinationChainId} for {_bridgeData.receiver} |
-| `swapTokensGeneric` | Swap | Swap {_swapData.[0].fromAmount} for at least {_minAmount} to {_receiver} |
-| `swapTokensMultipleV3ERC20ToERC20` | Swap | Swap {_swapData.[0].fromAmount} for at least {_minAmountOut} to {_receiver} |
-| `swapTokensMultipleV3ERC20ToNative` | Swap | Swap {_swapData.[0].fromAmount} for at least {_minAmountOut} to {_receiver} |
-| `swapTokensMultipleV3NativeToERC20` | Swap | Swap {@.value} for at least {_minAmountOut} to {_receiver} |
-| `swapTokensSingleV3ERC20ToERC20` | Swap | Swap {_swapData.fromAmount} for at least {_minAmountOut} to {_receiver} |
-| `swapTokensSingleV3ERC20ToNative` | Swap | Swap {_swapData.fromAmount} for at least {_minAmountOut} to {_receiver} |
-| `swapTokensSingleV3NativeToERC20` | Swap | Swap {@.value} for at least {_minAmountOut} to {_receiver} |
+The entry list is not reproduced here: it is generated, CI-enforced current, and changes with every facet that lands. Read it from the source of truth instead:
+
+```bash
+jq -r '.formats | keys[]' config/clearSigningProposal.json   # signatures
+jq -r '.["$count"]' config/clearSigningProposal.json         # entry count
+```
+
+Every entry comes from one of the three templates above, so the signature tells you which strings it carries: `startBridgeTokensVia<Bridge>` → the canonical bridge template, `swapAndStartBridgeTokensVia<Bridge>` → the swap-and-bridge template, `swapTokens<Variant>` → its hardcoded `SWAP_TEMPLATES` entry. `*Packed` / `*Min` entry-points are absent by design (see above).
 
 ## How to regenerate
 
 ```bash
 forge build --skip script --skip test --skip Base --skip Test --skip '*.t.sol'
 bunx tsx tasks/buildClearSigningProposal.ts
-# writes config/clearSigningProposal.json — 101 entries total:
-#   59 startBridgeTokensVia*  (canonical + Packed/Min variants)
-#   35 swapAndStartBridgeTokensVia*  (canonical only)
-#    7 swapTokens* (hardcoded templates)
+# writes config/clearSigningProposal.json — one entry per user-facing function:
+#   startBridgeTokensVia*         (canonical only; Packed/Min are excluded)
+#   swapAndStartBridgeTokensVia*  (canonical only)
+#   swapTokens*                   (hardcoded templates)
+# the total lands in the file's own $count field
 ```
 
 The generator is strict-by-default: any user-facing function it cannot confidently template (unrecognized prefix, struct shape mismatch with `LiFi.BridgeData` / `LibSwap.SwapData`, or `swapTokens*` variant without a hardcoded template) makes it exit non-zero with a per-function "reason + fix" message. The CI gate (see [`verifyClearSigning.yml`](../.github/workflows/verifyClearSigning.yml)) wires this exit code into the PR-merge gate.
+
+## Test fixtures (`testsv2`)
+
+The registry requires one test case per `display.formats` entry — it derives the selector of each format and looks for it in the calldata of the fixture at `registry/lifi/testsv2/calldata-LIFIDiamond.tests.json`. A descriptor with an uncovered format fails the registry's `Check test coverage` job, so the fixture has to travel with the descriptor on every sync. Our reviewed copy is [`config/clearSigningTests.json`](../config/clearSigningTests.json).
+
+[`tasks/generateClearSigningTests.ts`](../tasks/generateClearSigningTests.ts) builds it: for each format it encodes calldata from the signature, wraps it in an **unsigned** transaction (the registry's runners don't verify signatures) and emits a test case. Values come from templates for `_bridgeData`, `_swapData` and the top-level `swapTokens*` parameters; everything else is derived from the ABI type, since only displayed fields affect the rendered screen.
+
+Two invariants the generator enforces, both of which produce fixtures that pass every runner while asserting nothing if violated:
+
+- **No displayed field may render a zero value.** A `Non-EVM Recipient: 0x0…0` fixture is worthless. `--check` catches this statically and runs in `verifyClearSigning.yml`, so a new `BRIDGE_FACET_DISPLAY` entry fails our PR rather than reaching the registry. A conditional field (`ifNotIn`) is exempt, since it hides at zero; a `VARIANT_CASES` entry asserts it where it shows. Base cases use the inputs each facet accepts (`BASE_CASE_OVERRIDES`: the fixed chain of a canonical bridge, DAI for GnosisBridge, native for Unit and GasZip). This covers the transaction envelope too: the native-in `swapTokens*` formats display `@.value` rather than a parameter, so those cases are encoded with a non-zero value and `--check` rejects any other `@.` path, which the generator has no way to populate.
+- **No expectation may stay `PENDING`.** Expectations come from the reference runner, so a new format needs a render pass before it can be published.
+- **No format may go without a case.** `--check --tests config/clearSigningTests.json` verifies the reviewed fixture covers every format in the proposal, and runs in `verifyClearSigning.yml`. Without it the missing case is not a PR failure at all: the sync is the first thing to notice, after merge, unattended. The sync also runs `--check --tests --rejectUnmatched` against the merged descriptor, which is the only place formats the registry preserves but we never proposed can be checked — PR CI cannot see upstream. `--rejectUnmatched` fails on a case whose function the descriptor has no format for, which the registry rejects. It runs only there: against the proposal it would also flag the case of a format the registry keeps after we drop it, and that case has to stay.
+
+**The reviewed fixture lives in this repo**, at [`config/clearSigningTests.json`](../config/clearSigningTests.json). The registry copy is an output of it: the sync reads the repo file, writes the registry path, and never reads the registry's own copy back. So the fixture is reviewed through a normal PR here, alongside the proposal change that made it necessary, and no state is carried on the fork's sync branch — a branch that is recreated from upstream and force-pushed on every run, and that anyone may delete. The cost is that an edit made directly on the registry is replaced rather than merged; it shows up as a diff in the sync PR, and the fix is to make the same change here.
+
+Regenerating after a descriptor change, including the render pass. The runner resolves the fixture's `descriptor` and `$schema` relative to the fixture's own directory and walks up from there to find the registry root, so the fixture has to be staged at its real path inside a registry working copy to be rendered — rendering the repo copy in place fails to resolve the descriptor:
+
+```bash
+# Run every step from the root of this repo. The registry clone has to live
+# inside it: generateLedgerClearSigning.ts refuses to write outside the working
+# directory. `ledger-registry/` is gitignored and is the path the sync uses too.
+git clone https://github.com/ethereum/clear-signing-erc7730-registry ledger-registry
+DESCRIPTOR=ledger-registry/registry/lifi/calldata-LIFIDiamond.json
+STAGED=ledger-registry/registry/lifi/testsv2/calldata-LIFIDiamond.tests.json
+
+# 1. merge this repo's display.formats into the clone's descriptor. Skipping this
+#    step fails silently rather than loudly: the clone carries only the formats
+#    upstream already has, so the format you came to render is absent, nothing is
+#    generated for it, and the loop finishes green having written back exactly
+#    what you started with. The next sync is what fails.
+bunx tsx tasks/generateLedgerClearSigning.ts --ledgerFilePath "$DESCRIPTOR"
+
+# 2. stage the repo fixture at its registry path, new cases without expectations
+bunx tsx tasks/generateClearSigningTests.ts --descriptor "$DESCRIPTOR" \
+  --existing config/clearSigningTests.json --out "$STAGED" --allowPending
+
+# 3. render them (Node >= 22)
+git clone https://github.com/sourcifyeth/clear-signing-test-runner /tmp/cs-runner
+(cd /tmp/cs-runner && npm ci && npm run build)
+node /tmp/cs-runner/dist/cli.js "$STAGED" --output /tmp/results.json --verbose
+
+# 4. fill the expectations in, then READ them — a snapshot of whatever the
+#    renderer emitted asserts nothing — and write back to the repo copy
+bunx tsx tasks/generateClearSigningTests.ts --descriptor "$DESCRIPTOR" \
+  --existing "$STAGED" --out config/clearSigningTests.json --results /tmp/results.json
+```
+
+Commit the result here. Existing cases are kept verbatim — they carry real transactions and reviewed expectations — and only uncovered selectors are generated. `--results` never overwrites a block that is not `PENDING`: if the runner disagrees with a reviewed expectation, that is a finding to investigate, not something to overwrite.
+
+Note what this does **not** do: a descriptor change that alters an **already-covered** format leaves that case's expectation untouched. The generator preserves reviewed expectations rather than guessing at new ones, and it cannot re-render without the reference runner — so that case needs a deliberate pass through the loop above.
+
+`--check --tests` catches the common half of that automatically: for every covered format it compares the descriptor's displayed labels, in order, against the case's `expected.fields[*].label` and fails on a mismatch (a field over an array path, such as `_swapData.[].fromAmount`, renders once per element, so its label may repeat, or be absent for an empty array). It also fails when a version of a `VARIANT_CASES` function has no case for that variant, so a struct change that adds a selector does not silently drop its variant coverage. Both sides are in-repo, so a renamed label fails the PR that renames it rather than the sync after merge. **Value** drift is still unguarded — only the reference runner can say what a field renders to — so a template change that alters a value while keeping its label needs the deliberate pass.
+
+The registry stores these prettier-formatted at `printWidth: 120`. Prettier keeps an object expanded if its input was, so the generator's indented output must be minified before formatting (`jq -c . file | oxfmt -c <config with printWidth 120> --stdin-filepath file.json`; oxfmt is Prettier-compatible) or the fixture carries a whole-file reformat diff. The sync workflow does this.
 
 ## Validating the proposal locally
 
 Optional sanity checks before opening a PR that touches templates:
 
-1. `pip install erc7730 && erc7730 lint <patched-descriptor>` — schema validation against `specs/erc7730-v2.schema.json` (splice the proposal into a working copy of the registry file first).
+1. Install the `erc7730` the sync workflow pins (`ERC7730_REQUIREMENT` in `syncLedgerClearSigning.yml`; PyPI's `erc7730` lacks `--require-verified`) and run `erc7730 lint --require-verified <patched-descriptor>` — schema validation against `specs/erc7730-v2.schema.json` plus the registry's Sourcify check (splice the proposal into a working copy of the registry file first).
 2. Paste 3-5 real LIFIDiamond calldata samples (one per template class, from [Etherscan](https://etherscan.io/address/0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE)) into the [Sourcify playground](https://clear-signing.sourcify.dev/) — visual check of the rendered sentence.
 
-The sync bot does not run these checks itself; they are tools for the dev editing templates locally before pushing.
+The sync bot runs the lint (step 1) before every push, but not the playground check; both are tools for the dev editing templates locally before pushing.
 
 ## Pipeline integration
 
@@ -211,17 +227,32 @@ src/Facets/** changes in a PR
 verifyClearSigning.yml (BLOCKING):
   - runs buildClearSigningProposal.ts in strict mode
   - git diff --exit-code config/clearSigningProposal.json
-  → PR merges only if both pass
+  - runs generateClearSigningTests.ts --check --tests: every format has a
+    reviewed case, no displayed field renders a zero value, and no case
+    asserts a label the descriptor no longer emits
+  - rejects any entry with no fields
+  → PR merges only if all four pass
   │
   ▼ (merged to main)
-syncLedgerClearSigning.yml (push to main / monthly cron / manual dispatch):
+syncLedgerClearSigning.yml (push to main touching deployments/ or the
+                            proposal / monthly cron / manual dispatch):
   - runs generateLedgerClearSigning.ts
-    - regenerates context.contract.abi from facet artifacts
-    - regenerates context.contract.deployments from deployments/* (all active
-      networks, testnets included)
-    - merges display.formats from config/clearSigningProposal.json
+    - strips the deprecated context.contract.abi (the v2 registry infers
+      the ABI from the display.formats keys)
+    - regenerates context.contract.deployments from deployments/* (active
+      mainnets; zkEVM chains and chains without a native currency excluded)
+    - merges display.formats from config/clearSigningProposal.json,
+      scrubbing our own title-only Packed/Min residue and entries for
+      retired LI.FI functions (RETIRED_LIFI_FUNCTIONS)
+  - runs the registry's `erc7730 lint --require-verified --gha`, then reruns
+    the generator with `--lintOutputFilePath`: deployments the lint reports
+    as not verified on Sourcify (the diamond or any facet) or on an
+    unsupported chain are left out and logged with the contract to verify;
+    any other lint error fails the run
+  - runs `erc7730 lint --require-verified` again; stops without pushing on
+    any error
   - pushes PR to ethereum/clear-signing-erc7730-registry
   - pings #sc-general via SLACK_WEBHOOK_SC_GENERAL on new upstream PRs
 ```
 
-The generator boundary is the single integration point: anything in `display.formats` here is treated as LI.FI-owned and replaces same-selector entries in the registry; everything else is preserved.
+The generator boundary is the single integration point: anything in `display.formats` here is treated as LI.FI-owned and replaces same-selector entries in the registry; everything else is preserved, except the title-only `*Packed` / `*Min` residue described above and entries for the retired LI.FI functions named in `RETIRED_LIFI_FUNCTIONS` (a proposal entry for the same key still wins).

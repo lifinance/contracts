@@ -2,11 +2,13 @@
 
 # deploys a single contract
 # should be called like this:
-# $(deploySingleContract "Executor" "BSC" "staging" "1.0.0" true)
+# $(deploySingleContract "Executor" "BSC" "staging" "1.0.0" true "LiFiDiamond")
 deploySingleContract() {
   # load helper functions
   source script/helperFunctions.sh
   source script/deploy/resources/contractSpecificReminders.sh # pre-commit-checker: not a secret
+  source script/deploy/shared/assertTreeRecordable.sh
+  source script/deploy/resources/deployGroupingHelpers.sh
 
   # read function arguments into variables
   local CONTRACT="$1"
@@ -14,6 +16,8 @@ deploySingleContract() {
   local ENVIRONMENT="$3"
   local VERSION="$4"
   local EXIT_ON_ERROR="$5"
+  # the diamond this contract is being deployed for, when the caller knows it
+  local TARGET_DIAMOND_NAME="$6"
 
   # load env variables
   source .env
@@ -47,6 +51,28 @@ deploySingleContract() {
     fi
   fi
 
+  # Also checked at the shared executeAndParse seam, but the zk path below builds and
+  # derives the CREATE2 salt through forge before reaching it.
+  if ! assertFoundryVersionOrFail; then
+    if [[ -z "$EXIT_ON_ERROR" || "$EXIT_ON_ERROR" == "false" ]]; then
+      return 1
+    else
+      exit 1
+    fi
+  fi
+
+  # A deployment record claims that rebuilding at its commit reproduces the deployed
+  # bytecode. Checked here rather than beside the record write: the deployment logger
+  # runs after the deploy, so a refusal there would lose a deployment instead of
+  # preventing one.
+  if ! assertTreeRecordableOrFail "$ENVIRONMENT"; then
+    if [[ -z "$EXIT_ON_ERROR" || "$EXIT_ON_ERROR" == "false" ]]; then
+      return 1
+    else
+      exit 1
+    fi
+  fi
+
   # if no NETWORK was passed to this function, ask user to select it
   if [[ -z "$NETWORK" ]]; then
     NETWORK=$(getUserSelectedNetwork)
@@ -62,6 +88,38 @@ deploySingleContract() {
     echo "[info] selected network: $NETWORK"
     echo "[info] deployer wallet balance in this network: $BALANCE"
     echo ""
+  fi
+
+  # Resolved before the build for the same reason the record check above is: the
+  # ticket is enforced when the proposal is stored, which is after the contract
+  # is on chain.
+  if ! assertProposalTicketForRun "$ENVIRONMENT" "$NETWORK"; then
+    if [[ -z "$EXIT_ON_ERROR" || "$EXIT_ON_ERROR" == "false" ]]; then
+      return 1
+    else
+      exit 1
+    fi
+  fi
+
+  # The grouped runners export the profile before launching their workers; a direct
+  # call inherits whatever the shell holds, and forge and the getters below both read it.
+  if ! selectFoundryProfileForNetwork "$NETWORK"; then
+    if [[ -z "$EXIT_ON_ERROR" || "$EXIT_ON_ERROR" == "false" ]]; then
+      return 1
+    else
+      exit 1
+    fi
+  fi
+
+  # The record's compiler pair is what the sign-time rebuild compiles under; an empty
+  # one cannot be rebuilt. Checked before the build for the same reason.
+  if ! getSolcVersion "$NETWORK" >/dev/null || ! getEvmVersion "$NETWORK" >/dev/null; then
+    error "cannot resolve the compiler pair for $NETWORK from foundry.toml - refusing to deploy"
+    if [[ -z "$EXIT_ON_ERROR" || "$EXIT_ON_ERROR" == "false" ]]; then
+      return 1
+    else
+      exit 1
+    fi
   fi
 
   FILE_EXTENSION=".s.sol"
@@ -130,7 +188,7 @@ deploySingleContract() {
   # check if deploy script exists
   if ! checkIfFileExists "$FULL_SCRIPT_PATH" >/dev/null; then
     error "could not find deploy script for $CONTRACT in this path: $FULL_SCRIPT_PATH". Aborting deployment.
-    if [[ -z "$EXIT_ON_ERROR" ]]; then
+    if [[ -z "$EXIT_ON_ERROR" || "$EXIT_ON_ERROR" == "false" ]]; then
       return 1
     else
       exit 1
@@ -148,6 +206,21 @@ deploySingleContract() {
     DIAMOND_TYPE="LiFiDiamondImmutable"
   else
     DIAMOND_TYPE="LiFiDiamond"
+  fi
+
+  # Asserted here rather than in the callers: every deploy path funnels through this
+  # function, so a pin cannot be bypassed by entering from another script.
+  #
+  # The caller's diamond decides which target-state block to read, NOT DIAMOND_TYPE:
+  # that is derived from the contract's own name, so every facet and periphery contract
+  # resolves to "LiFiDiamond" whichever diamond it is really being deployed for, and a
+  # pin under LiFiDiamondImmutable would never be looked up at all.
+  if ! assertTargetStateVersionAllowed "$CONTRACT" "$NETWORK" "$ENVIRONMENT" "${TARGET_DIAMOND_NAME:-$DIAMOND_TYPE}"; then
+    if [[ -z "$EXIT_ON_ERROR" || "$EXIT_ON_ERROR" == "false" ]]; then
+      return 1
+    else
+      exit 1
+    fi
   fi
 
   GAS_ESTIMATE_MULTIPLIER="${GAS_ESTIMATE_MULTIPLIER:-130}" # this is foundry's default value
@@ -233,7 +306,7 @@ deploySingleContract() {
 
     # do not continue if data required for deployment is missing
     if [ $? -ne 0 ]; then
-      if [[ -z "$EXIT_ON_ERROR" || $EXIT_ON_ERROR == "false" ]]; then
+      if [[ -z "$EXIT_ON_ERROR" || "$EXIT_ON_ERROR" == "false" ]]; then
         return 1
       else
         exit 1
@@ -554,7 +627,7 @@ deploySingleContract() {
   fi
 
   # check if contract verification is enabled in config and contract not yet verified according to log file
-  if [[ $VERIFY_CONTRACTS == "true" && ("$VERIFIED_LOG" == "false" || -z "$VERIFIED_LOG") ]]; then
+  if [[ "${VERIFY_CONTRACTS:-}" == "true" && ("$VERIFIED_LOG" == "false" || -z "$VERIFIED_LOG") ]]; then
     # For zkEVM networks, add delay before verification to allow API to index the contract
     # This helps avoid "504 Gateway Time-out" errors when API tries to fetch contract ABI
     if isZkEvmNetwork "$NETWORK"; then
@@ -563,7 +636,7 @@ deploySingleContract() {
     fi
     
     echo "[info] trying to verify contract $CONTRACT on $NETWORK with address $ADDRESS"
-    if [[ $DEBUG == "true" ]]; then
+    if [[ "$DEBUG" == "true" ]]; then
       verifyContract "$NETWORK" "$CONTRACT" "$ADDRESS" "$CONSTRUCTOR_ARGS"
       if [ $? -eq 0 ]; then
         VERIFIED=true
@@ -574,6 +647,14 @@ deploySingleContract() {
         VERIFIED=true
       fi
     fi
+  elif [[ "${VERIFY_CONTRACTS:-}" == "true" ]]; then
+    # The log's VERIFIED flag records the explorer only; Sourcify is checked
+    # separately (one lookup when already verified there). The contract may
+    # predate the current toolchain, so forge gets the one it was built with.
+    verifyContractOnSourcify "$NETWORK" "$CONTRACT" "$ADDRESS" "$CONSTRUCTOR_ARGS" \
+      "$(echo "$LOG_ENTRY" | jq -r '.SOLC_VERSION // empty')" \
+      "$(echo "$LOG_ENTRY" | jq -r '.EVM_VERSION // empty')" \
+      "$(echo "$LOG_ENTRY" | jq -r '.OPTIMIZER_RUNS // empty')" || true
   fi
 
   # check if log entry was found

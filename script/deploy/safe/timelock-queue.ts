@@ -34,10 +34,10 @@ import {
 } from './timelock-abi'
 
 /** Database name for timelock execution queue inside the `MONGODB_URI` cluster. */
-const TIMELOCK_QUEUE_DB_NAME = 'timelock-operations'
+export const TIMELOCK_QUEUE_DB_NAME = 'timelock-operations'
 
 /** Collection name for timelock execution queue. */
-const TIMELOCK_QUEUE_COLLECTION_NAME = 'queue'
+export const TIMELOCK_QUEUE_COLLECTION_NAME = 'queue'
 
 /**
  * Possible lifecycle states for a queue row.
@@ -264,7 +264,7 @@ async function safeCreateIndex(
   options: { unique?: boolean; name: string }
 ): Promise<void> {
   try {
-    await collection.createIndex(spec, options)
+    await collection.createIndex(spec, options, undefined)
     return
   } catch (error: unknown) {
     // Codes 85 (IndexOptionsConflict) and 86 (IndexKeySpecsConflict) only fire
@@ -421,7 +421,7 @@ export function decodeScheduleBatch(data: Hex): IScheduleBatchParams {
       readonly Hex[],
       Hex,
       Hex,
-      bigint
+      bigint,
     ]
   return { targets, values, payloads, predecessor, salt, delay }
 }

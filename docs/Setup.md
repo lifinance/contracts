@@ -7,8 +7,9 @@ only the quick-start; this is the full guide.
 
 ## Prerequisites
 
-- Node.js (v18 or later)
-- Bun (latest version)
+- Node.js 26 or newer (`nvm use` picks it from `.nvmrc`). `bunx tsx` runs the
+  scripts on whatever `node` is first on `PATH`, and nothing checks its version.
+- Bun (the version pinned in `package.json` `packageManager`)
 - Foundry (pinned via `.foundry-version`)
 - Git
 - Cursor IDE (recommended) or VSCode
@@ -35,10 +36,26 @@ only the quick-start; this is the full guide.
    foundryup --install "$(cat .foundry-version)"
    ```
 
-   The pre-commit hook and CI verify that your installed `forge` matches
-   `.foundry-version` and refuse to run on mismatch. To bump the pin, change
-   `.foundry-version` in a PR — every workflow and dev environment picks it up
-   automatically.
+   CI and the shell deploy scripts verify that your installed `forge` matches
+   `.foundry-version` and refuse to run on mismatch — a deploy built with a
+   drifted compiler produces bytecode that cannot be reproduced from the
+   recorded commit. The pre-commit hook runs the same check but only warns, so a
+   drifted local `forge` can still commit. To bump the pin, change
+   `.foundry-version` in a PR, and in the same PR replace `.foundry-sha256`
+   with the new release's attested linux_amd64 hashes (the subjects that
+   `gh attestation verify` reports for `foundry_v<version>_linux_amd64.tar.gz`);
+   until it matches, CI ignores the cached binaries and reinstalls on every run.
+   Every workflow picks up the new pin automatically, but
+   your machine does not: rerun `foundryup --install "$(cat .foundry-version)"`
+   after the pin changes, or deploys will refuse.
+
+   The zkEVM toolchain is pinned separately, in `foundry.toml`
+   `[external.zksync]` (`foundry_zksync` for the binary release, `zksolc` for
+   the compiler it drives). `install_foundry_zksync` installs that release and
+   then refuses unless both pins hold, so `FOUNDRY_ZKSYNC_VERSION` cannot be
+   used to build a deployment against a release the repository does not pin.
+   The Tron deploy scripts deploy pre-built Forge artifacts and check
+   `.foundry-version` before loading any of them.
 
 4. Set up environment variables:
 
@@ -46,6 +63,19 @@ only the quick-start; this is the full guide.
    cp .env.example .env
    # Edit .env with your configuration
    ```
+
+5. Generate the build outputs the demo scripts import (`typechain/`,
+   `diamond.json`), once per clone or worktree and again after changing a
+   contract's ABI:
+
+   ```bash
+   bun build:typechain-and-abi
+   ```
+
+   Both are gitignored and the git hooks never build contracts, so until they
+   exist the local type check ignores the type errors in files that import
+   them, directly or through a helper; CI checks those files against freshly
+   generated outputs.
 
 ## Cursor IDE setup
 

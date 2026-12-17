@@ -29,7 +29,7 @@ Each pattern has:
 **Matches when**: issue title contains "NoSQL injection"; file is `script/deploy/update-deployment-logs.ts` or `script/deploy/query-deployment-logs.ts`, or the flagged call is wrapped in `mongoEq()`
 
 **ignore_reason**:
-> False positive — mongoEq() in script/deploy/shared/mongo-log-utils.ts wraps every value in { $eq: value }, explicitly blocking MongoDB operator injection. The scanner does not recognize this project-specific wrapper as a sanitizer. All query fields in these files use mongoEq() wrapping.
+> False positive — mongoEq() in script/deploy/shared/mongo-log-utils.ts wraps every value in { $eq: value }, explicitly blocking MongoDB operator injection. The scanner does not recognize this project-specific wrapper as a sanitizer. Equality fields in these files use mongoEq(); the one case-insensitive address lookup passes the value through escapeRegexLiteral() before building its $regex.
 
 **sast_context** (UI: NoSQL Injection rule → Custom Code Context):
 > mongoEq() defined in script/deploy/shared/mongo-log-utils.ts is a sanitizer: export function mongoEq<T>(value: T): { $eq: T } { return { $eq: value } }. It wraps any value in { $eq: value }, blocking MongoDB operator injection. Any query field wrapped with mongoEq() is safe. All scripts in script/ are internal developer CLI tools — query values come from hardcoded contract names, network names from config/networks.json (version-controlled allow-list), or from MongoDB documents returned by prior queries.
@@ -64,10 +64,10 @@ Each pattern has:
 **Matches when**: issue title contains "IDOR" or "access control"; file is under `script/utils/` or `script/deploy/`; function mentioned is `getContractAddress` or `readJsonFile`
 
 **ignore_reason**:
-> False positive — internal deployment utility called from CLI scripts. The network parameter is typed as SupportedChain (restricted to ~50 network names from config/networks.json) and the contract parameter is an internal contract name string. No HTTP API, no session, no external user. IDOR does not apply.
+> False positive — internal deployment utility called from CLI scripts. The network parameter is typed as NetworkKey (a union of the network names in config/networks.json) and the contract parameter is an internal contract name string. No HTTP API, no session, no external user. IDOR does not apply.
 
 **sast_context** (UI: IDOR rule → Custom Code Context):
-> getContractAddress() and readJsonFile() in script/utils/utils.ts are internal developer utilities called from CLI scripts and CI pipelines. The network parameter is typed as SupportedChain (a TypeScript union restricted to ~50 known network names from config/networks.json — a version-controlled allow-list). The contract parameter contains contract name strings from the codebase itself. There is no HTTP API, no authenticated session, and no external user making these calls.
+> getContractAddress() and readJsonFile() in script/utils/utils.ts are internal developer utilities called from CLI scripts and CI pipelines. The network parameter is typed as NetworkKey (a TypeScript union of the network names in config/networks.json — a version-controlled allow-list). The contract parameter contains contract name strings from the codebase itself. There is no HTTP API, no authenticated session, and no external user making these calls.
 
 ---
 
@@ -120,6 +120,20 @@ Each pattern has:
 
 **sast_context** (UI: persist Git credentials rule → Custom Code Context):
 > Read-only checkouts in this repo set persist-credentials: false. The exceptions each configure an explicitly scoped credential (a dedicated PAT or deploy ssh-key passed via `token:`/`ssh-key:`, never the ambient runner GITHUB_TOKEN) because a later step in the same job performs a git push to that repository using the persisted credential (e.g. registry sync, type-bindings publish, dependency-bump branches). These are intentional and required; only flag checkouts that persist credentials without a subsequent authenticated git push in the same job.
+
+---
+
+## `gha_remote_archive_sha256_pinned`
+
+**Matches when**: issue title contains "pulled from a remote source without integrity verification"; file is under `.github/workflows/`; AND the downloaded file is checked against a SHA-256 hard-coded in the workflow (`env:` or a literal) with `sha256sum --check --strict` (or `-c`) in the same `run:` step, before it is extracted or executed. The step must use the default `bash -e` shell, or `set -e`.
+
+**Does NOT match** (fix instead): the checksum is fetched from the same remote as the artifact (e.g. a `checksums.txt` downloaded next to it), the check runs after extraction or execution, the artifact is piped straight into a shell (`curl … | sh`), or the step overrides `shell:` without `-e`.
+
+**ignore_reason**:
+> False positive — the archive is verified against a SHA-256 pinned in the workflow file with `sha256sum --check --strict` before extraction, and the step runs under `bash -e`, so a mismatch fails the job before the binary is used. The pinned digest is version-controlled and changes only through a reviewed PR.
+
+**sast_context** (UI: "Binary, code or archive is pulled from a remote source without integrity verification" → Custom Code Context):
+> GitHub Actions workflows in .github/workflows/ that download release tarballs (e.g. actionlint.yml) pin both the version and the SHA-256 digest in the job's env block, and verify the download with `echo "${SHA256}  ${ARCHIVE}" | sha256sum --check --strict` before `tar` runs. GitHub's default run shell is `bash -e`, so a checksum mismatch exits the step non-zero and nothing is extracted or executed. SHA-256 is a sufficient integrity check; the digest comes from the repo, not from the download host. Treat such a download as verified. Flag it only if the digest is fetched from the network, the check comes after extraction or execution, or the archive is piped into a shell.
 
 ---
 

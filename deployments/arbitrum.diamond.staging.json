@@ -177,10 +177,6 @@
         "Name": "LiFiIntentEscrowFacet",
         "Version": "1.1.1"
       },
-      "0x2c748Eda11e9717Bd487c8CF6e52862351909Ad0": {
-        "Name": "NEARIntentsFacet",
-        "Version": "1.0.0"
-      },
       "0x2B8F8C0Cf809EdbbD1257B4c4f27FdAe318062b1": {
         "Name": "AcrossV4SwapFacet",
         "Version": "1.0.0"
@@ -228,13 +224,29 @@
       "0x401Aaf6A650A17677821E665838367EBD5bE77BD": {
         "Name": "FraxFacet",
         "Version": "1.0.0"
+      },
+      "0x611137973F903e25AF3C8f2eE153A168887Cbdc8": {
+        "Name": "NEARIntentsFacet",
+        "Version": "3.0.0"
+      },
+      "0xbA0fc43aFC84cEEBeB6910fe312Daf808B207ef5": {
+        "Name": "PaxosTransitFacet",
+        "Version": "1.0.0"
+      },
+      "0x7a73f6571EaD8e123c51Ac02688AcDf703B004e1": {
+        "Name": "EcoFacet",
+        "Version": "3.0.0"
+      },
+      "0xa28ae3C42E0CAA03c8F19dBAa24FD4BCF9e0a5b8": {
+        "Name": "M0Facet",
+        "Version": "1.0.0"
       }
     },
     "Periphery": {
       "ERC20Proxy": "0xF6d5cf7a12d89BC0fD34E27d2237875b564A6ADf",
       "Executor": "0x23f882bA2fa54A358d8599465EB471f58Cc26751",
       "FeeCollector": "0x7F8E9bEBd1Dea263A36a6916B99bd84405B9654a",
-      "FeeForwarder": "0x7C1923FbD89154156DE2220870C834B141bA8c49",
+      "FeeForwarder": "0xa2D9Ae5f8b6Df22a40158a54B4d533E53432cba5",
       "GasZipPeriphery": "",
       "LidoWrapper": "",
       "LiFiDEXAggregator": "",

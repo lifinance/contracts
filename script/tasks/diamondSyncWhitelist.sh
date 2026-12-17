@@ -1,5 +1,65 @@
 #!/bin/bash
 
+# dropRegistryDriftPairs: Removes from NEW_PAIRS and REMOVED_PAIRS every pair of
+# a diamond-called periphery name whose on-chain registry entry differs from the
+# address the whitelist file lists. Such a name is mid-way through a paired
+# registration (or its deploy log is stale), and a standalone sync writing its
+# pairs could de-whitelist the address the diamond still calls.
+#
+# Usage: dropRegistryDriftPairs NETWORK DIAMOND WHITELIST_FILE
+# Returns: 0 once filtered; 1 when the registry could not be read, and the
+#          network must not be synced
+function dropRegistryDriftPairs {
+  local NETWORK="$1"
+  local DIAMOND="$2"
+  local WHITELIST_FILE="$3"
+  local OUTPUT RC=0
+
+  OUTPUT=$(bunx tsx script/tasks/whitelistRegistryDrift.ts --network "$NETWORK" --diamond "$DIAMOND" --whitelist "$WHITELIST_FILE" 2>&1) || RC=$?
+  if [[ "$RC" -ne 0 ]]; then
+    printf '%s\n' "$OUTPUT"
+    return 1
+  fi
+
+  local LINE EXCLUDED=" "
+  while IFS= read -r LINE; do
+    if [[ "$LINE" == "EXCLUDE "* ]]; then
+      EXCLUDED+="${LINE#EXCLUDE } "
+    elif [[ -n "$LINE" ]]; then
+      printf '\033[0;33m%s\033[0m\n' "⚠️  $LINE"
+    fi
+  done <<<"$OUTPUT"
+  [[ "$EXCLUDED" == " " ]] && return 0
+
+  local PAIR KEY DROPPED=0
+  local KEPT_NEW=()
+  local KEPT_ADDRESSES=()
+  local KEPT_REMOVED=()
+  for PAIR in "${NEW_PAIRS[@]}"; do
+    KEY=$(echo "$PAIR" | tr '[:upper:]' '[:lower:]')
+    if [[ "$EXCLUDED" == *" $KEY "* ]]; then
+      DROPPED=$((DROPPED + 1))
+    else
+      KEPT_NEW+=("$PAIR")
+      KEPT_ADDRESSES+=("${PAIR%%|*}")
+    fi
+  done
+  for PAIR in "${REMOVED_PAIRS[@]}"; do
+    KEY=$(echo "$PAIR" | tr '[:upper:]' '[:lower:]')
+    if [[ "$EXCLUDED" == *" $KEY "* ]]; then
+      DROPPED=$((DROPPED + 1))
+    else
+      KEPT_REMOVED+=("$PAIR")
+    fi
+  done
+  NEW_PAIRS=("${KEPT_NEW[@]}")
+  NEW_ADDRESSES=("${KEPT_ADDRESSES[@]}")
+  REMOVED_PAIRS=("${KEPT_REMOVED[@]}")
+
+  printf '\033[0;33m%s\033[0m\n' "⚠️  [$NETWORK] left $DROPPED pair(s) out of this sync: the registry and the whitelist file disagree on the name(s) above"
+  return 0
+}
+
 function diamondSyncWhitelist {
   echo ""
   echo "[info] >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> running script syncWhitelist now...."
@@ -189,9 +249,9 @@ function diamondSyncWhitelist {
     # Use troncast to convert addresses.
     # The troncast init message ("⚙ Initializing TronWeb…") is emitted on stdout, so
     # we capture the full output first, then grep for the hex line.  Piping directly
-    # would lose the bun exit code (pipe replaces it with grep's), so we split the steps.
+    # would lose the troncast exit code (pipe replaces it with grep's), so we split the steps.
     local RAW_OUTPUT
-    RAW_OUTPUT=$(bun run script/troncast/index.ts address to-hex "$ADDRESSES_STR")
+    RAW_OUTPUT=$(bunx tsx script/troncast/index.ts address to-hex "$ADDRESSES_STR")
     local CONVERSION_EXIT_CODE=$?
 
     # Extract only the line(s) that contain hex addresses (start with 0x).
@@ -312,7 +372,7 @@ function diamondSyncWhitelist {
 
     RPC_URL=$(getRPCUrl "$NETWORK") || checkFailure $? "get rpc url"
 
-    echoSyncDebug "Using RPC URL: $RPC_URL"
+    echoSyncDebug "Using RPC URL: $(redactRpcUrl "$RPC_URL")"
     echoSyncDebug "Diamond address: $DIAMOND_ADDRESS"
 
     # Function to get contract-selector pairs from whitelist files (whitelist.json or whitelist.staging.json)
@@ -408,7 +468,6 @@ function diamondSyncWhitelist {
           
           if [[ "$IS_TRON" == "true" ]]; then
             # Tron: Extract the line that starts with [[ (the actual result)
-            # Filter out lines starting with $ (command echo) or containing "bun run"
             local RESULT_LINE=$(echo "$CALL_OUTPUT" | grep '^\[\[' | head -n 1)
             
             if [[ -z "$RESULT_LINE" ]]; then
@@ -816,6 +875,16 @@ function diamondSyncWhitelist {
       done
     fi
 
+    if [[ ${#NEW_PAIRS[@]} -gt 0 || ${#REMOVED_PAIRS[@]} -gt 0 ]] \
+      && ! dropRegistryDriftPairs "$NETWORK" "$DIAMOND_ADDRESS" "$(getWhitelistFilePath "$ENVIRONMENT")"; then
+      printf '\033[0;31m%s\033[0m\n' "❌ [$NETWORK] could not read the periphery registry - refusing to sync this network"
+      {
+        echo "[$NETWORK] Error: could not read the periphery registry"
+        echo ""
+      } >> "$FAILED_LOG_FILE"
+      return 1
+    fi
+
     # Check for token contracts in the new addresses that will be added
     if [[ ! ${#NEW_ADDRESSES[@]} -eq 0 ]]; then
       UNIQUE_ADDRESSES=($(printf '%s\n' "${NEW_ADDRESSES[@]}" | sort -u))
@@ -980,7 +1049,7 @@ function diamondSyncWhitelist {
           local REMOVE_EXIT_CODE=$?
 
           # Print output in verbose mode
-          if [[ "$MULTI_NETWORK_RUN" != "true" ]]; then echo "$REMOVE_OUTPUT"; fi
+          if [[ "$MULTI_NETWORK_RUN" != "true" ]]; then printf '%s\n' "$(redactRpcUrl "$REMOVE_OUTPUT")"; fi
 
           if [[ $REMOVE_EXIT_CODE -eq 0 ]]; then
             if [[ "$TIMELOCK_FLAG" == "true" ]]; then
@@ -1177,7 +1246,7 @@ function diamondSyncWhitelist {
           OUTPUT=$(universalCast "send" "$NETWORK" "$ENVIRONMENT" "$DIAMOND_ADDRESS" "batchSetContractSelectorWhitelist(address[],bytes4[],bool)" "$SEND_ARGS" "$TIMELOCK_FLAG" 2>&1)
           local EXIT_CODE=$?
 
-          if [[ "$MULTI_NETWORK_RUN" != "true" ]]; then echo "$OUTPUT"; fi
+          if [[ "$MULTI_NETWORK_RUN" != "true" ]]; then printf '%s\n' "$(redactRpcUrl "$OUTPUT")"; fi
 
           if [[ $EXIT_CODE -eq 0 ]]; then
             if [[ "$TIMELOCK_FLAG" == "true" ]]; then
@@ -1240,7 +1309,7 @@ function diamondSyncWhitelist {
           local COMBINED_EXIT_CODE=$?
 
           # Print output in verbose mode
-          if [[ "$MULTI_NETWORK_RUN" != "true" ]]; then echo "$COMBINED_OUTPUT"; fi
+          if [[ "$MULTI_NETWORK_RUN" != "true" ]]; then printf '%s\n' "$(redactRpcUrl "$COMBINED_OUTPUT")"; fi
 
           if [[ $COMBINED_EXIT_CODE -eq 0 ]]; then
             printf '\033[0;32m%s\033[0m\n' "✅ [$NETWORK] Combined removal+addition proposal submitted successfully!"
@@ -1368,7 +1437,7 @@ function diamondSyncWhitelist {
   fi
 
   for NETWORK in "${NETWORKS[@]}"; do
-    while [[ $(jobs | wc -l) -ge $MAX_CONCURRENT_JOBS ]]; do
+    while [[ $(jobs -rp | wc -l) -ge $MAX_CONCURRENT_JOBS ]]; do
       sleep 1
     done
     processNetwork "$NETWORK" &
@@ -1383,7 +1452,7 @@ function diamondSyncWhitelist {
     echo ""
     ENVIRONMENT="staging"
     for NETWORK in "${NETWORKS[@]}"; do
-      while [[ $(jobs | wc -l) -ge $MAX_CONCURRENT_JOBS ]]; do
+      while [[ $(jobs -rp | wc -l) -ge $MAX_CONCURRENT_JOBS ]]; do
         sleep 1
       done
       processNetwork "$NETWORK" &

@@ -1,16 +1,18 @@
 ---
 name: add-network
-description: Add a new network to the codebase (networks.json, foundry.toml, permit2Proxy.json, gaszip.json, bridge configs; do not mutate global.json for per-network Permit2/GasZip; target state via scriptMaster)
+description: "Adds a new network to config (networks.json, foundry.toml, target state, permit2Proxy/gaszip and bridge configs) from manual input or a chain-team form CSV, checking every address with cast code. Use for \"add network <name>\". Never edits global.json or whitelist.json. Removal → deprecate-network."
 usage: /add-network [networkKey] — inputs manually or via CSV of chain team form responses; optionally permit2 address, gasZip short ID and router address
 ---
 
-# Add Network Command
+# Add Network
 
 **Usage**: `/add-network` or `/add-network <networkKey>`
 
-Collect required inputs (manually or from a **CSV** of chain team form responses), validate them and contract addresses with `cast code`, then update config files. For any contract address (multicall, Permit2, Gas.zip router, bridge contracts), run `cast code <address> --rpc-url <rpcUrl>`; if result is `0x` or empty, warn and do not add or ask for the correct address.
+For any contract address (multicall, Permit2, Gas.zip router, bridge contracts), run `cast code <address> --rpc-url <rpcUrl>`; if the result is `0x` or empty, warn and do not add it — ask for the correct address.
 
-**Order**: (1) Validate all inputs and addresses; (2) Update configs. Validation can run in parallel (RPC, cast code, Etherscan V2 chainlist, Gas.zip inbound page, deployer/pauser balances). Config updates can run in parallel across files.
+**Order**: (1) Validate all inputs and addresses; (2) Update configs.
+
+**Do not edit `config/whitelist.json`** for the new network — whitelist is managed separately. Do not edit `config/global.json` either (Steps 5–6).
 
 ---
 
@@ -24,7 +26,7 @@ Collect required inputs (manually or from a **CSV** of chain team form responses
 
 **CSV column mapping** (LI.FI form): chainId ← Chain ID; networkKey ← Chain Name (lowercase, no spaces); rpcUrl ← Public RPC URL; explorerUrl ← Recommended block explorer URL:; verificationType ← What is the type of your recommended block explorer? (etherscan|blockscout|Routescan|Custom / Hemera's Social Scan / etc. → custom); nativeCurrency ← Symbol of native token; nativeAddress ← Address / Representation of native token (L1 → `0x0...0` if NA); wrappedNativeAddress ← Address of wrapped native token; multicallAddress ← Address of the Multicall3 contract (if deployed); permit2Address ← Address of the Permit2 contract (if deployed); gasZipRouterAddress ← Address of Gas.Zip Deposit V1 (if deployed); isZkEVM ← Is your chain a zkEVM chain type? (Yes→true). **explorerApiUrl**: not in form — use Etherscan V2 URL if chainId in chainlist, else from explorer type/docs. **Bridges**: column 40 (free text), 41–63 (checkboxes), 65 (addresses).
 
-**Validation**: Warn on missing required, bad format, unknown verificationType. Check Etherscan V2 chainlist; RPC chainId match; Gas.zip inbound for chainId; `cast code` for multicall, Permit2, Gas.zip router; **always** `cast balance` deployerWallet and pauserWallet from `config/global.json` and warn if zero/low. Summarize values and warnings; ask user to confirm before Step 2.
+**Validation**: Warn on missing required, bad format, unknown verificationType. Check Etherscan V2 chainlist; RPC chainId match; Gas.zip inbound for chainId; `cast code` for multicall, Permit2, Gas.zip router; **always** `cast balance` deployerWallet and pauserWallet from `config/global.json` and warn if zero/low (fund with native token before deploy; include balances in the output). Summarize values and warnings; ask user to confirm before Step 2.
 
 **verificationType** (foundry.toml): etherscan | blockscout | zksync | oklink | sourcify | routescan | custom.
 
@@ -46,7 +48,9 @@ Insert new network **alphabetically** (mainnet first, then A–Z). Fields: name,
 
 ## Step 4: Target state
 
-Do **not** run target state parsing from the command. Tell the user to add the new network to the production target state spreadsheet (if needed), then run **`./script/scriptMaster.sh`** → use case **10) Create updated target state from Google Docs** → **2) One specific network** → select the new network. `_targetState.json` is updated by that script; do not edit it manually.
+Add the new network to `script/deploy/_targetState.json` — the block of contracts that should be deployed on it, each with the value `"latest"`. Either run **`./script/scriptMaster.sh`** → use case **7) Add or update contract entries in \_targetState.json** → **3) Add a new network with all (not-excluded) contracts**, which writes `"latest"` throughout, or add the block by hand and mirror an existing network of the same shape.
+
+Write `"latest"`, never a version: the version a network runs comes from `@custom:version`, and a concrete value is a deliberate pin that blocks every deploy of a different version on that chain. See [docs/TargetState.md](../../docs/TargetState.md).
 
 ---
 
@@ -71,6 +75,7 @@ For each bridge indicated (checkbox true or in column 40): get contract address(
 ### Where to get addresses (examples)
 
 - **StargateV2** (`config/stargateV2.json`): The file documents where to obtain addresses.
+
   - **EndpointV2**: `LinkToDeployedToAddresses` in the `endpointV2` object → https://docs.layerzero.network/v2/developers/evm/technical-reference/deployed-contracts. Alternative: if you have a TokenMessaging address, call `endpoint()` on it to get EndpointV2.
   - **TokenMessaging**: `LinkToDeployedToAddresses` in the `tokenMessaging` object → https://stargateprotocol.gitbook.io/stargate/v/v2-developer-docs/technical-reference/mainnet-contracts; alternative: https://github.com/stargate-protocol/stargate-v2/tree/main/packages/stg-evm-v2/deployments.
   - Add the new network key under both `endpointV2` and `tokenMessaging` with the addresses; **verify both have code** with `cast code` before adding.
@@ -85,48 +90,9 @@ For other bridges, open the corresponding `config/<bridge>.json` and follow any 
 
 ## Step 8: Health check
 
-No per-network work in the normal case. Both health-check workflows share one invariant registry (`script/deploy/healthCheckInvariants.ts`) that derives what to enforce from `config/global.json`, `_targetState.json` and the deploy logs, so a new network is fully checked as soon as it is in config. `healthCheckForNewNetworkDeployment.yml` runs it on the onboarding PR (hard-failing without a `_targetState.json` entry and a `deployments/<network>.json`); the daily sweep covers it from then on.
+No per-network work in the normal case. Both health-check workflows share one invariant registry (`script/deploy/healthCheckInvariants.ts`) that derives what to enforce from `config/global.json`, the contract names in `_targetState.json` and the deploy logs, so a new network is fully checked as soon as it is in config. `healthCheckForNewNetworkDeployment.yml` runs it on the onboarding PR (hard-failing without a `_targetState.json` entry and a `deployments/<network>.json`); the daily sweep covers it from then on.
 
 Two fields set in earlier steps change what runs: `gasZipChainId: 0` skips the GasZip invariants, and `safeAddress` drives `safe-config`. On a chain with no native asset (`nativeCurrency: "N/A"`) also set `feeTokenAddress`, or `pauser-funded` cannot read a gas balance and only warns.
 
-If a core contract genuinely cannot exist on this chain (e.g. `TokenWrapper` where there is no native asset to wrap), add a reasoned entry to `CORE_PERIPHERY_EXEMPTIONS` / `CORE_FACET_EXEMPTIONS`, or to `HEALTH_CHECK_EXCLUSIONS` for a whole invariant. No single flag disables the check for a whole network: every carve-out is per-invariant or per-contract and prints its reason. The blanket flag that used to exist left three chains unverified for months (EXSC-786).
+If a core contract genuinely cannot exist on this chain (e.g. `TokenWrapper` where there is no native asset to wrap), add a reasoned entry to `CORE_PERIPHERY_EXEMPTIONS` / `CORE_FACET_EXEMPTIONS`, or to `HEALTH_CHECK_EXCLUSIONS` for a whole invariant. No single flag disables the check for a whole network: every carve-out is per-invariant or per-contract and prints its reason.
 
----
-
-## Warnings to show
-
-1. Multicall no code → provide valid address or abort.
-2. Permit2 no code → not adding to permit2Proxy.json (omit this network); do not edit global.json.
-3. Gas.zip router no code → verify address or do not add.
-4. Bridge address no code → do not add until correct address; check docs or column 65.
-5. Target state → tell user to run scriptMaster use case 10 (do not run from command).
-6. Deployer/pauser zero or low balance → fund with native token before deploy; include balances in output.
-7. **Changing `config/whitelist.json` is not allowed** — do not add or edit the new network there; whitelist is managed separately.
-
----
-
-## Checklist
-
-- [ ] Collect/validate inputs; confirm multicall and (if used) Permit2, Gas.zip router have code; run deployer/pauser balance check; summarize and get user confirm.
-- [ ] Add network to networks.json (alphabetical).
-- [ ] Add RPC + etherscan to foundry.toml; remind ETH_NODE_URI in .env.
-- [ ] Tell user to run scriptMaster use case 10 for target state (do not run parsing from command).
-- [ ] Permit2: add to permit2Proxy.json if has code; if no code, omit this network from permit2Proxy.json only (do not edit global.json).
-- [ ] Gas.zip: add to gaszip.json + networks.json if available; if not, set gasZipChainId = 0 in networks.json and omit from gaszip.json only (do not edit global.json).
-- [ ] Bridges: for each indicated, add to bridge config and validate addresses with cast code.
-- [ ] Health check: set `feeTokenAddress` if `nativeCurrency` is `"N/A"`; otherwise nothing to add unless a core contract cannot exist here — then add a reasoned exemption-table entry.
-
----
-
-## Files modified
-
-| File | Change |
-|------|--------|
-| `config/networks.json` | New network (alphabetical); set gasZipChainId (or 0) per network. |
-| `foundry.toml` | New RPC + etherscan entry. |
-| `config/permit2Proxy.json` | New entry **only if** Permit2 has code on this network; omit network if no code. |
-| `config/gaszip.json` | New router entry **only if** Gas.zip available on this network; omit if not. |
-| `config/global.json` | **Do not edit** for Permit2/GasZip — keep coreFacets/corePeriphery unchanged; omissions are per-network via the above files. |
-| `config/<bridge>.json` | New network per indicated bridge (validate addresses). |
-| `script/deploy/_targetState.json` | User runs scriptMaster use case 10; do not edit manually. |
-| `config/whitelist.json` | **Do not edit** — changing whitelist.json is not allowed; whitelist is managed separately. |

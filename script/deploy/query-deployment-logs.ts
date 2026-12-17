@@ -1,5 +1,3 @@
-#!/usr/bin/env bun
-
 /**
  * Query Deployment Logs
  *
@@ -8,13 +6,14 @@
  * both production and staging environments with comprehensive CLI commands.
  */
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import { MongoClient, type Db, type Collection, type Filter } from 'mongodb'
 
 import type { EnvironmentEnum } from '../common/types'
 import { getEnvVar } from '../utils/utils'
 
+import { flagIsOn, refuseAmbiguousFlags, runMain } from './safe/cli-flags'
 import {
   type IBatchQuerier,
   executeBatchQueries,
@@ -201,6 +200,7 @@ function outputJSON(data: unknown): void {
 
 // Define latest command
 const latestCommand = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'latest',
     description: 'Get latest deployment for a contract on a network',
@@ -230,7 +230,6 @@ const latestCommand = defineCommand({
       type: 'boolean',
       description:
         'Use local cache (default: true, use --no-use-cache to disable)',
-      default: true,
     },
   },
   async run({ args }) {
@@ -247,7 +246,7 @@ const latestCommand = defineCommand({
     }
 
     // Use cached querier by default
-    if (args.useCache) {
+    if (flagIsOn(args.useCache, { whenAbsent: true })) {
       const cachedQuerier = new CachedDeploymentQuerier(
         config,
         args.env as keyof typeof EnvironmentEnum
@@ -302,6 +301,7 @@ const latestCommand = defineCommand({
 
 // Define list command
 const listCommand = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'list',
     description: 'List deployments with optional filters',
@@ -341,7 +341,6 @@ const listCommand = defineCommand({
       type: 'boolean',
       description:
         'Use local cache (default: true, use --no-use-cache to disable)',
-      default: true,
     },
   },
   async run({ args }) {
@@ -361,7 +360,7 @@ const listCommand = defineCommand({
     const page = ValidationUtils.safeParseInt(args.page, 1, 1)
 
     // Use cached querier by default
-    if (args.useCache) {
+    if (flagIsOn(args.useCache, { whenAbsent: true })) {
       const cachedQuerier = new CachedDeploymentQuerier(
         config,
         args.env as keyof typeof EnvironmentEnum
@@ -459,6 +458,7 @@ const listCommand = defineCommand({
 
 // Define find command
 const findCommand = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'find',
     description: 'Find deployment by address',
@@ -488,7 +488,6 @@ const findCommand = defineCommand({
       type: 'boolean',
       description:
         'Use local cache (default: true, use --no-use-cache to disable)',
-      default: true,
     },
   },
   async run({ args }) {
@@ -505,7 +504,7 @@ const findCommand = defineCommand({
     }
 
     // Use cached querier by default
-    if (args.useCache) {
+    if (flagIsOn(args.useCache, { whenAbsent: true })) {
       const cachedQuerier = new CachedDeploymentQuerier(
         config,
         args.env as keyof typeof EnvironmentEnum
@@ -561,6 +560,7 @@ const findCommand = defineCommand({
 
 // Define filter command
 const filterCommand = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'filter',
     description: 'Filter deployments by multiple criteria',
@@ -606,7 +606,6 @@ const filterCommand = defineCommand({
       type: 'boolean',
       description:
         'Use local cache (default: true, use --no-use-cache to disable)',
-      default: true,
     },
   },
   async run({ args }) {
@@ -631,7 +630,7 @@ const filterCommand = defineCommand({
       filters.limit = ValidationUtils.safeParseInt(args.limit, 50, 1, 1000)
 
     // Use cached querier by default
-    if (args.useCache) {
+    if (flagIsOn(args.useCache, { whenAbsent: true })) {
       const cachedQuerier = new CachedDeploymentQuerier(
         config,
         args.env as keyof typeof EnvironmentEnum
@@ -689,6 +688,7 @@ const filterCommand = defineCommand({
 
 // Define history command
 const historyCommand = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'history',
     description: 'Get deployment history for a contract on a network',
@@ -718,7 +718,6 @@ const historyCommand = defineCommand({
       type: 'boolean',
       description:
         'Use local cache (default: true, use --no-use-cache to disable)',
-      default: true,
     },
   },
   async run({ args }) {
@@ -735,7 +734,7 @@ const historyCommand = defineCommand({
     }
 
     // Use cached querier by default
-    if (args.useCache) {
+    if (flagIsOn(args.useCache, { whenAbsent: true })) {
       const cachedQuerier = new CachedDeploymentQuerier(
         config,
         args.env as keyof typeof EnvironmentEnum
@@ -799,6 +798,7 @@ const historyCommand = defineCommand({
 
 // Define exists command (for bash script compatibility)
 const existsCommand = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'exists',
     description:
@@ -829,7 +829,6 @@ const existsCommand = defineCommand({
       type: 'boolean',
       description:
         'Use local cache (default: true, use --no-use-cache to disable)',
-      default: true,
     },
   },
   async run({ args }) {
@@ -840,7 +839,7 @@ const existsCommand = defineCommand({
     }
 
     // Use cached querier by default
-    if (args.useCache) {
+    if (flagIsOn(args.useCache, { whenAbsent: true })) {
       const cachedQuerier = new CachedDeploymentQuerier(
         config,
         args.env as keyof typeof EnvironmentEnum
@@ -894,6 +893,7 @@ const existsCommand = defineCommand({
 
 // Define get command (for bash script data retrieval)
 const getCommand = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'get',
     description: 'Get deployment info as JSON',
@@ -928,7 +928,6 @@ const getCommand = defineCommand({
       type: 'boolean',
       description:
         'Use local cache (default: true, use --no-use-cache to disable)',
-      default: true,
     },
   },
   async run({ args }) {
@@ -945,7 +944,7 @@ const getCommand = defineCommand({
     }
 
     // Use cached querier by default
-    if (args.useCache) {
+    if (flagIsOn(args.useCache, { whenAbsent: true })) {
       const cachedQuerier = new CachedDeploymentQuerier(
         config,
         args.env as keyof typeof EnvironmentEnum
@@ -1016,6 +1015,7 @@ const getCommand = defineCommand({
 
 // Define batch command (multiple lookups in one process / few MongoDB round-trips)
 const batchCommand = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'batch',
     description:
@@ -1041,7 +1041,6 @@ const batchCommand = defineCommand({
       type: 'boolean',
       description:
         'Use local cache (default: true, use --no-use-cache to disable)',
-      default: true,
     },
   },
   async run({ args }) {
@@ -1070,7 +1069,8 @@ const batchCommand = defineCommand({
         requests,
         defaultEnv,
         async (env): Promise<IBatchQuerier> => {
-          if (args.useCache) return new CachedDeploymentQuerier(config, env)
+          if (flagIsOn(args.useCache, { whenAbsent: true }))
+            return new CachedDeploymentQuerier(config, env)
           const querier = new DeploymentLogQuerier(config, env)
           await querier.connect()
           directQueriers.push(querier)
@@ -1093,6 +1093,7 @@ const batchCommand = defineCommand({
 
 // Main command with subcommands
 const main = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'query-deployment-logs',
     description: 'Query deployment logs from MongoDB',

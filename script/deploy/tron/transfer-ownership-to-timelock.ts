@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bunx tsx
 import * as fs from 'fs'
 import * as path from 'path'
 
@@ -8,15 +8,28 @@ import {
   tronAddressLikeToBase58,
   type TronTvmNetworkName,
 } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import { EnvironmentEnum } from '../../common/types'
 import { getPrivateKeyForEnvironment } from '../../demoScripts/utils/demoScriptHelpers'
+import { isEntrypoint } from '../../utils/is-entrypoint'
+import { redactUrls } from '../../utils/redactUrls'
 import { getEnvVar, getEnvironment } from '../../utils/utils'
+import {
+  flagIsOn,
+  readOptOutFlag,
+  refuseAmbiguousFlags,
+  runMain,
+} from '../safe/cli-flags'
 
 import { TRON_DIAMOND_CONFIRM_OWNERSHIP_SELECTOR } from './constants.js'
 import { runPropose } from './propose-to-safe-tron.js'
+import {
+  sendTransferOwnership,
+  type ITronOwnershipDiamond,
+} from './send-transfer-ownership.js'
+import { buildForgeArtifactsOrThrow } from './assertTronToolchain.js'
 import { waitBetweenDeployments } from './tronUtils.js'
 
 /**
@@ -35,6 +48,8 @@ async function transferOwnershipToTimelock(options: {
   delaySeconds?: number
   verbose?: boolean
 }) {
+  buildForgeArtifactsOrThrow()
+
   const stepOnly = options.step
   const runStep1 = stepOnly === undefined || stepOnly === 1
   const runStep2 = stepOnly === undefined ? !!options.confirm : stepOnly === 2
@@ -104,7 +119,7 @@ async function transferOwnershipToTimelock(options: {
       consola.info('   Using provided current owner private key')
 
     consola.info(`   Deployments file: deployments/${deploymentFileName}`)
-    consola.info(` Connected to: ${fullHost}`)
+    consola.info(` Connected to: ${redactUrls(fullHost)}`)
     consola.info(`👛 Current owner (signer): ${tronWeb.defaultAddress.base58}`)
     consola.info(`🔷 LiFiDiamond: ${diamondAddress}`)
     const timelockBase58 = formatAddressForNetworkCliDisplay(
@@ -130,7 +145,7 @@ async function transferOwnershipToTimelock(options: {
         )
       if (!options.dryRun) {
         const shouldContinue = await consola.prompt(
-          'Continue anyway? (will fail if you are not the owner)',
+          'Continue anyway? (the owner check reverts for this signer, so the energy pre-flight refuses it unless ALLOW_GAS_ESTIMATE_FALLBACK names this network)',
           { type: 'confirm', default: false }
         )
         if (!shouldContinue) {
@@ -171,9 +186,12 @@ async function transferOwnershipToTimelock(options: {
     )
 
     try {
-      const tx = await diamond.transferOwnership(timelockBase58).send({
-        feeLimit: 10_000_000,
-        shouldPollResponse: true,
+      const tx = await sendTransferOwnership({
+        tronWeb,
+        diamond: diamond as unknown as ITronOwnershipDiamond,
+        networkName,
+        diamondAddress,
+        timelockBase58,
       })
       consola.success('   ✅ Ownership transfer initiated.')
       consola.info(`   Transaction: ${tx}`)
@@ -217,12 +235,13 @@ async function transferOwnershipToTimelock(options: {
       `   Calldata (no args): ${TRON_DIAMOND_CONFIRM_OWNERSHIP_SELECTOR} (verify: cast sig 'confirmOwnershipTransfer()')`
     )
     consola.info(
-      `   (--noPropose) Propose manually: schedule Timelock operation → target: Diamond, data: ${TRON_DIAMOND_CONFIRM_OWNERSHIP_SELECTOR}, then execute after delay.`
+      `   (--no-propose) Propose manually: schedule Timelock operation → target: Diamond, data: ${TRON_DIAMOND_CONFIRM_OWNERSHIP_SELECTOR}, then execute after delay.`
     )
   }
 }
 
 const main = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'transfer-ownership-to-timelock',
     description:
@@ -238,13 +257,19 @@ const main = defineCommand({
     noPropose: {
       type: 'boolean',
       description:
-        'With --step 2: skip MongoDB Safe proposal; print calldata / manual instructions only.',
-      default: false,
+        'With --step 2: skip MongoDB Safe proposal; print calldata / manual instructions only. Also spelled --no-propose.',
+    },
+    // citty reads a `--no-` prefix as negating `propose`, so `--no-propose` never
+    // reaches `args.noPropose` at all. Declared so --help names the argument
+    // that spelling actually sets; both are resolved from argv below.
+    propose: {
+      type: 'boolean',
+      description:
+        'With --step 2: create the MongoDB Safe proposal (on by default; --no-propose turns it off).',
     },
     dryRun: {
       type: 'boolean',
       description: 'Run in dry-run mode without sending transactions',
-      default: false,
     },
     confirm: {
       type: 'boolean',
@@ -262,7 +287,6 @@ const main = defineCommand({
       type: 'string',
       description:
         'Number of seconds to wait between transactions (default: 5)',
-      default: '5',
     },
     verbose: {
       type: 'boolean',
@@ -271,13 +295,19 @@ const main = defineCommand({
     },
   },
   async run({ args }) {
+    const dryRun = flagIsOn(args.dryRun)
+    // Not `args.noPropose`, which `--no-propose` never reaches.
+    const noPropose = readOptOutFlag(process.argv, {
+      camel: 'propose',
+      kebab: 'propose',
+    })
     const stepNum =
       args.step !== undefined
         ? args.step === '1'
           ? 1
           : args.step === '2'
-          ? 2
-          : undefined
+            ? 2
+            : undefined
         : undefined
     if (args.step !== undefined && stepNum === undefined) {
       consola.error('Invalid --step. Use 1 or 2.')
@@ -294,8 +324,8 @@ const main = defineCommand({
       verbose?: boolean
     } = {
       step: stepNum,
-      noPropose: args.noPropose,
-      dryRun: args.dryRun,
+      noPropose,
+      dryRun,
       confirm: args.confirm,
       currentOwnerPrivateKey: args.currentOwnerPrivateKey,
       delaySeconds: 5,
@@ -303,7 +333,7 @@ const main = defineCommand({
     }
 
     if (args.delaySeconds) {
-      const parsed = parseInt(args.delaySeconds, 10)
+      const parsed = parseInt(String(args.delaySeconds), 10)
       if (!isNaN(parsed) && parsed >= 0) {
         options.delaySeconds = parsed
       } else {
@@ -313,12 +343,12 @@ const main = defineCommand({
       }
     }
 
-    if (args.dryRun)
+    if (dryRun)
       consola.info(' Running in DRY RUN mode - no transactions will be sent')
 
-    if (stepNum === 2 && !args.noPropose) {
+    if (stepNum === 2 && !noPropose) {
       consola.info(
-        '--step 2: creating Safe proposal in MongoDB by default (use --noPropose for instructions only).'
+        '--step 2: creating Safe proposal in MongoDB by default (use --no-propose for instructions only).'
       )
     }
 
@@ -326,8 +356,8 @@ const main = defineCommand({
       stepNum === 1
         ? 'Running step 1 (transferOwnership → Timelock)...'
         : stepNum === 2
-        ? 'Running step 2 (Safe proposal: Timelock → confirmOwnershipTransfer)...'
-        : 'Starting transfer of Diamond ownership to Timelock...'
+          ? 'Running step 2 (Safe proposal: Timelock → confirmOwnershipTransfer)...'
+          : 'Starting transfer of Diamond ownership to Timelock...'
     )
 
     try {
@@ -344,6 +374,8 @@ const main = defineCommand({
   },
 })
 
-if (import.meta.main) runMain(main)
+// A guard that wrongly answers false lets a `--step` invocation exit 0 having
+// transferred nothing, reading as a completed handover ([CONV:NODE-RUNTIME-APIS]).
+if (isEntrypoint(import.meta.url)) runMain(main)
 
 export { transferOwnershipToTimelock }

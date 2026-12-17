@@ -17,8 +17,8 @@ IFS=$'\n\t'
 # Load required dependencies
 source script/helperFunctions.sh
 source script/playgroundHelpers.sh
-# EVM-version grouping + foundry.toml management (group constants,
-# groupNetworksByExecutionGroup, backup/restore/updateFoundryTomlForGroup)
+# EVM-version grouping + group build selection (group constants,
+# groupNetworksByExecutionGroup, prepareGroupBuild)
 source script/deploy/resources/deployGroupingHelpers.sh
 
 # =============================================================================
@@ -49,9 +49,9 @@ export ENVIRONMENT
 NETWORKS=($(getIncludedNetworksArray))
 
 # Option 2: Use specific networks (uncomment and modify as needed)
-# NETWORKS=("arbitrum" "avalanche" "base" "bsc" "celo" "gnosis" "lisk" "mainnet" "mantle" "optimism" "polygon" "scroll" "sonic" "worldchain" "berachain" "hyperevm" "ink" "soneium" "unichain" "katana" "plume")
+# NETWORKS=("arbitrum" "avalanche" "base" "bsc" "celo" "gnosis" "mainnet" "mantle" "optimism" "polygon" "scroll" "sonic" "worldchain" "berachain" "hyperevm" "ink" "soneium" "unichain" "katana" "plume")
 
-  # NETWORKS=("arbitrum" "optimism" "base" "bsc" "linea" "scroll" "polygon" "blast" "mainnet" "worldchain")
+  # NETWORKS=("arbitrum" "optimism" "base" "bsc" "linea" "scroll" "polygon" "mainnet" "worldchain")
 
 # Option 3: Use networks by EVM version (uncomment as needed)
 # NETWORKS=($(getIncludedNetworksByEvmVersionArray "london"))
@@ -63,7 +63,7 @@ NETWORKS=($(getIncludedNetworksArray))
 
 # Option 5: Use whitelist filtering (uncomment and modify as needed)
 # NETWORKS_WHITELIST=("mainnet" "arbitrum" "base" "zksync")
-# NETWORKS_WHITELIST=("mainnet" "arbitrum" "base" "bsc" "blast" "ink" "linea" "lisk" "mode" "optimism" "polygon" "scroll" "soneium" "unichain" "worldchain" "zksync")
+# NETWORKS_WHITELIST=("mainnet" "arbitrum" "base" "bsc" "ink" "linea" "mode" "optimism" "polygon" "scroll" "soneium" "unichain" "worldchain" "zksync")
 
 # Option 6: Use blacklist filtering (applied after network selection)
 # Networks in the blacklist will be excluded from the final network list
@@ -211,7 +211,7 @@ validateEnv
 # Progress tracking file - will be set based on action type
 PROGRESS_TRACKING_FILE=""
 
-# Group / solc / evm_version constants live in
+# Group and profile constants live in
 # script/deploy/resources/deployGroupingHelpers.sh (sourced above).
 
 # =============================================================================
@@ -358,10 +358,9 @@ function logGroupInfo() {
 }
 
 # =============================================================================
-# NETWORK GROUPING + FOUNDRY.TOML MANAGEMENT
+# NETWORK GROUPING + GROUP BUILD SELECTION
 # =============================================================================
-# groupNetworksByExecutionGroup, backupFoundryToml, restoreFoundryToml, and
-# updateFoundryTomlForGroup live in
+# groupNetworksByExecutionGroup and prepareGroupBuild live in
 # script/deploy/resources/deployGroupingHelpers.sh (sourced above).
 
 
@@ -1537,8 +1536,9 @@ _global_interrupt_handler() {
 
     logWithTimestamp "✅ All processes terminated"
 
-    # Restore foundry.toml if needed
-    restoreFoundryToml 2>/dev/null || true
+    # This file is sourced, so an exported group profile would outlive the run
+    # and decide the compiler of the operator's next deploy.
+    unset FOUNDRY_PROFILE
 
     # Clean up progress tracking
     cleanupProgressTracking 2>/dev/null || true
@@ -1917,9 +1917,8 @@ function executeGroupSequentially() {
 
     # Group info is already shown in execution plan, skipping duplicate logGroupInfo call
 
-    # Update foundry.toml for this group
-    if ! updateFoundryTomlForGroup "$group"; then
-        error "Failed to update foundry.toml for group $group"
+    if ! prepareGroupBuild "$group"; then
+        error "Failed to prepare the build for group $group"
         return 1
     fi
 
@@ -2225,15 +2224,12 @@ function executeNetworksByGroup() {
         return 1
     fi
 
-    # Backup foundry.toml
-    backupFoundryToml
-
     # Set up global interrupt handler at the top level
     trap '_global_interrupt_handler' INT TERM
 
     # Set up cleanup on exit (only if script exits unexpectedly)
     # Normal completion will handle cleanup explicitly, so trap only handles errors/interrupts
-    trap 'restoreFoundryToml 2>/dev/null; cleanupProgressTracking 2>/dev/null; rm -f "$GLOBAL_PID_TRACKING_FILE" 2>/dev/null' EXIT
+    trap 'cleanupProgressTracking 2>/dev/null; rm -f "$GLOBAL_PID_TRACKING_FILE" 2>/dev/null' EXIT
 
     # Show group execution plan
     echo ""
@@ -2279,7 +2275,7 @@ function executeNetworksByGroup() {
 
     local overall_success=true
 
-    # Execute groups sequentially: Cancun → zkEVM (same config) → London (needs recompilation)
+    # Execute groups sequentially: Cancun → zkEVM → London; each group selects its own build profile
     if [[ ${#cancun_networks[@]} -gt 0 ]]; then
         if isGroupComplete "${cancun_networks[@]}"; then
             echo ""
@@ -2334,8 +2330,9 @@ function executeNetworksByGroup() {
         fi
     fi
 
-    # Restore foundry.toml
-    restoreFoundryToml
+    # This file is sourced, so the london group's exported profile would outlive the
+    # run and decide the compiler of the operator's next deploy.
+    unset FOUNDRY_PROFILE
 
     # Clean up PID tracking file
     rm -f "$GLOBAL_PID_TRACKING_FILE" 2>/dev/null || true
@@ -2501,21 +2498,21 @@ function iterateAllNetworksOriginal() {
     #####  GET ALL NETWORKS #####
 
     local NETWORKS=($(getIncludedNetworksArray)) # to get all included networks
-    # local NETWORKS=("arbitrum" "aurora" "base" "blast" "bob" "bsc" "cronos" "gravity" "linea" "mainnet" "mantle" "mode" "polygon" "scroll" "taiko")
+    # local NETWORKS=("arbitrum" "aurora" "base" "bsc" "cronos" "linea" "mainnet" "mantle" "mode" "polygon" "scroll" "taiko")
     # local NETWORKS=("arbitrum" "avalanche" "base" "bsc" "celo" "mainnet" "optimism" "polygon") # <<<<< AllBridgeFacet
-    # local NETWORKS=("abstract" "fraxtal" "lens" "lisk" "sei" "sophon" "swellchain" "unichain")
-    # local NETWORKS=("base" "arbitrum" "bsc" "katana" "bob" "etherlink" "plume" "gravity" "superposition" "cronos" "scroll" "blast" "apechain" "opbnb" "lens" "abstract" "avalanche" "sei" "sophon" "zksync" "celo" "unichain" "lisk" "fraxtal" "boba" "swellchain")
+    # local NETWORKS=("abstract" "fraxtal" "sei" "sophon" "swellchain" "unichain")
+    # local NETWORKS=("base" "arbitrum" "bsc" "katana" "etherlink" "plume" "superposition" "cronos" "scroll" "apechain" "abstract" "avalanche" "sei" "sophon" "zksync" "celo" "unichain" "fraxtal" "swellchain")
     # local NETWORKS=("plume" "taiko" "xlayer" "zksync")
-    # local NETWORKS=("vana" "fraxtal" "bob" "sophon")
+    # local NETWORKS=("vana" "fraxtal" "sophon")
 
     # local NETWORKS=("avalanche" "linea" "")
 
-    # local NETWORKS=("arbitrum" "avalanche" "base" "blast" "bsc" "celo" "etherlink" "flare" "gnosis" "linea" "lisk" "mainnet" "mantle" "mode" "optimism" "polygon" "polygonzkevm" "rootstock" "scroll" "sei" "sonic" "viction")
+    # local NETWORKS=("arbitrum" "avalanche" "base" "bsc" "celo" "etherlink" "flare" "gnosis" "linea" "mainnet" "mantle" "mode" "optimism" "polygon" "polygonzkevm" "rootstock" "scroll" "sei" "sonic" "viction")
     # local NETWORKS=("zksync")
 
     ##### USE THIS WHITELIST TO FILTER NETWORKS RETURNED BY THE FUNCTIONS ABOVE #####
     # local NETWORKS_WHITELIST=("mainnet" "arbitrum" "avalanche" "base" "bsc" "celo" "optimism" "polygon")
-    # local NETWORKS_WHITELIST=("abstract" "lens" "sophon" "zksync") # zkEVM networks
+    # local NETWORKS_WHITELIST=("abstract" "sophon" "zksync") # zkEVM networks
     # local NETWORKS_WHITELIST=($(getNetworksByEvmVersionAndContractDeployment "$CONTRACT" "$ENVIRONMENT"))
 
     # Filter NETWORKS to only include networks that are also in the whitelist
@@ -2797,9 +2794,8 @@ function executeGroupWithHandleNetwork() {
 
     logGroupInfo "$group" "${networks[@]}"
 
-    # Update foundry.toml for this group
-    if ! updateFoundryTomlForGroup "$group"; then
-        error "Failed to update foundry.toml for group $group"
+    if ! prepareGroupBuild "$group"; then
+        error "Failed to prepare the build for group $group"
         return 1
     fi
 

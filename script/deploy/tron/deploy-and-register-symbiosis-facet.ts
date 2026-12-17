@@ -1,4 +1,6 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bunx tsx
+
+import { readFile } from 'node:fs/promises'
 
 import {
   MIN_BALANCE_WARNING,
@@ -10,7 +12,7 @@ import {
   type ITronDeploymentConfig,
   type TronTvmNetworkName,
 } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import type { IDeploymentResult, SupportedChain } from '../../common/types'
@@ -28,21 +30,44 @@ import {
   displayRegistrationInfo,
   getFacetSelectors,
 } from '../../utils/utils'
+import {
+  flagIsOn,
+  readBooleanFlag,
+  refuseAmbiguousFlags,
+  runMain,
+} from '../safe/cli-flags'
+import { assertTicketPresent } from '../safe/proposal-intent'
 import { getContractVersion } from '../shared/getContractVersion'
 import { proposeDiamondCut } from '../shared/propose-diamond-cut'
 
-import { deployContractWithLogging, validateBalance } from './tronUtils'
+import { buildForgeArtifactsOrThrow } from './assertTronToolchain'
+import {
+  deployContractWithLogging,
+  tronExistingDeploymentMode,
+  validateBalance,
+} from './tronUtils'
 
 /**
  * Deploy and register SymbiosisFacet to Tron
  */
-async function deployAndRegisterSymbiosisFacet(options: { dryRun?: boolean }) {
+async function deployAndRegisterSymbiosisFacet(options: {
+  dryRun?: boolean
+  proposeOnly?: boolean
+  skipConfirmation: boolean
+  forceRedeploy: boolean
+}) {
   consola.start('TRON SymbiosisFacet Deployment & Registration')
+  const dryRun = options.dryRun ?? false
+  const proposeOnly = options.proposeOnly ?? false
+  const deferCut = process.env.DEFER_CUT === 'true'
+  if (proposeOnly && deferCut)
+    throw new Error(
+      '--proposeOnly cannot be combined with DEFER_CUT=true; unset it'
+    )
+  if (!dryRun) assertTicketPresent()
+  buildForgeArtifactsOrThrow()
 
   const environment = getEnvironment()
-
-  // Load environment variables
-  const dryRun = options.dryRun ?? false
   let verbose = true
 
   try {
@@ -85,7 +110,6 @@ async function deployAndRegisterSymbiosisFacet(options: { dryRun?: boolean }) {
     privateKey,
     verbose,
     dryRun,
-    safetyMargin: 1.5,
     maxRetries: 3,
     confirmationTimeout: 120000,
   }
@@ -107,10 +131,12 @@ async function deployAndRegisterSymbiosisFacet(options: { dryRun?: boolean }) {
     })
 
     // Use new utility for balance validation
-    await validateBalance(tronWeb, MIN_BALANCE_WARNING)
+    if (!proposeOnly) await validateBalance(tronWeb, MIN_BALANCE_WARNING)
 
     // Load Symbiosis configuration
-    const symbiosisConfig = await Bun.file('config/symbiosis.json').json()
+    const symbiosisConfig = JSON.parse(
+      await readFile('config/symbiosis.json', 'utf8')
+    )
     const tronSymbiosisConfig = symbiosisConfig.tron
 
     if (!tronSymbiosisConfig)
@@ -132,7 +158,9 @@ async function deployAndRegisterSymbiosisFacet(options: { dryRun?: boolean }) {
     const onchainSwapV3Gateway =
       tronSymbiosisConfig.onchainSwapV3Gateway ?? ZERO_ADDRESS
 
-    const globalConfig = await Bun.file('config/global.json').json()
+    const globalConfig = JSON.parse(
+      await readFile('config/global.json', 'utf8')
+    )
     const backendSigner =
       environment === EnvironmentEnum.production
         ? globalConfig.backendSigner?.production
@@ -195,23 +223,25 @@ async function deployAndRegisterSymbiosisFacet(options: { dryRun?: boolean }) {
     // Prepare deployment plan
     const contracts = ['SymbiosisFacet']
 
-    // Use new utility for confirmation
-    if (!(await confirmDeployment(environment, network, contracts)))
-      process.exit(0)
+    confirmDeployment(environment, network, contracts, {
+      skipConfirmation: options.skipConfirmation,
+      broadcasts: !dryRun && !proposeOnly,
+    })
 
     const deploymentResults: IDeploymentResult[] = []
 
     // Deploy SymbiosisFacet
     consola.info('\nDeploying SymbiosisFacet...')
 
-    // checkExistingDeployment prompts "Redeploy?" whenever an address is already
-    // recorded, and with no TTY that prompt never resolves - the run just hangs.
-    // A non-interactive redeploy therefore has to skip the check entirely.
-    const forceRedeploy = process.env.FORCE_REDEPLOY === 'true'
-
-    const { exists, address, shouldRedeploy } = forceRedeploy
-      ? { exists: false, address: null, shouldRedeploy: true }
-      : await checkExistingDeployment(network, 'SymbiosisFacet', dryRun)
+    const { exists, address, shouldRedeploy } = await checkExistingDeployment(
+      network,
+      'SymbiosisFacet',
+      tronExistingDeploymentMode(
+        { proposeOnly, forceRedeploy: options.forceRedeploy },
+        'SymbiosisFacet',
+        tronWeb
+      )
+    )
 
     let facetAddress: string
     if (exists && !shouldRedeploy && address) {
@@ -267,8 +297,6 @@ async function deployAndRegisterSymbiosisFacet(options: { dryRun?: boolean }) {
       selectors
     )
 
-    const deferCut = process.env.DEFER_CUT === 'true'
-
     if (dryRun)
       consola.info('Dry run - skipping diamondCut proposal for SymbiosisFacet')
     else if (deferCut)
@@ -292,8 +320,8 @@ async function deployAndRegisterSymbiosisFacet(options: { dryRun?: boolean }) {
       dryRun
         ? '\nDry run completed successfully! (no Safe tx created)'
         : deferCut
-        ? '\nDeployment completed successfully! (diamondCut proposal deferred)'
-        : '\nDeployment and proposal completed successfully!'
+          ? '\nDeployment completed successfully! (diamondCut proposal deferred)'
+          : '\nDeployment and proposal completed successfully!'
     )
   } catch (error: any) {
     consola.error('Deployment failed:', error.message)
@@ -304,6 +332,7 @@ async function deployAndRegisterSymbiosisFacet(options: { dryRun?: boolean }) {
 
 // Define CLI command
 const main = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'deploy-and-register-symbiosis-facet',
     description: 'Deploy and register SymbiosisFacet to Tron Diamond',
@@ -312,12 +341,38 @@ const main = defineCommand({
     dryRun: {
       type: 'boolean',
       description: 'Perform a dry run without actual deployment',
-      default: false,
+    },
+    proposeOnly: {
+      type: 'boolean',
+      description:
+        'Skip the deploy and propose the address recorded for the network',
+    },
+    skipConfirmation: {
+      type: 'boolean',
+      description:
+        'Confirm a production deploy up front; production refuses to broadcast without it',
+    },
+    forceRedeploy: {
+      type: 'boolean',
+      description:
+        'Deploy even when the recorded address holds this build, e.g. after a constructor argument changed',
     },
   },
   async run({ args }) {
     await deployAndRegisterSymbiosisFacet({
-      dryRun: args.dryRun,
+      dryRun: flagIsOn(args.dryRun),
+      proposeOnly: readBooleanFlag(process.argv, {
+        camel: 'proposeOnly',
+        kebab: 'propose-only',
+      }),
+      skipConfirmation: readBooleanFlag(process.argv, {
+        camel: 'skipConfirmation',
+        kebab: 'skip-confirmation',
+      }),
+      forceRedeploy: readBooleanFlag(process.argv, {
+        camel: 'forceRedeploy',
+        kebab: 'force-redeploy',
+      }),
     })
   },
 })

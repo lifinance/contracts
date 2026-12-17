@@ -1,4 +1,4 @@
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import {
   http,
   createPublicClient,
@@ -10,6 +10,7 @@ import {
 } from 'viem'
 import { privateKeyToAccount, sign } from 'viem/accounts'
 import { arbitrum } from 'viem/chains'
+import { runMain } from '../deploy/safe/cli-flags'
 
 const USDT_ADDRESS = '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9'
 const PERMIT2_PROXY_ADDRESS = '0xA3C7a31a2A97b847D967e0B755921D084C46a742'
@@ -90,8 +91,8 @@ const main = defineCommand({
     console.log(signature)
 
     // Setup the parameters for the executor to call
-    const tokenPermissions = [USDT_ADDRESS, parseUnits('5', 6)]
-    const permit = [tokenPermissions, nonce, block.timestamp + 1200n]
+    const tokenPermissions = [USDT_ADDRESS, parseUnits('5', 6)] as const
+    const permit = [tokenPermissions, nonce, block.timestamp + 1200n] as const
 
     // Instantiate the executor account and a WRITE enabled client
     const executorAccount = privateKeyToAccount(EXECUTOR_PRIVATE_KEY)

@@ -1,5 +1,3 @@
-#!/usr/bin/env bun
-
 /**
  * Propose Frax chainId-to-LayerZero-EID mapping updates (batch)
  *
@@ -24,7 +22,7 @@
 import fs from 'fs'
 import path from 'path'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import {
   createPublicClient,
@@ -37,15 +35,13 @@ import {
 } from 'viem'
 
 import { EnvironmentEnum } from '../common/types'
+import { proposeSafeTx } from '../deploy/safe/propose-safe-tx'
 import {
-  OperationTypeEnum,
   getNextNonce,
   getPrivateKey,
   getSafeMongoCollection,
   initializeSafeClient,
-  isAddressASafeOwner,
   pickTimelockSalt,
-  storeTransactionInMongoDB,
 } from '../deploy/safe/safe-utils'
 import { encodeTimelockScheduleBatch } from '../deploy/safe/timelock-abi'
 import {
@@ -61,6 +57,7 @@ import {
   loadFraxMappings,
   type IFraxChainIdMapping,
 } from './fraxChainIdMappings'
+import { runMain } from '../deploy/safe/cli-flags'
 
 function castEnv(environment?: string): EnvironmentEnum {
   if (!environment) return EnvironmentEnum.production
@@ -240,12 +237,6 @@ async function proposeToSafe(params: {
       rpcUrl
     )
 
-    const owners = await safe.getOwners()
-    if (!isAddressASafeOwner(owners, safe.account.address))
-      throw new Error(
-        `Signer ${safe.account.address} is not an owner of Safe ${safeAddress} on ${network}`
-      )
-
     const nextNonce = await getNextNonce(
       pendingTransactions,
       safeAddress,
@@ -254,38 +245,19 @@ async function proposeToSafe(params: {
       await safe.getNonce()
     )
 
-    const safeTransaction = await safe.createTransaction({
-      transactions: [
-        {
-          to,
-          value: 0n,
-          data: calldata,
-          operation: OperationTypeEnum.Call,
-          nonce: nextNonce,
-        },
-      ],
+    const { safeTxHash, stored } = await proposeSafeTx({
+      safe,
+      network,
+      chainId: chain.id,
+      safeAddress,
+      pendingTransactions,
+      payload: { kind: 'call', to, data: calldata, nonce: nextNonce },
     })
 
-    const signedTx = await safe.signTransaction(safeTransaction)
-    const safeTxHash = await safe.getTransactionHash(signedTx)
-
-    const result = await storeTransactionInMongoDB(
-      pendingTransactions,
-      safeAddress,
-      network,
-      chain.id,
-      signedTx,
-      safeTxHash,
-      safe.account.address
-    )
-
-    if (result === null) {
+    if (!stored) {
       consola.info(`[${network}] ℹ️ Proposal already exists - skipping insert`)
       return
     }
-
-    if (!result.acknowledged)
-      throw new Error(`[${network}] MongoDB insert was not acknowledged`)
 
     consola.success(
       `[${network}] ✅ Proposed Safe tx ${safeTxHash} (nonce ${nextNonce})`

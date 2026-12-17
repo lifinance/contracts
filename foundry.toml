@@ -11,6 +11,9 @@ fs_permissions = [
   { access = "read", path = "./config/" },
   { access = "read-write", path = "./test/logs/" },
   { access = "read", path = "./zkout/" },
+  # Lets a test check whether the build artifact the selector FFI reads is on disk. `forge coverage`
+  # never writes that tree, so the FFI-backed cases have to detect its absence and self-skip.
+  { access = "read", path = "./out/" },
 ]
 ffi = true
 libs = ["node_modules", "lib"]
@@ -39,29 +42,27 @@ runs = 32
 # unseeded, so a wider input space is still explored outside CI.
 seed = '0x1'
 
-# Floor-compiler check (used by .github/workflows/solc-floor-build.yml).
-# Compiles the deployed contracts (src/) with the minimum pragma compiler so a PR that
-# introduces a language/syntax feature requiring a newer solc fails CI instead of slipping
-# through: the default profile pins 0.8.29, which would hide any 0.8.18+ feature use.
-# Run locally to reproduce CI: FOUNDRY_PROFILE=solc_floor forge build
-# - solc 0.8.17 is the floor every src/ file pins via `pragma solidity ^0.8.17`.
+# The build the grouped deploy runners ship to london-EVM networks, selected via
+# FOUNDRY_PROFILE=solc_floor, and the compiler pair the sign-time codehash rebuild and
+# .github/workflows/solc-floor-build.yml compile under.
+# - solc 0.8.17 is the floor every src/ file pins via `pragma solidity ^0.8.17`; the floor
+#   workflow exists because the default profile's 0.8.29 would hide any 0.8.18+ feature use.
 # - evm_version `london` is the newest EVM 0.8.17 supports (cancun needs solc >= 0.8.24);
 #   forge clamps it anyway, but pinning it keeps the profile self-documenting.
-# - optimizer settings are inherited from [profile.default] so the check matches the
-#   codegen that production actually ships (no via_ir).
-# - test/script are skipped: only deployed contracts must honor the floor, and those
-#   suites trip the legacy pipeline's "stack too deep" (a codegen limit, not a
-#   floor-incompatibility signal) which would mask the real check.
-# - src/VaultWrapper/** is skipped HERE because the standalone Earn Vault Wrapper builds
-#   on OpenZeppelin v5 and pins `^0.8.29` (matching the default compile version), so it
-#   cannot compile under 0.8.17. Its floor equals the version the default profile already
-#   builds with, so the ordinary forge build IS its floor check — no separate floor profile
-#   is needed. Nothing in the Diamond imports it, so excluding it here does not weaken the
-#   Diamond's check.
+# - Everything else is inherited from [profile.default], so deploys and the floor check use
+#   the codegen production actually ships (no via_ir).
+# - `skip` holds only the Earn Vault Wrapper, which pins `^0.8.29` (OpenZeppelin v5) and so
+#   cannot compile here; the default build is its floor check. Never add the rest of script/**:
+#   the deploy runners compile it under this profile, so the test skip is passed on the
+#   command line instead.
+# - Do not declare a second non-zk profile pinning this same solc/evm pair. The sign-time
+#   rebuild resolves a deployment commit's profile by its compiler pair
+#   (`resolveCheckoutBuildEnv`), so a rename here is safe but a duplicate pair is ambiguous
+#   and refuses the rebuild.
 [profile.solc_floor]
 solc_version = '0.8.17'
 evm_version = 'london'
-skip = ['test/**', 'script/**', 'src/VaultWrapper/**']
+skip = ['src/VaultWrapper/**', 'script/deploy/vaultWrapper/**']
 
 [profile.zksync]
 solc_version = '0.8.29'
@@ -81,6 +82,20 @@ out = "out/zksync"
 zksolc = "1.5.15"
 foundry_zksync = "v0.0.32"
 
+# Mirrors the prettier-plugin-solidity options (printWidth 79, tabWidth 4, double quotes).
+# src/ is formatted by Prettier instead: forge fmt cannot reproduce prettier-solidity's layout,
+# and reformatting audited contracts would change their audit source hashes and bytecode
+# metadata. Explicit paths bypass `ignore`, so lint-staged and the agent hook send src/ files to
+# Prettier themselves.
+[fmt]
+line_length = 79
+tab_width = 4
+quote_style = "double"
+bracket_spacing = true
+int_types = "preserve"
+number_underscore = "preserve"
+ignore = ["src/**", "lib/**", "node_modules/**"]
+
 [lint]
 lint_on_build = false
 
@@ -96,12 +111,10 @@ arctestnet = "${ETH_NODE_URI_ARCTESTNET}"
 avalanche = "${ETH_NODE_URI_AVALANCHE}"
 base = "${ETH_NODE_URI_BASE}"
 berachain = "${ETH_NODE_URI_BERACHAIN}"
-blast = "${ETH_NODE_URI_BLAST}"
-boba = "${ETH_NODE_URI_BOBA}"
-bob = "${ETH_NODE_URI_BOB}"
 bsc = "${ETH_NODE_URI_BSC}"
 celo = "${ETH_NODE_URI_CELO}"
 cronos = "${ETH_NODE_URI_CRONOS}"
+elysium = "${ETH_NODE_URI_ELYSIUM}"
 evmos = "${ETH_NODE_URI_EVMOS}"
 flare = "${ETH_NODE_URI_FLARE}"
 flow = "${ETH_NODE_URI_FLOW}"
@@ -111,7 +124,6 @@ harmony = "${ETH_NODE_URI_HARMONY}"
 hemi = "${ETH_NODE_URI_HEMI}"
 hyperevm = "${ETH_NODE_URI_HYPEREVM}"
 gnosis = "${ETH_NODE_URI_GNOSIS}"
-gravity = "${ETH_NODE_URI_GRAVITY}"
 etherlink = "${ETH_NODE_URI_ETHERLINK}"
 immutablezkevm = "${ETH_NODE_URI_IMMUTABLEZKEVM}"
 injective = "${ETH_NODE_URI_INJECTIVE}"
@@ -119,9 +131,7 @@ jovay = "${ETH_NODE_URI_JOVAY}"
 ink = "${ETH_NODE_URI_INK}"
 kaia = "${ETH_NODE_URI_KAIA}"
 katana = "${ETH_NODE_URI_KATANA}"
-lens = "${ETH_NODE_URI_LENS}"
 linea = "${ETH_NODE_URI_LINEA}"
-lisk = "${ETH_NODE_URI_LISK}"
 megaeth = "${ETH_NODE_URI_MEGAETH}"
 monad= "${ETH_NODE_URI_MONAD}"
 nova = "${ETH_NODE_URI_NOVA}"
@@ -131,7 +141,6 @@ mode = "${ETH_NODE_URI_MODE}"
 morph = "${ETH_NODE_URI_MORPH}"
 nibiru = "${ETH_NODE_URI_NIBIRU}"
 okx = "${ETH_NODE_URI_OKX}"
-opbnb = "${ETH_NODE_URI_OPBNB}"
 optimism = "${ETH_NODE_URI_OPTIMISM}"
 pharos = "${ETH_NODE_URI_PHAROS}"
 plasma = "${ETH_NODE_URI_PLASMA}"
@@ -172,22 +181,19 @@ apechain = { key = "${MAINNET_ETHERSCAN_API_KEY}", url = "https://api.etherscan.
 arbitrum = { key = "${MAINNET_ETHERSCAN_API_KEY}", url = "https://api.etherscan.io/v2/api?chainid=42161", chain = "42161" }
 arbitrumnova = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://arbitrum-nova.blockscout.com/api", chain = "42170", verifier = "blockscout" }
 arc = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://explorer.arc.io/api", chain = "5042", verifier = "blockscout" }
-arctestnet = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://testnet.arcscan.app/api", chain = "5042002", verifier = "blockscout" }
+arctestnet = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://explorer.testnet.arc.io/api", chain = "5042002", verifier = "blockscout" }
 avalanche = { key = "${MAINNET_ETHERSCAN_API_KEY}", url = "https://api.etherscan.io/v2/api?chainid=43114", chain = "43114" }
 base = { key = "${MAINNET_ETHERSCAN_API_KEY}", url = "https://api.etherscan.io/v2/api?chainid=8453", chain = "8453" }
 berachain = { key = "${MAINNET_ETHERSCAN_API_KEY}", url = "https://api.etherscan.io/v2/api?chainid=80094", chain = "80094" }
-blast = { key = "${MAINNET_ETHERSCAN_API_KEY}", url = "https://api.etherscan.io/v2/api?chainid=81457", chain = "81457" }
-bob = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://explorer.gobob.xyz/api", verifier = "blockscout", chain = "60808" }
-boba = { key = "${BOBA_ETHERSCAN_API_KEY}", url = "https://api.routescan.io/v2/network/mainnet/evm/288/etherscan/api", chain = "288" }
 bsc = { key = "${MAINNET_ETHERSCAN_API_KEY}", url = "https://api.etherscan.io/v2/api?chainid=56", chain = "56" }
 celo = { key = "${MAINNET_ETHERSCAN_API_KEY}", url = "https://api.etherscan.io/v2/api?chainid=42220", chain = "42220" }
 cronos = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://cronos.org/explorer/api", verifier = "blockscout", chain = "25" }
+elysium = { key = "${ELYSIUM_ETHERSCAN_API_KEY}", url = "https://elysium.kinetiq.xyz/explorer/api", chain = "99901", verifier = "blockscout" }
 flare = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://api.routescan.io/v2/network/mainnet/evm/14/etherscan", chain = "14", verifier = "custom" }
 flow = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://evm.flowscan.io/api", chain = "747" , verifier = "blockscout"}
 fraxtal = { key = "${MAINNET_ETHERSCAN_API_KEY}", url = "https://api.etherscan.io/v2/api?chainid=252", chain = "252" }
 fuse = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://explorer.fuse.io/api?", chain = "122" , verifier = "blockscout"}
 gnosis = { key = "${MAINNET_ETHERSCAN_API_KEY}", url = "https://api.etherscan.io/v2/api?chainid=100", chain = "100" }
-gravity = { key = "${GRAVITY_ETHERSCAN_API_KEY}", url = "https://www.oklink.com/api/v5/explorer/contract/verify-source-code-plugin/GRAVITY", chain = "1625", verifier = "oklink" }
 hemi = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://explorer.hemi.xyz/api", chain = "43111", verifier = "blockscout" }
 hyperevm = { key = "${MAINNET_ETHERSCAN_API_KEY}", url = "https://api.etherscan.io/v2/api?chainid=999", chain = "999" }
 etherlink = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://explorer.etherlink.com/api", chain = "42793", verifier = "blockscout" }
@@ -197,9 +203,7 @@ jovay = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://explorer.jova
 immutablezkevm = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://explorer.immutable.com/api", chain = "13371", verifier = "blockscout" }
 kaia = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://compiler-api-v2.kaiascan.io/mainnet/forge-verify", chain = "8217", verifier = "custom" }
 katana = { key = "${MAINNET_ETHERSCAN_API_KEY}", url = "https://api.etherscan.io/v2/api?chainid=747474", chain = "747474" }
-lens = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://api-explorer-verify.lens.matterhosted.dev/contract_verification", chain = "232", verifier = "zksync" }
 linea = { key = "${MAINNET_ETHERSCAN_API_KEY}", url = "https://api.etherscan.io/v2/api?chainid=59144", chain = "59144" }
-lisk = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://blockscout.lisk.com/api", chain = "1135", verifier = "blockscout" }
 mantle = { key = "${MAINNET_ETHERSCAN_API_KEY}", url = "https://api.etherscan.io/v2/api?chainid=5000", chain = "5000" }
 megaeth = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://megaeth.blockscout.com/api", chain = "4326", verifier = "blockscout" }
 metis = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://api.routescan.io/v2/network/mainnet/evm/1088/etherscan", chain = "1088", verifier = "custom" }
@@ -208,7 +212,6 @@ monad = { key = "${MAINNET_ETHERSCAN_API_KEY}", url = "https://api.etherscan.io/
 morph = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://explorer-api.morph.network/api", chain = "2818", verifier = "blockscout" }
 nibiru = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://api.routescan.io/v2/network/mainnet/evm/6900/etherscan", chain = "6900" }
 optimism = { key = "${MAINNET_ETHERSCAN_API_KEY}", url = "https://api.etherscan.io/v2/api?chainid=10", chain = "10" }
-opbnb = { key = "${MAINNET_ETHERSCAN_API_KEY}", url = "https://api.etherscan.io/v2/api?chainid=204", chain = "204" }
 pharos = { key = "${PHAROS_SOCIALSCAN_API_KEY}", url = "https://api.socialscan.io/pharos-mainnet/v1/explorer/command_api/contract", chain = "1672", verifier = "custom" }
 plasma = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://api.routescan.io/v2/network/mainnet/evm/9745/etherscan", chain = "9745" }
 plume = { key = "${NO_ETHERSCAN_API_KEY_REQUIRED}", url = "https://explorer-plume-mainnet-1.t.conduit.xyz/api", verifier = "blockscout", chain = "98866" }

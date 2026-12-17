@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout repository
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -29,10 +29,10 @@ jobs:
         run: |
           if git diff --name-only origin/main...HEAD | grep -q "config/networks.json"; then
             echo "config/networks.json has been modified in this branch"
-            echo "CONTINUE=true" >> $GITHUB_ENV
+            echo "CONTINUE=true" >> "$GITHUB_ENV"
           else
             echo "No changes in config/networks.json detected in this branch"
-            echo "CONTINUE=false" >> $GITHUB_ENV
+            echo "CONTINUE=false" >> "$GITHUB_ENV"
           fi
 
       - name: Detect Newly Added Networks
@@ -57,17 +57,17 @@ jobs:
 
           if [[ "$ADDED_NETWORKS" == "[]" ]]; then
             echo "No new networks detected."
-            echo "SKIP_CHECK=true" >> $GITHUB_ENV
+            echo "SKIP_CHECK=true" >> "$GITHUB_ENV"
           else
             echo "New networks detected: $ADDED_NETWORKS"
-            echo "added_networks=$(echo $ADDED_NETWORKS | jq -c .)" >> $GITHUB_ENV
+            echo "added_networks=$(echo "$ADDED_NETWORKS" | jq -c .)" >> "$GITHUB_ENV"
           fi
 
       - name: Validate Network Deployment Files
         if: env.CONTINUE == 'true' && env.SKIP_CHECK != 'true'
         run: |
           echo "Validating required files for new networks..."
-          for network in $(echo $added_networks | jq -r '.[]'); do
+          for network in $(echo "$added_networks" | jq -r '.[]'); do
             echo "🔍 Checking files for network: $network"
 
             # Check if network exists in _targetState.json
@@ -89,9 +89,14 @@ jobs:
 
       - name: Install Bun
         if: env.CONTINUE == 'true' && env.SKIP_CHECK != 'true'
-        uses: oven-sh/setup-bun@3d267786b128fe76c2f16a390aa2448b815359f3 # v2.1.2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
 
       - name: Install Foundry (provides cast)
         if: env.CONTINUE == 'true' && env.SKIP_CHECK != 'true'
@@ -107,33 +112,18 @@ jobs:
 
       - name: Fetch RPC endpoints from MongoDB
         if: env.CONTINUE == 'true' && env.SKIP_CHECK != 'true'
-        run: |
-          # Fetch prioritized RPCs (with auth where required) so health check uses same URLs as local
-          bun run fetch-rpcs
-          # Inject RPC endpoint variables into the job environment (strip surrounding quotes so URL is valid).
-          # Mask the URL (which may carry an API key) before forwarding so it is
-          # redacted from all subsequent log output for the rest of the run.
-          while IFS= read -r line || [[ -n "$line" ]]; do
-            if [[ "$line" =~ ^ETH_NODE_URI_ ]]; then
-              key="${line%%=*}"
-              value="${line#*=}"
-              if [[ "$value" == \"*\" ]]; then value="${value:1:-1}"; fi
-              if [[ "$value" == \'*\' ]]; then value="${value:1:-1}"; fi
-              echo "::add-mask::$value"
-              echo "${key}=${value}" >> "$GITHUB_ENV"
-            fi
-          done < ".env"
-        env:
-          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+        uses: ./.github/actions/fetch-rpcs
+        with:
+          mongodb-uri: ${{ secrets.MONGODB_URI }}
 
       - name: Run Health Checks on New Networks
         if: env.CONTINUE == 'true' && env.SKIP_CHECK != 'true'
         run: |
           echo "Running health check for new networks..."
           set -e
-          for network in $(echo $added_networks | jq -r '.[]'); do
+          for network in $(echo "$added_networks" | jq -r '.[]'); do
             echo "🔍 Checking network: $network"
-            if bun run script/deploy/healthCheck.ts --network "$network"; then
+            if bunx tsx script/deploy/healthCheck.ts --network "$network"; then
               echo "✅ $network is fine."
             else
               echo "❌ Health check failed for $network. Exiting..."

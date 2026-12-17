@@ -30,6 +30,13 @@ interactive prompts. In production the changes are proposed to each chain's
 Safe; in staging they are sent directly. A production run also syncs staging
 on the same networks afterwards (built-in diamondSyncWhitelist behavior).
 
+A diamond-called periphery name (config/global.json whitelistPeripheryFunctions)
+whose on-chain registry entry differs from the address config/whitelist.json
+lists is left out of the sync, with a warning naming both addresses: its
+registration is still pending as a paired proposal, or the deploy log is stale,
+and syncing its pairs separately could de-whitelist the address the diamond
+still calls. A network whose registry cannot be read is refused.
+
 Arguments:
   NETWORK              one or more network names from config/networks.json
 
@@ -137,7 +144,20 @@ function syncWhitelistToNetworks() {
         error "unknown network '$TARGET_NETWORK' (not found in $NETWORKS_JSON_FILE_PATH)"
         exit 1
       fi
-      if ! checkRequiredVariablesInDotEnv "$TARGET_NETWORK"; then
+      # checkRequiredVariablesInDotEnv resolves a block-explorer API key out of
+      # foundry.toml's [etherscan] table, which has no row for Tron (it verifies
+      # on TronScan) - so it can never pass there. diamondSyncWhitelist itself is
+      # Tron-capable; the Tron route needs the RPC, not a verification key.
+      if isTronNetwork "$TARGET_NETWORK"; then
+        if [[ -z "$PRIVATE_KEY" ]]; then
+          error "missing PRIVATE_KEY in .env (required to sync '$TARGET_NETWORK')"
+          exit 1
+        fi
+        if ! getRPCUrl "$TARGET_NETWORK" >/dev/null; then
+          error "missing RPC URL for Tron network '$TARGET_NETWORK'"
+          exit 1
+        fi
+      elif ! checkRequiredVariablesInDotEnv "$TARGET_NETWORK"; then
         error "missing required .env variables for network '$TARGET_NETWORK'"
         exit 1
       fi
@@ -173,6 +193,9 @@ if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
     exit 1
   fi
 
+  # Before `source .env`: the env file blanks what the caller exported.
+  # shellcheck disable=SC1091
+  source script/deploy/shared/captureProposalIntent.sh
   # shellcheck disable=SC1091
   source .env
   # shellcheck disable=SC1091

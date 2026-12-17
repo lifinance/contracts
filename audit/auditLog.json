@@ -720,6 +720,82 @@
       "auditorGitHandle": "sujithsomraaj",
       "auditReportPath": "./audit/reports/2026.08.20_FraxFacet(v1.0.0).pdf",
       "auditCommitHash": "3ae7e5f8180d97db785b0cc93947d3740f209bf5"
+    },
+    "audit20260902": {
+      "auditCompletedOn": "02.09.2026",
+      "auditedBy": "Sujith Somraaj (individual security researcher)",
+      "auditorGitHandle": "sujithsomraaj",
+      "auditReportPath": "./audit/reports/2026.09.02_EcoFacet(v2.0.0).pdf",
+      "auditCommitHash": "c86df08214e4de854a3c20ad3e7aeffc607441d9"
+    },
+    "audit20260923": {
+      "auditCompletedOn": "23.09.2026",
+      "auditedBy": "Sujith Somraaj (individual security researcher)",
+      "auditorGitHandle": "sujithsomraaj",
+      "auditReportPath": "./audit/reports/2026.09.23_CentrifugeFacet(v1.0.0).pdf",
+      "auditCommitHash": "9b3596f57845cec7880763850b371f362ddbd9fd",
+      "finalCommitHash": "1e85b1fa80a7a25faebf489b44dbb6008f9368da"
+    },
+    "audit20260924": {
+      "auditCompletedOn": "24.09.2026",
+      "auditedBy": "Sujith Somraaj (individual security researcher)",
+      "auditorGitHandle": "sujithsomraaj",
+      "auditReportPath": "./audit/reports/2026.09.24_NEARIntentsFacet(v2.0.0).pdf",
+      "auditCommitHash": "7d6d79f3e229856f348a03f89c9c28ca0722e68b"
+    },
+    "audit20260928": {
+      "auditCompletedOn": "28.09.2026",
+      "auditedBy": "Sujith Somraaj (individual security researcher)",
+      "auditorGitHandle": "sujithsomraaj",
+      "auditReportPath": "./audit/reports/2026.09.28_NEARIntentsFacet(v3.0.0).pdf",
+      "auditCommitHash": "8ef661489ffc0853596b2a5f00a013535a7133e8"
+    },
+    "audit20260929": {
+      "auditCompletedOn": "29.09.2026",
+      "auditedBy": "Sujith Somraaj (individual security researcher)",
+      "auditorGitHandle": "sujithsomraaj",
+      "auditReportPath": "./audit/reports/2026.09.29_LiFiIntentEscrowFacetV2(v2.0.0).pdf",
+      "auditCommitHash": "331df8131f4bda1f05f9869b883a9031f9c06572",
+      "finalCommitHash": "fcd05b9d02f38272b5384281bc310b5414001347"
+    },
+    "audit20261006": {
+      "auditCompletedOn": "06.10.2026",
+      "auditedBy": "Sujith Somraaj (individual security researcher)",
+      "auditorGitHandle": "sujithsomraaj",
+      "auditReportPath": "./audit/reports/2026.10.06_PaxosTransitFacet(v2.0.0).pdf",
+      "auditCommitHash": "f750ab903ce54dd30c99785eca40c0ed471b52a8"
+    },
+    "audit20261013": {
+      "auditCompletedOn": "13.10.2026",
+      "auditedBy": "Sujith Somraaj (individual security researcher)",
+      "auditorGitHandle": "sujithsomraaj",
+      "auditReportPath": "./audit/reports/2026.10.13_M0Facet(v1.0.0).pdf",
+      "auditCommitHash": "787b2517f8113be9ce4e969beb5aad40c5e29352",
+      "finalCommitHash": "1e1065a970e2231333ec3f3aaae73a9417d06a68"
+    },
+    "audit20261030": {
+      "auditCompletedOn": "30.10.2026",
+      "auditedBy": "Sujith Somraaj (individual security researcher)",
+      "auditorGitHandle": "sujithsomraaj",
+      "auditReportPath": "./audit/reports/2026.10.30_EcoFacet(v3.0.0).pdf",
+      "auditCommitHash": "b5082a519719bcd5dc08b81730f86d285ed35281",
+      "finalCommitHash": "9df7c6eb48cfa91e0f893952893177ca61575570"
+    },
+    "audit20261030_1": {
+      "auditCompletedOn": "30.10.2026",
+      "auditedBy": "Sujith Somraaj (individual security researcher)",
+      "auditorGitHandle": "sujithsomraaj",
+      "auditReportPath": "./audit/reports/2026.10.30_FeeForwarder(v2.1.0).pdf",
+      "auditCommitHash": "b1d029d2524a50f9d602459c606241ca36de13f8",
+      "finalCommitHash": "ba8f295b55b91a4047a0dbe465b2dea495387532"
+    },
+    "audit20261113": {
+      "auditCompletedOn": "13.11.2026",
+      "auditedBy": "Sujith Somraaj (individual security researcher)",
+      "auditorGitHandle": "sujithsomraaj",
+      "auditReportPath": "./audit/reports/2026.11.13_AttestedBridgeFacet(v1.0.0).pdf",
+      "auditCommitHash": "54e39d0a9a7e785c662d71dc9bc6b443b41e7f97",
+      "finalCommitHash": "532515f6f66e2e9b88326f6900afbb05d618320c"
     }
   },
   "auditedContracts": {
@@ -765,6 +841,9 @@
     "ArbitrumBridgeFacet": {
       "1.0.0": ["audit20250508"]
     },
+    "AttestedBridgeFacet": {
+      "1.0.0": ["audit20261113"]
+    },
     "CalldataVerificationFacet": {
       "1.2.0": ["audit20240902", "audit20250508"],
       "1.3.0": ["audit20250220"],
@@ -788,6 +867,9 @@
     "CelerIMFacetMutable": {
       "2.0.0": ["audit20250508"]
     },
+    "CentrifugeFacet": {
+      "1.0.0": ["audit20260923"]
+    },
     "ChainflipFacet": {
       "1.0.0": ["audit20250305", "audit20250508"],
       "1.0.1": ["audit20250718"]
@@ -802,7 +884,9 @@
     },
     "EcoFacet": {
       "1.0.0": ["audit20251001"],
-      "1.1.0": ["audit20251020"]
+      "1.1.0": ["audit20251020"],
+      "2.0.0": ["audit20260902"],
+      "3.0.0": ["audit20261030"]
     },
     "DiamondCutFacet": {
       "1.0.0": ["audit20250508"]
@@ -826,7 +910,8 @@
     },
     "FeeForwarder": {
       "1.0.0": ["audit20251015"],
-      "2.0.0": ["audit20260818"]
+      "2.0.0": ["audit20260818"],
+      "2.1.0": ["audit20261030_1"]
     },
     "FraxFacet": {
       "1.0.0": ["audit20260820"]
@@ -878,6 +963,12 @@
     "HopFacetPacked": {
       "1.0.6": ["audit20250508"]
     },
+    "IAttester": {
+      "1.0.0": ["audit20261113"]
+    },
+    "ICentrifugeTokenBridge": {
+      "1.0.0": ["audit20260923"]
+    },
     "IEcoPortal": {
       "1.0.0": ["audit20251001"],
       "1.1.0": ["audit20251020"]
@@ -894,6 +985,9 @@
     "ILayerSwapDepository": {
       "1.0.0": ["audit20260715_1"]
     },
+    "IM0OrderBook": {
+      "1.0.0": ["audit20261013"]
+    },
     "IOpenIntentFramework": {
       "1.0.0": ["audit20251119"]
     },
@@ -901,7 +995,8 @@
       "1.0.0": ["audit20251119"]
     },
     "IPaxosTransit": {
-      "1.0.0": ["audit20260708"]
+      "1.0.0": ["audit20260708"],
+      "1.1.0": ["audit20261006"]
     },
     "ISupersetHubPoolManager": {
       "1.1.0": ["audit20260729"]
@@ -977,7 +1072,8 @@
       "1.1.2": ["audit20260608"]
     },
     "LiFiIntentEscrowFacetV2": {
-      "1.0.0": ["audit20260630"]
+      "1.0.0": ["audit20260630"],
+      "2.0.0": ["audit20260929"]
     },
     "LiFiTimelockController": {
       "1.0.0": ["audit20250110_2", "audit20250508"],
@@ -991,6 +1087,9 @@
     },
     "LidoWrapper": {
       "1.0.0": ["audit20250610"]
+    },
+    "M0Facet": {
+      "1.0.0": ["audit20261013"]
     },
     "MayanFacet": {
       "1.0.0": ["audit20250508"],
@@ -1006,7 +1105,9 @@
       "1.0.0": ["audit20251203_1"]
     },
     "NEARIntentsFacet": {
-      "1.0.0": ["audit20251216"]
+      "1.0.0": ["audit20251216"],
+      "2.0.0": ["audit20260924"],
+      "3.0.0": ["audit20260928"]
     },
     "OFTComposeMsgCodec": {
       "1.0.0": ["audit20250508"]
@@ -1028,7 +1129,8 @@
       "1.0.1": ["audit20251208"]
     },
     "PaxosTransitFacet": {
-      "1.0.0": ["audit20260708"]
+      "1.0.0": ["audit20260708"],
+      "2.0.0": ["audit20261006"]
     },
     "PeripheryRegistryFacet": {
       "1.0.0": ["audit20250508"]

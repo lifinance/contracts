@@ -22,7 +22,7 @@
  *      startBridgeTokensViaLayerSwap on the diamond.
  *
  * Usage:
- *   bun script/demoScripts/demoLayerSwap.ts \
+ *   bunx tsx script/demoScripts/demoLayerSwap.ts \
  *     [--to <LAYERSWAP_NETWORK>] \
  *     [--token <symbol>] [--amount <number>] [--receiver <address>]
  *
@@ -58,7 +58,6 @@ import { getEnvVar } from '../utils/utils'
 
 import {
   createContractObject,
-  deriveSolanaAddress,
   ensureAllowance,
   ensureBalance,
   executeTransaction,
@@ -68,8 +67,9 @@ import {
   setupEnvironment,
   solanaAddressToBytes32,
 } from './utils/demoScriptHelpers'
+import { deriveSolanaAddress } from './utils/solanaAddress'
 
-config()
+config({ quiet: true })
 
 // SUCCESSFUL TRANSACTIONS PRODUCED BY THIS SCRIPT ---
 // Bridge 0.1 USDC from Arbitrum to Base:
@@ -208,7 +208,7 @@ const main = async () => {
   // for deriving the non-EVM receiver bytes32.
   const privateKey = getPrivateKeyForEnvironment(EnvironmentEnum.staging)
   const solanaReceiverBase58 = isSolana
-    ? args.receiver ?? deriveSolanaAddress(privateKey)
+    ? (args.receiver ?? deriveSolanaAddress(privateKey))
     : ''
   const evmReceiver: Address = isSolana
     ? NON_EVM_ADDRESS

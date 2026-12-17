@@ -38,12 +38,6 @@ const BOT_RE =
 // automated checks that genuinely fail because a review tool flagged something — not restartable
 const REVIEW_CI_RE =
   /coderabbit|audit|security|slither|olympix|review|approval/i
-// Human gates are RED by default until a person acts, then go green:
-//   - `protect-critical-code` — red until a reviewer signs off on touched critical paths
-// They are governance gates, not CI failures, so on their own they must NOT push a PR into CI-RED;
-// the PR routes through the normal review-wait flow instead. (A red security/audit gate while these
-// are green is still reported — that case genuinely needs a bump.)
-const HUMAN_GATE_RE = /protect-critical/i
 const INCOMING_LOOKBACK_DAYS = 42 // mirrors the skill's 6-week channel-history window
 const STALE_CREATED_DAYS = 42 // 6 weeks
 const STALE_UPDATED_DAYS = 14 // 2 weeks
@@ -226,7 +220,7 @@ for (let i = 0; i < seeds.length; i += GQL_CHUNK) {
 // ---------- 3. classify ----------
 interface ICiFailure {
   name: string
-  kind: 'review/audit' | 'restartable' | 'human-gate'
+  kind: 'review/audit' | 'restartable'
 }
 interface IRow {
   repo: string
@@ -273,10 +267,10 @@ for (const s of seeds) {
     rollup?.state === 'SUCCESS'
       ? 'PASS'
       : rollup?.state === 'FAILURE' || rollup?.state === 'ERROR'
-      ? 'FAIL'
-      : rollup?.state === 'PENDING'
-      ? 'PENDING'
-      : 'NO-CHECKS'
+        ? 'FAIL'
+        : rollup?.state === 'PENDING'
+          ? 'PENDING'
+          : 'NO-CHECKS'
 
   const ciFailures: ICiFailure[] = (rollup?.contexts?.nodes ?? [])
     .filter(
@@ -293,9 +287,7 @@ for (const s of seeds) {
     )
     .map((c: any) => {
       const name = c.name ?? c.context
-      const kind = HUMAN_GATE_RE.test(name)
-        ? ('human-gate' as const)
-        : REVIEW_CI_RE.test(name)
+      const kind = REVIEW_CI_RE.test(name)
         ? ('review/audit' as const)
         : ('restartable' as const)
       return { name, kind }
@@ -368,11 +360,7 @@ for (const s of seeds) {
     const stale =
       days(s.createdAt) >= STALE_CREATED_DAYS &&
       days(s.updatedAt) >= STALE_UPDATED_DAYS
-    // Human gates (protect-critical-code) are red by default until a person
-    // acts — on their own they are not CI failures. Only genuine failures (tests, security/audit
-    // gates, restartable jobs) make a PR red.
-    const realFailures = ciFailures.filter((f) => f.kind !== 'human-gate')
-    const ciRed = ci === 'FAIL' && realFailures.length > 0
+    const ciRed = ci === 'FAIL' && ciFailures.length > 0
     if (pr.isDraft) {
       if (stale) bucket = 'STALE'
       else if (/^chore\((claude|skills)\): sync/i.test(s.title))
@@ -388,7 +376,7 @@ for (const s of seeds) {
       bucket = 'CONFLICTS'
     } else if (ciRed) {
       bucket = 'CI-RED'
-      note = realFailures.some((f) => f.kind === 'review/audit')
+      note = ciFailures.some((f) => f.kind === 'review/audit')
         ? 'review/audit checks failing — may need a review pass, not a restart'
         : 'failures look restartable'
     } else if (base.reviewDecision === 'APPROVED') {
@@ -515,14 +503,10 @@ if (JSON_MODE) {
     for (const r of group.sort(
       (a, b2) => Date.parse(a.createdAt) - Date.parse(b2.createdAt)
     )) {
-      const onlyHumanGate =
-        r.ci === 'FAIL' &&
-        r.ciFailures.length > 0 &&
-        r.ciFailures.every((f) => f.kind === 'human-gate')
       const bits = [
         `${r.repo}#${r.number}`,
         r.title.length > 60 ? r.title.slice(0, 57) + '…' : r.title,
-        `CI:${onlyHumanGate ? 'awaiting-human-gate' : r.ci}`,
+        `CI:${r.ci}`,
         r.conflicts ? 'CONFLICTS' : null,
         r.kind === 'incoming' ? `by ${r.author}` : null,
         r.lastNonAuthorComment

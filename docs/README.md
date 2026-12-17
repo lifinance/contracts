@@ -7,12 +7,12 @@
 ## Facets
 
 - [Access Manager Facet](./AccessManagerFacet.md)
-- [Across Facet](./AcrossFacet.md)
 - [Across Facet Packed V4](./AcrossFacetPackedV4.md)
 - [Across Facet V4](./AcrossFacetV4.md)
 - [Across V4 Swap Facet](./AcrossV4SwapFacet.md)
 - [AllBridge Facet](./AllBridgeFacet.md)
 - [Arbitrum Bridge Facet](./ArbitrumBridgeFacet.md)
+- [Attested Bridge Facet](./AttestedBridgeFacet.md)
 - [CalldataVerification Facet](./CalldataVerificationFacet.md)
 - [Celer Circle Bridge Facet](./CelerCircleBridgeFacet.md)
 - [Chainflip Facet](./ChainflipFacet.md)
@@ -29,6 +29,7 @@
 - [Gnosis Bridge Facet](./GnosisBridgeFacet.md)
 - [LayerSwap Facet](./LayerSwapFacet.md)
 - [LiFi Intent Escrow Facet V2](./LiFiIntentEscrowFacetV2.md)
+- [M0 Facet](./M0Facet.md)
 - [Mayan Facet](./MayanFacet.md)
 - [MegaETH Bridge Facet](./MegaETHBridgeFacet.md)
 - [NEAR Intents Facet](./NEARIntentsFacet.md)
@@ -87,6 +88,7 @@
 ## Processes
 
 - [Multisig Signing Process — deploy → propose → sign → execute](./MultisigSigningProcess.md)
+- [Signing Fallback Runbook — the pinned escape commit](./SigningFallbackRunbook.md)
 - [Facet Removal Reconciliation](./FacetRemovalReconciliation.md)
 - [Deferred Diamond-Cleanup Queue](./DeferredDiamondCleanupQueue.md)
 - [Wallet-rotation skill suite — design & architecture](./wallet-rotation-skill-suite.md)
@@ -98,5 +100,6 @@
 - [Adding a New Bridge Integration](./AddingANewBridge.md)
 - [Contract Deployment Checklist](./Deploy.md)
 - [Deployment Logs — what `deployments/*.json` means and when to prune](./DeploymentLogs.md)
+- [Target State — which contracts belong on which network, and version pins](./TargetState.md)
 - [ERC-7730 Clear-Signing Display Proposal](./ClearSigningProposal.md)
 - [HyperEVM Big Blocks — enabling big blocks for new deployer/dev wallets](./HyperEVMBigBlocks.md)

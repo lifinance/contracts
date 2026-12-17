@@ -110,7 +110,7 @@ function diamondEMERGENCYPause {
 
   # end script according to return status
   if [ "$RETURN" == 1 ]; then
-    if [[ -z "$EXIT_ON_ERROR" ]]; then
+    if [[ -z "$EXIT_ON_ERROR" || "$EXIT_ON_ERROR" == "false" ]]; then
       return 1
     else
       exit 1
@@ -146,7 +146,7 @@ function handleNetwork() {
   echoDebug "in function handleNetwork"
   echoDebug "NETWORK=$NETWORK"
   echoDebug "ACTION=$ACTION"
-  echoDebug "RPC_URL=$RPC_URL"
+  echoDebug "RPC_URL=$(redactRpcUrl "$RPC_URL")"
   echoDebug "DIAMOND_ADDRESS=$DIAMOND_ADDRESS"
   echoDebug "FACET_CONTRACT_NAME=$FACET_CONTRACT_NAME"
   echoDebug "BLACKLIST=$BLACKLIST"
@@ -171,7 +171,7 @@ function handleNetwork() {
         return 0
     else
         # Handle other RPC or network errors
-        error "[network: $NETWORK] RPC or network error while checking if diamond is paused: $RESPONSE"
+        error "[network: $NETWORK] RPC or network error while checking if diamond is paused: $(redactRpcUrl "$RESPONSE")"
     fi
   fi
 
@@ -201,7 +201,7 @@ function handleNetwork() {
           universalCast "sendRaw" "$NETWORK" "production" "$DIAMOND_ADDRESS" "$CALLDATA"
         else
           echoDebug "[network: $NETWORK] proposing an unpause transaction to diamond owner multisig via timelock now with blacklisted facets: $BLACKLIST"
-          bun script/deploy/safe/propose-to-safe.ts --to "$DIAMOND_ADDRESS" --calldata "$CALLDATA" --network "$NETWORK" --rpcUrl "$RPC_URL" --privateKey "$SAFE_SIGNER_PRIVATE_KEY" --timelock
+          bunx tsx script/deploy/safe/propose-to-safe.ts --to "$DIAMOND_ADDRESS" --calldata "$CALLDATA" --network "$NETWORK" --rpcUrl "$RPC_URL" --privateKey "$SAFE_SIGNER_PRIVATE_KEY" --timelock
         fi
       fi
     else

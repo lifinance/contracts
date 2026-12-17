@@ -1,14 +1,17 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bunx tsx
+
+import { readFile } from 'node:fs/promises'
 
 import {
   MIN_BALANCE_WARNING,
   TronContractDeployer,
+  ZERO_ADDRESS,
   createTronWeb,
   tronAddressToHex,
   type ITronDeploymentConfig,
   type TronTvmNetworkName,
 } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import type { IDeploymentResult, SupportedChain } from '../../common/types'
@@ -26,19 +29,37 @@ import {
   displayRegistrationInfo,
   getFacetSelectors,
 } from '../../utils/utils'
+import {
+  flagIsOn,
+  readBooleanFlag,
+  refuseAmbiguousFlags,
+  runMain,
+} from '../safe/cli-flags'
+import { assertTicketPresent } from '../safe/proposal-intent'
 import { getContractVersion } from '../shared/getContractVersion'
 import { proposeDiamondCut } from '../shared/propose-diamond-cut'
 
-import { deployContractWithLogging, validateBalance } from './tronUtils'
+import { buildForgeArtifactsOrThrow } from './assertTronToolchain'
+import {
+  deployContractWithLogging,
+  tronExistingDeploymentMode,
+  validateBalance,
+} from './tronUtils'
 
 async function deployAndRegisterNEARIntentsFacet(options: {
   dryRun?: boolean
+  proposeOnly?: boolean
+  skipConfirmation: boolean
+  forceRedeploy: boolean
 }) {
   consola.start('TRON NEARIntentsFacet Deployment & Registration')
+  const dryRun = options.dryRun ?? false
+  const proposeOnly = options.proposeOnly ?? false
+  if (!dryRun) assertTicketPresent()
+  buildForgeArtifactsOrThrow()
 
   const environment = getEnvironment()
 
-  const dryRun = options.dryRun ?? false
   let verbose = true
 
   try {
@@ -74,7 +95,6 @@ async function deployAndRegisterNEARIntentsFacet(options: {
     privateKey,
     verbose,
     dryRun,
-    safetyMargin: 1.5,
     maxRetries: 3,
     confirmationTimeout: 120000,
   }
@@ -92,34 +112,36 @@ async function deployAndRegisterNEARIntentsFacet(options: {
       privateKey,
     })
 
-    await validateBalance(tronWeb, MIN_BALANCE_WARNING)
+    if (!proposeOnly) await validateBalance(tronWeb, MIN_BALANCE_WARNING)
 
-    const nearIntentsConfig = await Bun.file('config/nearintents.json').json()
+    const globalConfig = JSON.parse(
+      await readFile('config/global.json', 'utf8')
+    )
     const envKey =
       environment === EnvironmentEnum.production ? 'production' : 'staging'
-    const networkConfig = nearIntentsConfig[envKey]
-
-    if (!networkConfig)
-      throw new Error(
-        `Configuration for '${envKey}' not found in config/nearintents.json`
-      )
-
-    const backendSignerRaw = networkConfig.backendSigner
+    const backendSignerRaw = globalConfig.backendSigner?.[envKey]
 
     if (!backendSignerRaw)
-      throw new Error(
-        `backendSigner not found for '${envKey}' in config/nearintents.json`
-      )
+      throw new Error(`backendSigner.${envKey} not found in config/global.json`)
 
     const backendSigner = tronAddressToHex(tronWeb, backendSignerRaw)
+
+    // Mirrors the constructor's InvalidConfig check so a misconfiguration fails
+    // before paying for the deployment.
+    if (backendSigner === ZERO_ADDRESS)
+      throw new Error(
+        `backendSigner.${envKey} in config/global.json is the zero address`
+      )
 
     consola.info('\nNEARIntents Configuration:')
     consola.info(`Backend Signer: ${backendSignerRaw} (hex: ${backendSigner})`)
 
     const contracts = ['NEARIntentsFacet']
 
-    if (!(await confirmDeployment(environment, network, contracts)))
-      process.exit(0)
+    confirmDeployment(environment, network, contracts, {
+      skipConfirmation: options.skipConfirmation,
+      broadcasts: !dryRun && !proposeOnly,
+    })
 
     const deploymentResults: IDeploymentResult[] = []
 
@@ -128,7 +150,11 @@ async function deployAndRegisterNEARIntentsFacet(options: {
     const { exists, address, shouldRedeploy } = await checkExistingDeployment(
       network,
       'NEARIntentsFacet',
-      dryRun
+      tronExistingDeploymentMode(
+        { proposeOnly, forceRedeploy: options.forceRedeploy },
+        'NEARIntentsFacet',
+        tronWeb
+      )
     )
 
     let facetAddress: string
@@ -210,6 +236,7 @@ async function deployAndRegisterNEARIntentsFacet(options: {
 }
 
 const main = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'deploy-and-register-near-intents-facet',
     description: 'Deploy and register NEARIntentsFacet to Tron Diamond',
@@ -218,12 +245,38 @@ const main = defineCommand({
     dryRun: {
       type: 'boolean',
       description: 'Perform a dry run without actual deployment',
-      default: false,
+    },
+    proposeOnly: {
+      type: 'boolean',
+      description:
+        'Skip the deploy and propose the address recorded for the network',
+    },
+    skipConfirmation: {
+      type: 'boolean',
+      description:
+        'Confirm a production deploy up front; production refuses to broadcast without it',
+    },
+    forceRedeploy: {
+      type: 'boolean',
+      description:
+        'Deploy even when the recorded address holds this build, e.g. after a constructor argument changed',
     },
   },
   async run({ args }) {
     await deployAndRegisterNEARIntentsFacet({
-      dryRun: args.dryRun,
+      dryRun: flagIsOn(args.dryRun),
+      proposeOnly: readBooleanFlag(process.argv, {
+        camel: 'proposeOnly',
+        kebab: 'propose-only',
+      }),
+      skipConfirmation: readBooleanFlag(process.argv, {
+        camel: 'skipConfirmation',
+        kebab: 'skip-confirmation',
+      }),
+      forceRedeploy: readBooleanFlag(process.argv, {
+        camel: 'forceRedeploy',
+        kebab: 'force-redeploy',
+      }),
     })
   },
 })

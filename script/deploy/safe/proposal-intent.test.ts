@@ -486,8 +486,8 @@ describe('resolveProposalIntent — a valueless flag must not defeat its own fal
 })
 
 describe('resolveProposalIntent — a non-text flag value is named, not crashed on', () => {
-  // These shapes do not come from citty 0.1.6, which coerces a `type: 'string'`
-  // arg to a string and resolves a repeat as last-wins. They come from the
+  // These shapes do not come from citty, which hands a `type: 'string'` arg
+  // back as a string. They come from the
   // argv parser being an untyped boundary: whatever reaches `.trim()` decides
   // whether the operator gets a flag name or a TypeError from inside a helper.
   it.each([

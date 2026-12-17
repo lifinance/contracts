@@ -1,4 +1,6 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bunx tsx
+
+import { readFile } from 'node:fs/promises'
 
 import {
   MIN_BALANCE_WARNING,
@@ -8,7 +10,7 @@ import {
   type ITronDeploymentConfig,
   type TronTvmNetworkName,
 } from '@lifi/tron-devkit'
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 
 import type { IDeploymentResult, SupportedChain } from '../../common/types'
@@ -26,21 +28,39 @@ import {
   displayRegistrationInfo,
   getFacetSelectors,
 } from '../../utils/utils'
+import {
+  flagIsOn,
+  readBooleanFlag,
+  refuseAmbiguousFlags,
+  runMain,
+} from '../safe/cli-flags'
+import { assertTicketPresent } from '../safe/proposal-intent'
 import { getContractVersion } from '../shared/getContractVersion'
 import { proposeDiamondCut } from '../shared/propose-diamond-cut'
 
-import { deployContractWithLogging, validateBalance } from './tronUtils'
+import { buildForgeArtifactsOrThrow } from './assertTronToolchain'
+import {
+  deployContractWithLogging,
+  tronExistingDeploymentMode,
+  validateBalance,
+} from './tronUtils'
 
 const CONTRACT_NAME = 'LiFiIntentEscrowFacetV2'
 
 async function deployAndRegisterLiFiIntentEscrowFacetV2(options: {
   dryRun?: boolean
+  proposeOnly?: boolean
+  skipConfirmation: boolean
+  forceRedeploy: boolean
 }) {
   consola.start(`TRON ${CONTRACT_NAME} Deployment & Registration`)
+  const dryRun = options.dryRun ?? false
+  const proposeOnly = options.proposeOnly ?? false
+  if (!dryRun) assertTicketPresent()
+  buildForgeArtifactsOrThrow()
 
   const environment = getEnvironment()
 
-  const dryRun = options.dryRun ?? false
   let verbose = true
 
   try {
@@ -76,7 +96,6 @@ async function deployAndRegisterLiFiIntentEscrowFacetV2(options: {
     privateKey,
     verbose,
     dryRun,
-    safetyMargin: 1.5,
     maxRetries: 3,
     confirmationTimeout: 120000,
   }
@@ -94,9 +113,11 @@ async function deployAndRegisterLiFiIntentEscrowFacetV2(options: {
       privateKey,
     })
 
-    await validateBalance(tronWeb, MIN_BALANCE_WARNING)
+    if (!proposeOnly) await validateBalance(tronWeb, MIN_BALANCE_WARNING)
 
-    const escrowConfig = await Bun.file('config/lifiintentescrow.json').json()
+    const escrowConfig = JSON.parse(
+      await readFile('config/lifiintentescrow.json', 'utf8')
+    )
     const tronEscrowConfig = escrowConfig[networkName]
 
     if (!tronEscrowConfig)
@@ -118,8 +139,10 @@ async function deployAndRegisterLiFiIntentEscrowFacetV2(options: {
 
     const contracts = [CONTRACT_NAME]
 
-    if (!(await confirmDeployment(environment, network, contracts)))
-      process.exit(0)
+    confirmDeployment(environment, network, contracts, {
+      skipConfirmation: options.skipConfirmation,
+      broadcasts: !dryRun && !proposeOnly,
+    })
 
     const deploymentResults: IDeploymentResult[] = []
 
@@ -128,7 +151,11 @@ async function deployAndRegisterLiFiIntentEscrowFacetV2(options: {
     const { exists, address, shouldRedeploy } = await checkExistingDeployment(
       network,
       CONTRACT_NAME,
-      dryRun
+      tronExistingDeploymentMode(
+        { proposeOnly, forceRedeploy: options.forceRedeploy },
+        CONTRACT_NAME,
+        tronWeb
+      )
     )
 
     let facetAddress: string
@@ -214,6 +241,7 @@ async function deployAndRegisterLiFiIntentEscrowFacetV2(options: {
 }
 
 const main = defineCommand({
+  plugins: [refuseAmbiguousFlags()],
   meta: {
     name: 'deploy-and-register-lifi-intent-escrow-facet-v2',
     description: `Deploy and register ${CONTRACT_NAME} to Tron Diamond`,
@@ -222,12 +250,38 @@ const main = defineCommand({
     dryRun: {
       type: 'boolean',
       description: 'Perform a dry run without actual deployment',
-      default: false,
+    },
+    proposeOnly: {
+      type: 'boolean',
+      description:
+        'Skip the deploy and propose the address recorded for the network',
+    },
+    skipConfirmation: {
+      type: 'boolean',
+      description:
+        'Confirm a production deploy up front; production refuses to broadcast without it',
+    },
+    forceRedeploy: {
+      type: 'boolean',
+      description:
+        'Deploy even when the recorded address holds this build, e.g. after a constructor argument changed',
     },
   },
   async run({ args }) {
     await deployAndRegisterLiFiIntentEscrowFacetV2({
-      dryRun: args.dryRun,
+      dryRun: flagIsOn(args.dryRun),
+      proposeOnly: readBooleanFlag(process.argv, {
+        camel: 'proposeOnly',
+        kebab: 'propose-only',
+      }),
+      skipConfirmation: readBooleanFlag(process.argv, {
+        camel: 'skipConfirmation',
+        kebab: 'skip-confirmation',
+      }),
+      forceRedeploy: readBooleanFlag(process.argv, {
+        camel: 'forceRedeploy',
+        kebab: 'force-redeploy',
+      }),
     })
   },
 })

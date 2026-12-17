@@ -5,7 +5,7 @@
  * across all supported networks in parallel.
  *
  * USAGE:
- *   bun run script/tasks/moveNativeFundsToNewWallet.ts <newWalletAddress> [options]
+ *   bunx tsx script/tasks/moveNativeFundsToNewWallet.ts <newWalletAddress> [options]
  *
  * REQUIRED ARGUMENTS:
  *   newWalletAddress    Address of the new wallet (where funds should be sent to)
@@ -16,13 +16,13 @@
  *
  * EXAMPLES:
  *   # Basic usage - will prompt for which private key to use from .env
- *   bun run script/tasks/moveNativeFundsToNewWallet.ts 0x1234567890123456789012345678901234567890
+ *   bunx tsx script/tasks/moveNativeFundsToNewWallet.ts 0x1234567890123456789012345678901234567890
  *
  *   # Using a specific private key from command line
- *   bun run script/tasks/moveNativeFundsToNewWallet.ts 0x1234567890123456789012345678901234567890 --private-key 0xabcdef...
+ *   bunx tsx script/tasks/moveNativeFundsToNewWallet.ts 0x1234567890123456789012345678901234567890 --private-key 0xabcdef...
  *
  *   # Using a specific environment variable for private key
- *   bun run script/tasks/moveNativeFundsToNewWallet.ts 0x1234567890123456789012345678901234567890 --private-key-env-key PRIVATE_KEY_OLD
+ *   bunx tsx script/tasks/moveNativeFundsToNewWallet.ts 0x1234567890123456789012345678901234567890 --private-key-env-key PRIVATE_KEY_OLD
  *
  * NOTES:
  *   - The script will automatically derive the old wallet address from the provided private key
@@ -35,7 +35,7 @@
 
 import { execSync } from 'child_process'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import {
   createPublicClient,
@@ -56,6 +56,7 @@ import {
   getViemChainForNetworkName,
   networks,
 } from '../utils/viemScriptHelpers'
+import { runMain } from '../deploy/safe/cli-flags'
 
 // ANSI color codes
 const RED = '\x1b[31m'
@@ -387,7 +388,7 @@ async function hasEIP7702Delegation(
   address: Address
 ): Promise<boolean> {
   try {
-    const bytecode = await client.getBytecode({ address })
+    const bytecode = await client.getCode({ address })
     if (!bytecode || bytecode === '0x') return false
     // EIP-7702 delegations have exactly 23 bytes of code (0xef0100 + 20-byte address = 23 bytes)
     // In hex: 0x prefix (2 chars) + 23 bytes (46 hex chars) = 48 total characters

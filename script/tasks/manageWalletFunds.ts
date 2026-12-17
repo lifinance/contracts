@@ -25,7 +25,7 @@
  * --wallet accepts a role from `config/global.json` `walletKeys` (devWallet, refundWallet, …)
  * or a raw 0x address that must match one of the keys present in `.env`.
  */
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import {
   createPublicClient,
@@ -70,6 +70,7 @@ import {
   type IWalletKeysConfig,
   type WalletMode,
 } from '../utils/walletFundsHelpers'
+import { runMain } from '../deploy/safe/cli-flags'
 
 const walletKeys = globalConfig.walletKeys as IWalletKeysConfig
 
@@ -529,14 +530,15 @@ const main = defineCommand({
       )
       await pollBridgeStatus(txHash, srcNet.chainId, dstNet.chainId)
     } else {
-      const bal = await (toToken.isNative
-        ? publicClient.getBalance({ address: wallet.address })
-        : (publicClient.readContract({
-            address: toToken.address,
-            abi: ERC20_MIN_ABI,
-            functionName: 'balanceOf',
-            args: [wallet.address],
-          }) as Promise<bigint>)
+      const bal = await (
+        toToken.isNative
+          ? publicClient.getBalance({ address: wallet.address })
+          : (publicClient.readContract({
+              address: toToken.address,
+              abi: ERC20_MIN_ABI,
+              functionName: 'balanceOf',
+              args: [wallet.address],
+            }) as Promise<bigint>)
       ).catch(() => undefined)
       if (bal !== undefined)
         consola.success(
@@ -555,7 +557,7 @@ const main = defineCommand({
  * broadcast without --confirm, which a human supplies after reviewing the report.
  */
 async function runSend(
-  args: Record<string, string | boolean | string[] | undefined>,
+  args: Record<string, string | number | boolean | string[] | undefined>,
   wallet: IResolvedWallet,
   dryRun: boolean
 ): Promise<void> {
@@ -568,8 +570,8 @@ async function runSend(
   const net = requireNetwork(networkName)
 
   // send is a plain native value transfer. On chains whose gas asset is an ERC-20
-  // (arc's predeploy, or tempo's "no native currency" model), a value transfer would
-  // move the wrong thing — or nothing — so refuse.
+  // (tempo's "no native currency" model, or a nativeAddress naming a real gas token),
+  // a value transfer would move the wrong thing — or nothing — so refuse.
   if (chainUsesErc20Gas(net))
     throw new Error(
       `send does not support ERC-20-gas chains like "${networkName}" (gas is paid in an ` +

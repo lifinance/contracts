@@ -1,5 +1,3 @@
-#!/usr/bin/env bun
-
 /**
  * Propose Polymer CCTP chainId-to-domainId mapping updates (batch)
  *
@@ -12,16 +10,16 @@
  * 5) Proposes the transaction to the network Safe and stores it in MongoDB
  *
  * Example:
- * bun script/tasks/proposePolymerCCTPChainIdMappings.ts --environment production
+ * bunx tsx script/tasks/proposePolymerCCTPChainIdMappings.ts --environment production
  *
  * Single network:
- * bun script/tasks/proposePolymerCCTPChainIdMappings.ts --network arbitrum --environment production
+ * bunx tsx script/tasks/proposePolymerCCTPChainIdMappings.ts --network arbitrum --environment production
  */
 
 import fs from 'fs'
 import path from 'path'
 
-import { defineCommand, runMain } from 'citty'
+import { defineCommand } from 'citty'
 import { consola } from 'consola'
 import {
   createPublicClient,
@@ -35,15 +33,13 @@ import {
 } from 'viem'
 
 import { EnvironmentEnum } from '../common/types'
+import { proposeSafeTx } from '../deploy/safe/propose-safe-tx'
 import {
-  OperationTypeEnum,
   getNextNonce,
   getPrivateKey,
   getSafeMongoCollection,
   initializeSafeClient,
-  isAddressASafeOwner,
   pickTimelockSalt,
-  storeTransactionInMongoDB,
 } from '../deploy/safe/safe-utils'
 import { encodeTimelockScheduleBatch } from '../deploy/safe/timelock-abi'
 import {
@@ -51,6 +47,7 @@ import {
   getViemChainForNetworkName,
   isTestnetNetwork,
 } from '../utils/viemScriptHelpers'
+import { runMain } from '../deploy/safe/cli-flags'
 
 interface IChainIdMapping {
   chainId: bigint
@@ -283,13 +280,6 @@ async function proposeToSafe(params: {
       rpcUrl
     )
 
-    const owners = await safe.getOwners()
-    if (!isAddressASafeOwner(owners, safe.account.address)) {
-      throw new Error(
-        `Signer ${safe.account.address} is not an owner of Safe ${safeAddress} on ${network}`
-      )
-    }
-
     const nextNonce = await getNextNonce(
       pendingTransactions,
       safeAddress,
@@ -298,38 +288,19 @@ async function proposeToSafe(params: {
       await safe.getNonce()
     )
 
-    const safeTransaction = await safe.createTransaction({
-      transactions: [
-        {
-          to,
-          value: 0n,
-          data: calldata,
-          operation: OperationTypeEnum.Call,
-          nonce: nextNonce,
-        },
-      ],
+    const { safeTxHash, stored } = await proposeSafeTx({
+      safe,
+      network,
+      chainId: chain.id,
+      safeAddress,
+      pendingTransactions,
+      payload: { kind: 'call', to, data: calldata, nonce: nextNonce },
     })
 
-    const signedTx = await safe.signTransaction(safeTransaction)
-    const safeTxHash = await safe.getTransactionHash(signedTx)
-
-    const result = await storeTransactionInMongoDB(
-      pendingTransactions,
-      safeAddress,
-      network,
-      chain.id,
-      signedTx,
-      safeTxHash,
-      safe.account.address
-    )
-
-    if (result === null) {
+    if (!stored) {
       consola.info(`[${network}] ℹ️ Proposal already exists - skipping insert`)
       return
     }
-
-    if (!result.acknowledged)
-      throw new Error(`[${network}] MongoDB insert was not acknowledged`)
 
     consola.success(`[${network}] ✅ Proposed Safe tx ${safeTxHash}`)
   } finally {
