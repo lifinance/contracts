@@ -40,7 +40,8 @@ import {
 ///         ERC-4626 yield adapter. The timelock owns the factory, the beacon, and
 ///         the proxy's ProxyAdmin, so every factory slow-path call, every beacon
 ///         upgrade, and every factory-logic upgrade is gated by its delay (48h in
-///         production; each network's value is the `timelockDelaySeconds` config field).
+///         production; each network's value is the `timelockDelaySeconds` config field,
+///         and anything shorter needs that network's `allowShortTimelock` opt-out).
 /// @dev Standalone forge-std Script (see [CONV:VW-DEPLOY-DIR]) — it does not extend
 ///      DeployScriptBase. Per-network parameters are read from the scoped
 ///      config/vaultWrapper.json under the `NETWORK` key; the only env vars are
@@ -72,17 +73,21 @@ import {
 ///      Dry-run (no broadcast):
 ///        NETWORK=mainnet PRIVATE_KEY=... \
 ///        forge script script/deploy/vaultWrapper/DeployLiFiVaultWrapperFactory.s.sol
-///      Broadcast + verify: append `--broadcast --verify`.
+///      Broadcast: append `--broadcast`. `--verify` fails on this subsystem; verify
+///      afterwards as described in docs/VaultWrapper/DemoDeployment.md.
 /// @custom:version 1.0.0
 contract DeployLiFiVaultWrapperFactory is Script, DSTest {
     using stdJson for string;
 
+    /// @notice Shortest governance delay accepted without `allowShortTimelock`.
+    uint256 internal constant MIN_TIMELOCK_DELAY = 48 hours;
     /// @notice Basis-point denominator (100%).
     uint256 internal constant BPS_DENOMINATOR = 10000;
 
     error ZeroPrivateKey();
     error ZeroCreate3Factory();
     error ZeroTimelockDelay();
+    error TimelockDelayTooShort(uint256 delaySeconds);
     error EmptyDeploySalt();
     error ZeroMultisig();
     error ZeroEmergencyPauser();
@@ -94,6 +99,7 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
     struct DeployConfig {
         ICREATE3Factory create3Factory;
         uint256 timelockDelaySeconds;
+        bool allowShortTimelock;
         string deploySalt;
         address multisig;
         address emergencyPauser;
@@ -137,7 +143,9 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
         uint256 deployerPrivateKey = uint256(vm.envBytes32("PRIVATE_KEY"));
         if (deployerPrivateKey == 0) revert ZeroPrivateKey();
 
-        return deploySystem(_readConfig(), deployerPrivateKey);
+        return deploySystem(
+            _readConfig(vm.envString("NETWORK")), deployerPrivateKey
+        );
     }
 
     /// @notice Deploys and wires the system from an in-memory config. Shared by
@@ -164,6 +172,12 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
         )
     {
         _validate(_cfg);
+        if (_cfg.timelockDelaySeconds < MIN_TIMELOCK_DELAY) {
+            emit log_named_uint(
+                "WARNING: NON-PRODUCTION DEPLOY, timelock delay below 48h (seconds)",
+                _cfg.timelockDelaySeconds
+            );
+        }
         deployer = vm.addr(_deployerPrivateKey);
         saltPrefix = _cfg.deploySalt;
         create3 = _cfg.create3Factory;
@@ -232,41 +246,48 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
     }
 
     /// @notice Reads the target network's config from config/vaultWrapper.json.
-    /// @return cfg The deploy config for `NETWORK` (validated in `deploySystem`).
-    function _readConfig() internal view returns (DeployConfig memory cfg) {
-        string memory network = vm.envString("NETWORK");
+    /// @param _network The config key to read (the `NETWORK` env var in `run()`).
+    /// @return cfg The deploy config for `_network` (validated in `deploySystem`).
+    function _readConfig(string memory _network)
+        internal
+        view
+        returns (DeployConfig memory cfg)
+    {
         string memory path =
             string.concat(vm.projectRoot(), "/config/vaultWrapper.json");
         string memory json = vm.readFile(path);
 
         cfg.create3Factory = ICREATE3Factory(
-            json.readAddress(string.concat(".", network, ".create3Factory"))
+            json.readAddress(string.concat(".", _network, ".create3Factory"))
         );
         cfg.timelockDelaySeconds = json.readUint(
-            string.concat(".", network, ".timelockDelaySeconds")
+            string.concat(".", _network, ".timelockDelaySeconds")
+        );
+        cfg.allowShortTimelock = json.readBoolOr(
+            string.concat(".", _network, ".allowShortTimelock"), false
         );
         cfg.deploySalt =
-            json.readString(string.concat(".", network, ".deploySalt"));
+            json.readString(string.concat(".", _network, ".deploySalt"));
         cfg.multisig =
-            json.readAddress(string.concat(".", network, ".multisig"));
+            json.readAddress(string.concat(".", _network, ".multisig"));
         cfg.emergencyPauser = json.readAddress(
-            string.concat(".", network, ".emergencyPauser")
+            string.concat(".", _network, ".emergencyPauser")
         );
         cfg.onboardingManager = json.readAddress(
-            string.concat(".", network, ".onboardingManager")
+            string.concat(".", _network, ".onboardingManager")
         );
         cfg.lifiFeeRecipient = json.readAddress(
-            string.concat(".", network, ".lifiFeeRecipient")
+            string.concat(".", _network, ".lifiFeeRecipient")
         );
         // Split must leave LI.FI a non-zero share (factory enforces < 100%).
         cfg.defaultIntegratorShareBps = _checkBps(
             json.readUint(
-                string.concat(".", network, ".defaultIntegratorShareBps")
+                string.concat(".", _network, ".defaultIntegratorShareBps")
             ),
             BPS_DENOMINATOR - 1
         );
         cfg.allowedUnderlyings = json.readAddressArray(
-            string.concat(".", network, ".allowedUnderlyings")
+            string.concat(".", _network, ".allowedUnderlyings")
         );
 
         string[FEE_TYPE_COUNT] memory names =
@@ -278,7 +299,7 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
         uint16[FEE_TYPE_COUNT] memory caps = [uint16(5000), 1000, 2000, 2000];
         for (uint256 i; i < FEE_TYPE_COUNT; ++i) {
             string memory base =
-                string.concat(".", network, ".feeBounds.", names[i]);
+                string.concat(".", _network, ".feeBounds.", names[i]);
             cfg.feeBounds[i] = FeeBounds(
                 _checkBps(
                     json.readUint(string.concat(base, ".minBps")), caps[i]
@@ -304,13 +325,20 @@ contract DeployLiFiVaultWrapperFactory is Script, DSTest {
         return uint16(_value);
     }
 
-    /// @notice Reverts if any required config address is the zero address.
+    /// @notice Reverts if a required config value is missing, or if the timelock delay
+    ///         is below 48h without the network's explicit `allowShortTimelock` opt-out.
     /// @param _cfg The deploy config to validate.
     function _validate(DeployConfig memory _cfg) internal pure {
         if (address(_cfg.create3Factory) == address(0)) {
             revert ZeroCreate3Factory();
         }
         if (_cfg.timelockDelaySeconds == 0) revert ZeroTimelockDelay();
+        if (
+            _cfg.timelockDelaySeconds < MIN_TIMELOCK_DELAY
+                && !_cfg.allowShortTimelock
+        ) {
+            revert TimelockDelayTooShort(_cfg.timelockDelaySeconds);
+        }
         if (bytes(_cfg.deploySalt).length == 0) revert EmptyDeploySalt();
         if (_cfg.multisig == address(0)) revert ZeroMultisig();
         if (_cfg.emergencyPauser == address(0)) revert ZeroEmergencyPauser();

@@ -16,13 +16,13 @@ import {
 
 /// @title UpdateVaultWrapperConfig
 /// @author LI.FI (https://li.fi)
-/// @notice Builds the 48h-timelock batch that seeds / reconciles the vault wrapper
+/// @notice Builds the timelock batch that seeds / reconciles the vault wrapper
 ///         factory configuration from config/vaultWrapper.json: adapter approval,
 ///         underlying allowlist, per-fee-type bounds, and the default integrator
 ///         split. Because the factory owner is the timelock, none of these setters
 ///         can be called directly — the batch must be scheduled by the LI.FI
-///         multisig (the timelock proposer), and executed after the 48h delay. The
-///         deploy script seeds this same configuration in the factory's initialize
+///         multisig (the timelock proposer), and executed after its delay (48h in
+///         production). The deploy script seeds this same configuration in the factory's initialize
 ///         call, so a freshly deployed system can already deploy wrappers; this
 ///         script carries the CHANGES made after that — a new adapter, a widened
 ///         fee bound, another underlying.
@@ -99,7 +99,7 @@ contract UpdateVaultWrapperConfig is Script, DSTest {
     }
 
     /// @notice Reverts unless `_owner` is a TimelockController.
-    /// @dev The factory owner must be the 48h timelock for the emitted
+    /// @dev The factory owner must be the subsystem timelock for the emitted
     ///      scheduleBatch/executeBatch calldata to be valid. Run mid-migration
     ///      against a factory still owned by an EOA or bare Safe, buildBatch's
     ///      getMinDelay() cast reverts with an opaque low-level error; this surfaces
@@ -205,7 +205,7 @@ contract UpdateVaultWrapperConfig is Script, DSTest {
         // (performance 50% / management 10% / deposit 20% / withdrawal 20%). The
         // factory exposes no getter for them, so validate here: a value within the
         // generic 100% denominator but above its type cap would pass this pre-flight
-        // yet revert InvalidFeeBounds on-chain only after the 48h delay.
+        // yet revert InvalidFeeBounds on-chain only after the timelock delay.
         uint16[FEE_TYPE_COUNT] memory caps = [uint16(5000), 1000, 2000, 2000];
         for (uint256 i; i < FEE_TYPE_COUNT; ++i) {
             string memory base =

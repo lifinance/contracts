@@ -26,7 +26,10 @@ and counter-intuitive against the repo's Diamond-era conventions.
   `NETWORK` key; the only env vars are `PRIVATE_KEY` and `NETWORK` (plus optional
   per-script inputs like `FACTORY`/`TIMELOCK`/`ADAPTER`). The CREATE3 salt prefix
   (`deploySalt`) and the timelock delay (`timelockDelaySeconds`) are config fields,
-  not env vars, so a deployment is reproducible from the repo alone. Duplicating
+  not env vars, so a deployment is reproducible from the repo alone. The deploy
+  script rejects a delay below 48h unless the entry sets `allowShortTimelock: true`;
+  that opt-out is for demo deployments only (`basedemo`, 10s) and must never be set
+  on a production entry. Duplicating
   the CREATE3 factory address into `vaultWrapper.json` (rather than reading
   `networks.json`) is the intended cost of keeping the subsystem self-contained.
 - Deploy deterministically through the shared CREATE3 factory so mainnets sharing a
@@ -63,7 +66,7 @@ and counter-intuitive against the repo's Diamond-era conventions.
   paths); they re-read the impl every call, and per-instance identity is set
   write-once in `initialize`.
 - Beacon `upgradeTo` is owner-gated and the owner is the subsystem governance
-  (a dedicated 48h timelock). Never add an upgrade path that bypasses it.
+  (a dedicated timelock, 48h in production). Never add an upgrade path that bypasses it.
 
 ## Factory proxy ([CONV:VW-FACTORY-PROXY])
 
@@ -72,9 +75,9 @@ and counter-intuitive against the repo's Diamond-era conventions.
   the constructor only calls `_disableInitializers()`, and all constructor-era state
   (beacon, roles, fee recipient, default split) is set once in `initialize` on the
   proxy. State (including `beacon`) lives in proxy storage — not `immutable`.
-- The proxy's `ProxyAdmin` (the sole upgrade authority) is owned by the **same 48h
-  timelock** that owns the factory and beacon, so a factory-logic upgrade passes the
-  same delay. Never add a factory upgrade path that bypasses the ProxyAdmin/timelock.
+- The proxy's `ProxyAdmin` (the sole upgrade authority) is owned by the **same
+  timelock** (48h in production) that owns the factory and beacon, so a factory-logic
+  upgrade passes the same delay. Never add a factory upgrade path that bypasses the ProxyAdmin/timelock.
 - The wrapper implementation binds its `FACTORY` immutable to the **proxy** address
   (predicted via CREATE3 before deploy), so instances read live factory state through
   a stable address across factory-logic upgrades.
