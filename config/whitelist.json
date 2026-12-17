@@ -5366,8 +5366,8 @@
     {
       "name": "PolySwap",
       "key": "polyswap",
-      "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/exchanges/polyswap.svg",
-      "webUrl": "https://polymer.zone",
+      "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/bridges/polymer.svg",
+      "webUrl": "https://polymerlabs.org",
       "contracts": {
         "robinhood": [
           {
