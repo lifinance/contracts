@@ -199,6 +199,29 @@ contract VaultWrapperDeployScriptsTest is Test {
         assertEq(rerun.targets.length, 0);
     }
 
+    function testRevert_ConfigBatchOnAdapterWithoutCode() public {
+        address eoa = makeAddr("notAnAdapter");
+        UpdateVaultWrapperConfig.Desired memory desired = _desired();
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                UpdateVaultWrapperConfig.AdapterHasNoCode.selector, eoa
+            )
+        );
+
+        configScript.buildBatch(factory, eoa, desired);
+    }
+
+    function testRevert_ConfigBatchOnZeroUnderlyingAmongValidEntries() public {
+        UpdateVaultWrapperConfig.Desired memory desired = _desired();
+        desired.allowedUnderlyings = new address[](2);
+        desired.allowedUnderlyings[0] = underlying;
+
+        vm.expectRevert(UpdateVaultWrapperConfig.ZeroUnderlying.selector);
+
+        configScript.buildBatch(factory, address(adapter), desired);
+    }
+
     function test_CheckBpsAcceptsInRange() public view {
         assertEq(configScript.checkBps(7000, 9999), 7000);
         assertEq(configScript.checkBps(10000, 10000), 10000);

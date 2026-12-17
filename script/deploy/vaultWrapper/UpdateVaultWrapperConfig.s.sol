@@ -51,6 +51,8 @@ contract UpdateVaultWrapperConfig is Script, DSTest {
     error ZeroFactory();
     error ZeroTimelock();
     error ZeroAdapter();
+    error AdapterHasNoCode(address adapter);
+    error ZeroUnderlying();
     error NotATimelock(address owner);
     error NoAllowedUnderlyings();
     error BpsOutOfRange(uint256 value);
@@ -124,8 +126,11 @@ contract UpdateVaultWrapperConfig is Script, DSTest {
         address _adapter,
         Desired memory _d
     ) public view returns (Batch memory batch) {
-        uint256 maxOps =
-            2 + FEE_TYPE_COUNT + _d.allowedUnderlyings.length;
+        // The timelock schedules without calling the factory, so an input its setters
+        // reject would only surface when the whole batch reverts after the delay.
+        if (_adapter.code.length == 0) revert AdapterHasNoCode(_adapter);
+
+        uint256 maxOps = 2 + FEE_TYPE_COUNT + _d.allowedUnderlyings.length;
         address[] memory targets = new address[](maxOps);
         bytes[] memory payloads = new bytes[](maxOps);
         uint256 n;
@@ -138,6 +143,9 @@ contract UpdateVaultWrapperConfig is Script, DSTest {
         }
 
         for (uint256 i; i < _d.allowedUnderlyings.length; ++i) {
+            if (_d.allowedUnderlyings[i] == address(0)) {
+                revert ZeroUnderlying();
+            }
             if (_factory.allowedUnderlying(_d.allowedUnderlyings[i])) {
                 continue;
             }
