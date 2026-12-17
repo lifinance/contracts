@@ -127,7 +127,8 @@ Replace a URI left over from the retired tunnel completely; its `localhost` host
 `directConnection=true` and `tls=false` no longer apply. Percent-encode any
 character in the password that is not a letter, digit, `-`, `_`, `.` or `~`: `@`,
 `/`, `?` and `#` break the URI, and `$` (`%24`) is expanded when a deploy script
-sources `.env`.
+sources `.env`. If your shell also exports `SC_MONGODB_URI`, `unset` it: an
+exported value wins over `.env`.
 
 #### 3. Check the connection
 
