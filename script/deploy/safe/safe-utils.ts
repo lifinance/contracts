@@ -2086,10 +2086,9 @@ async function ensureInFlightNonceIndex(
 /**
  * Gets a MongoDB client and collection for Safe transactions.
  *
- * Connects to the Safe proposal database using SC_MONGODB_URI. Since the legacy
- * VPN was retired, this database is reachable only through the lifi-connect
- * tunnel (`lifi-connect prod smart-contracts`); SC_MONGODB_URI must point at the
- * forwarded localhost port.
+ * Connects to the Safe proposal database using SC_MONGODB_URI, the Atlas
+ * `mongodb+srv://` connection string. The database is reachable only over the
+ * AWS Client VPN.
  * @returns MongoDB client and pendingTransactions collection
  * @throws Error if SC_MONGODB_URI is unset, carries credentials over an
  *   unencrypted connection, or the database cannot be reached
@@ -2102,8 +2101,8 @@ export async function getSafeMongoCollection(): Promise<{
     throw new Error('SC_MONGODB_URI environment variable is required')
   assertStoreCredentialsAreEncrypted(process.env.SC_MONGODB_URI)
 
-  // The Safe proposal database sits behind the lifi-connect tunnel; fail fast
-  // with an actionable message when the tunnel isn't up instead of hanging on
+  // The Safe proposal database is reachable only over the AWS Client VPN; fail
+  // fast with an actionable message when the VPN isn't up instead of hanging on
   // the driver's default 30s server-selection timeout.
   const client = new MongoClient(process.env.SC_MONGODB_URI, {
     serverSelectionTimeoutMS: 10_000, // 10 seconds
@@ -2114,11 +2113,10 @@ export async function getSafeMongoCollection(): Promise<{
     await client.close().catch(() => undefined)
     const detail = error instanceof Error ? error.message : String(error)
     throw new Error(
-      'Could not reach the Safe MongoDB via lifi-connect. If the tunnel is down, a ' +
-        'human must start it from their own terminal with `bun run safe:tunnel` ' +
-        '(it also refreshes an expired SSO session); otherwise check that ' +
-        'SC_MONGODB_URI points at the forwarded localhost port. Setup guide: ' +
-        'https://app.notion.com/p/lifi/Accessing-Resources-with-Port-Forwarding-396f0ff14ac78098bf13f06d4a428845 ' +
+      'Could not reach the Safe MongoDB. A human must connect to the AWS Client VPN; ' +
+        'if it is already connected, check that SC_MONGODB_URI is the Atlas ' +
+        'mongodb+srv:// connection string (a localhost URI is the retired tunnel). ' +
+        'Setup guide: https://app.notion.com/p/3caf0ff14ac781e2832fd0f9b18abc56 ' +
         `- Underlying error: ${detail}`
     )
   }

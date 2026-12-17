@@ -3,16 +3,15 @@
  * in the clear.
  *
  * The classifier is the credential, not the host. A URI that carries one
- * reaches a real store — `lifi-connect` forwards production Mongo to a
+ * reaches a real store — a port forward can put production Mongo on a
  * `localhost` port, so the host says nothing about which store is on the other
  * end, and a rule that read "loopback" as "a local store" would clear the
  * production one. A URI that carries none reaches a store that has nothing to
  * protect, and is let through untouched.
  *
  * Loopback appears below only as a property of the wire: a connection that
- * cannot leave the machine cannot be read off it, which is why
- * `docs/Setup.md` pairs the credentialed production URI with `tls=false` —
- * TLS terminates at the tunnel. It is never taken as evidence about the store.
+ * cannot leave the machine cannot be read off it, so it is let through with
+ * `tls=false`. It is never taken as evidence about the store.
  */
 
 /**
@@ -51,7 +50,7 @@ const isLoopbackHost = (host: string): boolean => {
     hostname === '::1' ||
     hostname === '0:0:0:0:0:0:0:1' ||
     // Trailing-dot and IPv4-mapped spellings resolve to the same interface, so a
-    // tunnel URI written either way must not be refused.
+    // loopback URI written either way must not be refused.
     hostname === 'localhost.' ||
     hostname === '::ffff:127.0.0.1' ||
     isIpv4Loopback(hostname) ||
@@ -151,7 +150,7 @@ export function assertStoreCredentialsAreEncrypted(
     throw new Error(
       `${variableName} carries credentials to ${exposed.join(
         ', '
-      )} over an unencrypted connection. This URI reaches a credentialed store, not a local one — add tls=true, or point it at the localhost port that \`lifi-connect prod smart-contracts\` forwards.`
+      )} over an unencrypted connection. This URI reaches a credentialed store, not a local one — add tls=true, or use the Atlas mongodb+srv:// connection string, which has TLS on by default.`
     )
 
   const relaxed = relaxedTlsOptions(query)
@@ -161,6 +160,6 @@ export function assertStoreCredentialsAreEncrypted(
         ', '
       )} over a TLS connection that does not verify the peer (${relaxed.join(
         ', '
-      )}). An unverified peer can be impersonated, so the credentials are no better protected than in the clear — drop the option, or point it at the localhost port that \`lifi-connect prod smart-contracts\` forwards.`
+      )}). An unverified peer can be impersonated, so the credentials are no better protected than in the clear — drop the option.`
     )
 }

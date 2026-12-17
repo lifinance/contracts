@@ -120,13 +120,13 @@ the source prompt or inferred, **not** confirmed.
 5. `[code]` **Two distinct clusters are in play, and the queue follows the
    non-sensitive one.** The **signing** store — DB `sc_private`, collection
    `pendingTransactions` (`safe-utils.ts:1395-1398`) — is gated on `SC_MONGODB_URI`
-   (throws if missing — `:1362`) **and** reachable only through the internal tunnel
-   (legacy VPN, now `lifi-connect`); missing access throws. But the repo already runs a
+   (throws if missing — `:1362`) **and** reachable only over the AWS
+   Client VPN; missing access throws. But the repo already runs a
    durable **queue** on the **non-sensitive `MONGODB_URI` cluster, un-gated**: DB
    `timelock-operations`, collection `queue`, opened via `getEnvVar('MONGODB_URI')` in
    `getTimelockQueueCollection()` (`script/deploy/safe/timelock-queue.ts:37,40,115-122`).
    The parked-tasks store mirrors **this queue sibling** — not the signing store — so it
-   needs no tunnel (§5).
+   needs no VPN (§5).
 6. `[code]` `ISafeTxDocument` (`safe-utils.ts:112-124`) is **almost entirely
    structural**: `safeAddress, network, chainId, safeTx, safeTxHash, proposer,
    timestamp, status, executionHash?, submittedAt?, intentHash?, parkedTaskRefs?,
@@ -331,14 +331,14 @@ store.** Shipped in #2051 (Fact 15). Three options were compared:
 | Dedup vs re-propose (Fact 9) | ✅ solved by the atomic status flip, which does not depend on the proposal `intentHash` at all | ✅ | ⚠️ needs a **commit** to record `proposed`, else next drain re-proposes |
 | Lifecycle vs on-chain truth | ✅ reconcilable (loupe + linked proposal status) | ✅ | ❌ a git file can't observe execution; needs an out-of-band reconcile anyway |
 | Blast radius on audited signing code | ✅ none (separate collection, separate cluster) | ❌ **high** — a `parked` row has no real `safeTx`/nonce/signatures; every consumer (`confirm-safe-tx`, `reconcile`, `getNextNonce`, `list-pending`) must learn to skip it | ✅ none |
-| Cluster / tunnel dependency | ✅ **non-sensitive `MONGODB_URI`, no tunnel** — CI, reconcile/TTL jobs, and agent-driven `/deprecate-contract` all reach it without `lifi-connect` | ❌ inherits `sc_private` + tunnel gate | ✅ none (in-repo) |
+| Cluster / VPN dependency | ✅ **non-sensitive `MONGODB_URI`, no VPN** — CI, reconcile/TTL jobs, and agent-driven `/deprecate-contract` all reach it | ❌ inherits `sc_private` + VPN gate | ✅ none (in-repo) |
 | "No parallel governance system" | ✅ **literally the existing pattern** — mirrors `timelock-operations/queue` (Fact 5) | ✅ | ⚠️ a new ad-hoc store type |
 
 **Why the non-sensitive cluster (not `sc_private`).** Nothing a parked task holds is
 secret — public facet names, on-chain addresses, and PR URLs. The security boundary
 that matters is **on-chain**: calldata verification, the timelock delay, and Safe
 quorum, none of which the queue touches. Putting the queue behind the `sc_private`
-tunnel gate would only block the automated consumers this design depends on (CI backlog
+VPN gate would only block the automated consumers this design depends on (CI backlog
 reports, the reconcile/TTL jobs, and non-interactive agent runs of
 `/deprecate-contract`) for zero security gain. So it lives on the same un-gated
 `MONGODB_URI` cluster the timelock queue already runs on.
@@ -359,7 +359,7 @@ listable via `list-parked-tasks` (§9), mirroring `list-pending-proposals.ts`.
 **(b) was rejected:** overloading the audited signing collection with rows that aren't
 real signed transactions forces changes into `confirm-safe-tx` / `reconcile` /
 `getNextNonce` — exactly the code the constraints say to leave untouched — and it drags
-the queue back behind the `sc_private` tunnel gate.
+the queue back behind the `sc_private` VPN gate.
 
 ### Required MongoDB privilege on `deferred-cleanup` (operational prerequisite)
 
@@ -391,8 +391,8 @@ does not — that is the trap).
   exists. If it does, dedup is intact and the queue is fully functional on a
   `readWrite`-only role; if it does not, it **warns loudly that enqueue dedup is
   unenforced** but still lets reads / enqueue / claim / drain proceed. This keeps the
-  un-gated design promise (CI, rollouts, reconcile jobs reach the queue without a
-  tunnel) alive even before the infra grant lands — at the cost of dedup until the index
+  un-gated design promise (CI, rollouts, reconcile jobs reach the queue without the
+  VPN) alive even before the infra grant lands — at the cost of dedup until the index
   exists. **With this fix the drain and `list-parked-tasks` run to completion on a
   `readWrite`-only role instead of aborting; the only degradation until the index exists
   is that enqueue dedup is unenforced (duplicate open tasks are possible — harmless: the
@@ -791,7 +791,7 @@ Three composed backstops, none silent:
    the network, facets, and origin PRs, prompting a deliberate `--auto --network X` drain.
    `#dev-sc-multisig-proposals` stays reserved for please-sign announcements, so scheduled
    job output never competes with the signing worklist. Delivery requires `CI`: a local run
-   (including the full-tunnel one §7 recommends) prints the alert to the console instead of
+   (including the full one §7 recommends) prints the alert to the console instead of
    posting it, so a rehearsal cannot page the team. Export `CI=1` to force delivery. On the
    scheduled run an unset webhook fails the job instead of dropping the alert, so the backstop
    cannot go quiet behind a green check.
@@ -863,7 +863,7 @@ its tasks go to the loupe path and the command is a silent no-op.
 `script/deploy/safe/list-parked-tasks.ts` — **shipped in #2051** (Fact 15), mirroring
 `list-pending-proposals.ts` (`citty`/`consola`, `--json`, exit codes per rule
 `200-typescript.md:116`). It reads the queue from the **non-sensitive `MONGODB_URI`
-cluster and is _un-gated_** — no `lifi-connect` tunnel — so CI and the reconcile/TTL
+cluster and is _un-gated_** — no VPN — so CI and the reconcile/TTL
 jobs can run it non-interactively:
 
 - `--network <csv>` / `--pr <url>` / `--status <state>` filters.
@@ -1019,7 +1019,7 @@ PR-link surfacing + reconcile/TTL job + the loupe-by-address affordance, as a
    `reconcile-parked-tasks.ts` job + cron (`.github/workflows/reconcileParkedTasks.yml`),
    not folded into the audited `reconcile.ts` sweep — keeps the parked-task lifecycle
    self-contained and independently runnable (loupe-primary; `pendingTransactions`
-   status optional via tunnel). **Built in the follow-up PR.**
+   status optional, needs the VPN). **Built in the follow-up PR.**
 8. **Enqueue timing (§10) — OPEN, recommendation stands.** The `prUrl` isn't known until
    the deprecation PR exists. **Recommend enqueue as the last step, once `gh pr create`
    returns the URL** (over writing placeholder records and backfilling). **Not**

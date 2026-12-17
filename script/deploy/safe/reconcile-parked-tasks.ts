@@ -17,9 +17,9 @@
  *     status is never taken as proof. Removability is judged by
  *     `computeFacetRemovalsByAddress`, the exact engine the drain removes through,
  *     so eval and remover cannot disagree. The
- *     `pendingTransactions` proposal status is an OPTIONAL signal: with tunnel
- *     access (`SC_MONGODB_URI`) the job distinguishes executed vs superseded and
- *     detects reverts; without it (loupe-only) a gone facet is `superseded`.
+ *     `pendingTransactions` proposal status is an OPTIONAL signal: with
+ *     access to the gated `SC_MONGODB_URI` store the job distinguishes executed vs
+ *     superseded and detects reverts; without it (loupe-only) a gone facet is `superseded`.
  *
  *  2. **TTL alert** — surface open tasks that have aged past the TTL (default 60d)
  *     to the github-ci-notifications Slack channel, so a cold network that never gets
@@ -116,7 +116,7 @@ export interface IReconcileContext {
    * that survives as an anomaly signal.
    */
   facetPresentOnChain: boolean
-  /** Linked proposal status, if `SC_MONGODB_URI` (tunnel) was reachable. */
+  /** Linked proposal status, if the gated `SC_MONGODB_URI` store was reachable. */
   proposalStatus?: SafeTxStatus
   /**
    * Whether the removal engine (`computeFacetRemovalsByAddress` — the exact code
@@ -901,10 +901,10 @@ async function reconcileAll(
     byNetworkEnv.set(key, list)
   }
 
-  // Open the (tunnel-gated) proposal store once for the whole run rather than
+  // Open the gated `SC_MONGODB_URI` store once for the whole run rather than
   // per task — a connection per task risks exhausting the pool. The proposal
   // status is an OPTIONAL signal (module header): SC_MONGODB_URI being set does
-  // not mean the tunnel is up, and an unreachable signing store must degrade to
+  // not mean the VPN is connected, and an unreachable signing store must degrade to
   // loupe-only reconciliation, never abort the sweep.
   let safeMongoClient:
     | Awaited<ReturnType<typeof getSafeMongoCollection>>['client']
@@ -1303,7 +1303,7 @@ const main = defineCommand({
       process.exitCode = 1
       return
     }
-    // getParkedTasksCollection reads the un-gated MONGODB_URI cluster (no tunnel).
+    // getParkedTasksCollection reads the un-gated MONGODB_URI cluster.
     getEnvVar('MONGODB_URI')
     const { client, parkedTasks } = await getParkedTasksCollection()
     // Per-network throws are already contained inside reconcileAll; this guards

@@ -55,7 +55,7 @@ describe('assertStoreCredentialsAreEncrypted', () => {
     expect(message).not.toContain(USER)
   })
 
-  it('accepts the credentialed loopback tunnel documented in Setup.md', () => {
+  it('accepts a credentialed loopback URI without tls', () => {
     expect(() =>
       assertStoreCredentialsAreEncrypted(
         `mongodb://${USER}@localhost:27017/?directConnection=true&tls=false`
@@ -220,7 +220,7 @@ describe('assertStoreCredentialsAreEncrypted', () => {
   })
 
   // The wire still cannot leave the machine, so there is no peer to impersonate.
-  it('leaves a relaxed loopback tunnel alone', () => {
+  it('leaves a relaxed loopback URI alone', () => {
     expect(() =>
       assertStoreCredentialsAreEncrypted(
         `mongodb://${USER}@localhost:27017/?tls=true&tlsInsecure=true`

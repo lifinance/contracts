@@ -110,7 +110,7 @@ Two MongoDB clusters with different trust profiles:
 
 | Cluster (env key) | Reachability | DB.collection | Role |
 |---|---|---|---|
-| `SC_MONGODB_URI` | Gated: `lifi-connect` tunnel (`script/deploy/safe/with-safe-tunnel.sh`); NOT reachable from CI | `sc_private.pendingTransactions` (`getSafeMongoCollection` in `safe-utils.ts`) | **The proposal/signing store** — system of record for Safe proposals |
+| `SC_MONGODB_URI` | Gated: AWS Client VPN; NOT reachable from CI | `sc_private.pendingTransactions` (`getSafeMongoCollection` in `safe-utils.ts`) | **The proposal/signing store** — system of record for Safe proposals |
 | `MONGODB_URI` | Un-gated, reachable from CI | `timelock-operations.queue` (`timelock-queue.ts`); `timelock-operations.signed-sets` (`signed-set-record.ts`); `deferred-cleanup.parkedTasks` (`parked-tasks.ts`); the deployment master log (`script/deploy/update-deployment-logs.ts`) | Timelock auto-execution queue, deferred-cleanup queue, deployment log |
 
 Governance shape, per network: the Safe (address in `config/networks.json`)
@@ -502,7 +502,7 @@ a count + contract + network line only if the render fails.
 
 ### 4.3 Confirm / sign
 
-`bun confirm-safe-tx` = tunnel + typechain build +
+`bun confirm-safe-tx` = typechain build +
 `script/deploy/safe/confirm-safe-tx.ts`. **Ledger is the default signer**
 (`--ledger=false` falls back to env keys), with a blind-signing fail-fast
 (`checkBlindSigningEnabled` in `ledger.ts`). Per pending transaction the

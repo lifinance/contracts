@@ -104,13 +104,9 @@ const main = defineCommand({
     } catch (error: unknown) {
       const errorMsg = error instanceof Error ? error.message : String(error)
       consola.error(`Could not connect to Safe MongoDB: ${errorMsg}`)
-      // missing env var or a down lifi-connect tunnel are recoverable
-      // misconfigs, not hard errors
-      if (
-        errorMsg.includes('SC_MONGODB_URI') ||
-        errorMsg.includes('lifi-connect')
-      )
-        process.exit(2)
+      // a missing env var or a disconnected VPN is a recoverable misconfig, not
+      // a hard error; getSafeMongoCollection names SC_MONGODB_URI in both
+      if (errorMsg.includes('SC_MONGODB_URI')) process.exit(2)
       process.exit(1)
     }
 

@@ -213,7 +213,7 @@ function getMongoErrorCode(error: unknown): number | undefined {
  * `Unauthorized`). Matched by code with a message fallback, mirroring
  * `parked-tasks.ts`: the queue runs on the un-gated `MONGODB_URI` cluster so it
  * stays reachable from readWrite-only, non-interactive consumers (the execution
- * runner, list/backfill scripts) without a tunnel.
+ * runner, list/backfill scripts) without VPN access.
  *
  * @param error - The error thrown by `createIndex`.
  * @returns Whether the error is a MongoDB `Unauthorized` (code 13) failure.

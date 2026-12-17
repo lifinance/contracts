@@ -30,7 +30,7 @@ Phase 4 depends on `script/tasks/checkRotationStatusPerNetwork.ts`, which does n
 
 ### Phase 0 — Preflight
 
-Report, don't fix silently: `.env` present, `PRODUCTION` matches intent, `SEND_PROPOSALS_DIRECTLY_TO_DIAMOND` not `true`; `forge --version`, `gh auth status`, lifi-connect up (MongoDB, for `multisig-rollout`); new pauser confirmed with the user, old pauser read from the live facet. Check `grep -m1 "@custom:version" src/Facets/EmergencyPauseFacet.sol` and bump/confirm the version per repo convention before deploying.
+Report, don't fix silently: `.env` present, `PRODUCTION` matches intent, `SEND_PROPOSALS_DIRECTLY_TO_DIAMOND` not `true`; `forge --version`, `gh auth status`, AWS Client VPN assumed connected (Safe MongoDB, for `multisig-rollout`); new pauser confirmed with the user, old pauser read from the live facet. Check `grep -m1 "@custom:version" src/Facets/EmergencyPauseFacet.sol` and bump/confirm the version per repo convention before deploying.
 
 ### Phase 1 — Config PR
 

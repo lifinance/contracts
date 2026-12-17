@@ -12,12 +12,11 @@ These steps require a human at the keyboard. Hand them off — don't attempt the
 
 | Step | Why it's human-only |
 |---|---|
-| Browser-based Okta SSO (`generate-aws-config.sh`, `awslogin`) | Needs an interactive browser + MFA |
+| Connecting to the AWS Client VPN, or any other browser-based SSO login | Needs an interactive browser + MFA |
 | Supplying Mongo credentials for `SC_MONGODB_URI` | Live in 1Password — never touch 1Password or the `op` CLI |
-| Opening a **production** tunnel (`lifi-connect prod …`) | Persistent prod channel, gated behind explicit human approval |
 
-Installing CLIs, running `generate-kubeconfig.sh`, and editing repo files are
-fine — non-interactive and secret-free. The commands themselves are in
+Installing CLIs and editing repo files are fine — non-interactive and
+secret-free. The human steps are in
 [Setup.md → Accessing LI.FI resources](Setup.md#accessing-lifi-resources-safe-mongodb--deploy-infra);
 this page doesn't repeat them.
 
@@ -25,17 +24,16 @@ this page doesn't repeat them.
 
 - **PATH is not the login shell's.** Prepend tool locations explicitly:
   `export PATH="$HOME/.foundry/bin:$HOME/.bun/bin:$HOME/.local/bin:$PATH"`
-  (`~/.local/bin` is where `lifi-connect` installs).
-- **Assume the human has already authenticated and started any needed tunnel.**
-  Don't run the browser login or open the prod tunnel yourself — and don't ask
-  the human to confirm it's up before you start. Proceed optimistically: run the
-  tunnel-dependent command, and only surface a problem if it actually fails
-  (Safe/Mongo scripts fail fast with an actionable error — see below).
+- **Assume the human is connected to the AWS Client VPN.** Don't try to connect
+  it yourself, and don't ask the human to confirm it's up before you start.
+  Proceed optimistically: run the command, and only surface a problem if it
+  actually fails (Safe/Mongo scripts fail fast with an actionable error — see below).
 
 ## When a Safe/Mongo script fails
 
 `getSafeMongoCollection()` (in `script/deploy/safe/safe-utils.ts`) throws a
-fail-fast, actionable error naming `bun run safe:tunnel` when the database is
-unreachable — usually a down tunnel, sometimes bad credentials. Surface that to the human rather than trying to fix access
-yourself. Never read `.env` secret values, and never write a resolved
+fail-fast, actionable error naming the AWS Client VPN and `SC_MONGODB_URI` when
+the database is unreachable — usually a disconnected VPN, sometimes a leftover
+`localhost` URI or bad credentials. Surface that to the human rather than trying
+to fix access yourself. Never read `.env` secret values, and never write a resolved
 `SC_MONGODB_URI` back into the repo.

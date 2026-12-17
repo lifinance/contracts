@@ -161,7 +161,7 @@ cp .env.example .env                             # then edit
 
 For the full walkthrough — prerequisites, the Foundry version pin, Cursor IDE
 setup, and (LI.FI developers) access to internal resources such as the Safe
-proposal MongoDB and deploy infrastructure via the `lifi-connect` tunnel — see
+proposal MongoDB over the AWS Client VPN — see
 **[docs/Setup.md](docs/Setup.md)**.
 
 ## Development Workflow<a name="development-workflow"></a>
