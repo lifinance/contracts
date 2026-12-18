@@ -126,8 +126,10 @@ contract CCTPFacet is
         // Hook data appended to the burn message.
         // HyperCore: required, CctpForwarder hook encoding bridgeData.receiver at [32:52].
         // Stellar: required, magic (24) + version (4) + strkey length L (4) + strkey (L).
-        // On both, a CCTP_FORWARD_HEADER magic asks Circle to relay; any other magic leaves the
-        // relay to someone else (the forwarder mint is permissionless).
+        // HyperCore: a CCTP_FORWARD_HEADER magic asks Circle to relay; any other magic leaves
+        // the relay to someone else (the forwarder mint is permissionless).
+        // Stellar: Circle's Forwarding Service does not serve Stellar; the magic must be all
+        // zero bytes per Circle's Stellar hook format (not enforced on-chain).
         // Any other destination: optional; if non-empty it must start with
         // CCTP_FORWARD_HEADER (Circle Forwarding Service delivery request).
         bytes hookData;
@@ -491,8 +493,9 @@ contract CCTPFacet is
     }
 
     /// @dev PolymerCCTPFacet v3.1.0 checks plus a version check. Hook layout: magic (24) +
-    ///      version (4) + strkey length L (4) + strkey (L). The magic is not checked, as on
-    ///      HyperCore: the forwarder's mint_and_forward is permissionless.
+    ///      version (4) + strkey length L (4) + strkey (L). The magic is not checked; Circle's
+    ///      Stellar hook format requires it to be all zero bytes, and the forwarder's
+    ///      mint_and_forward is permissionless.
     ///      hookData.length must exceed the 32-byte prefix (L == 0 leaves the USDC burned but
     ///      stuck), and L must equal the trailing size so a truncated or padded hook cannot reach
     ///      the forwarder. The forwarder is the only allowed destinationCaller and rejects a

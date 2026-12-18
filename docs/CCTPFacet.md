@@ -23,7 +23,7 @@ The facet is derived from `PolymerCCTPFacet` v3.1.0 and differs as follows:
 - No Polymer fee (`polymerTokenFee`, `POLYMER_FEE_RECEIVER`, `PolymerCCTPFeeSent` are removed).
 - `hookData` is accepted for every destination (see [Circle Forwarding Service](#circle-forwarding-service)). `PolymerCCTPFacet` rejects a hook outside HyperCore and Stellar.
 - All facet-specific selectors carry `CCTP` in their name, and the facet uses its own storage namespace (`com.lifi.facets.cctp`). Both facets can live on the same diamond.
-- The HyperCore and Stellar checks are the same as in `PolymerCCTPFacet` v3.1.0, plus a check that the forwarder hook version is `0`. As in `PolymerCCTPFacet`, the 24-byte magic is not checked on these routes, so Circle's relay stays optional.
+- The HyperCore and Stellar checks are the same as in `PolymerCCTPFacet` v3.1.0, plus a check that the forwarder hook version is `0`. As in `PolymerCCTPFacet`, the 24-byte magic is not checked on these routes.
 - A zero `solanaReceiverATA` reverts with `InvalidReceiver` (`PolymerCCTPFacet`: `InvalidConfig`).
 
 ## Circle Forwarding Service
@@ -70,7 +70,10 @@ See [PolymerCCTPFacet.md](./PolymerCCTPFacet.md#hypercore-deposits) for the forw
 
 ### Relaying HyperCore and Stellar deposits
 
-On both routes the hook's first 24 bytes decide who relays. `"cctp-forward"` asks Circle's Forwarding Service to relay; any other value (for example all zeros) leaves the relay to someone else, such as LI.FI. The facet accepts either. Both forwarders' mint functions (`mintAndForward` on HyperEVM, `mint_and_forward` on Stellar) are permissionless and do not read these bytes, so whoever relays, the USDC reaches the recipient encoded in the hook.
+The facet does not check the hook's first 24 bytes (the magic) on either route. Both forwarders' mint functions (`mintAndForward` on HyperEVM, `mint_and_forward` on Stellar) are permissionless, so whoever relays, the USDC reaches the recipient encoded in the hook.
+
+- **HyperCore:** `"cctp-forward"` asks Circle's Forwarding Service to relay; any other value (for example all zeros) leaves the relay to someone else, such as LI.FI. The HyperEVM forwarder does not read these bytes.
+- **Stellar:** Circle's Forwarding Service does not serve Stellar, and Circle's Stellar hook format requires the magic to be all zero bytes. The backend sends zeros; the relay is left to someone else, such as LI.FI.
 
 ## Stellar deposits
 
@@ -121,7 +124,8 @@ struct CCTPData {
   uint32 minFinalityThreshold;
   // Recipient of swap leftovers and excess native on the swap entrypoint.
   address refundRecipient;
-  // HyperCore / Stellar: required forwarder hook ("cctp-forward" magic = Circle relays).
+  // HyperCore: required forwarder hook ("cctp-forward" magic = Circle relays).
+  // Stellar: required forwarder hook (all-zero magic; Circle does not relay Stellar).
   // Any other destination: optional Circle Forwarding Service hook, which must start with
   // the "cctp-forward" header.
   bytes hookData;
