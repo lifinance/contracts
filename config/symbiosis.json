@@ -7,10 +7,6 @@
     "onchainSwapV3": "0x92114294E42A96C9eF3163DA18Ee7eFdbA6cc661",
     "onchainSwapV3Gateway": "0xdAcb78cB349bAD001117C90861b32d40972A30a6"
   },
-  "abstract": {
-    "metaRouter": "0x2E818E50b913457015E1277B43E469b63AC5D3d7",
-    "gateway": "0x664376638fE57642342009f49E1Ca4caf74b26D3"
-  },
   "arbitrum": {
     "metaRouter": "0xf7e96217347667064DEE8f20DB747B1C7df45DDe",
     "gateway": "0x80ddDDa846e779cceE463bDC0BCc2Ae296feDaF9"

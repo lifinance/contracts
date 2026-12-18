@@ -41,7 +41,7 @@ Leave enough in the old deployer for any Phase 2 tx it must still broadcast — 
 Per-address settings that do not carry over on rotation:
 
 - HyperEVM: the new deployer cannot deploy on `hyperevm` until big blocks are enabled (register as a HyperCore Core user, then toggle on) — `docs/HyperEVMBigBlocks.md`.
-- Sophon: deploys are gated by a per-EOA allow-list; the new deployer is rejected (`contract deployer address … is not in the allow list`) until the Sophon team adds it. Funding doesn't help. Ask in the Sophon partner channel now — it's async and doesn't block other phases. (`abstract` and `zksync` have no such restriction.)
+- Sophon: deploys are gated by a per-EOA allow-list; the new deployer is rejected (`contract deployer address … is not in the allow list`) until the Sophon team adds it. Funding doesn't help. Ask in the Sophon partner channel now — it's async and doesn't block other phases. (`zksync` has no such restriction.)
 
 ### Phase 2 — Swap the Safe owner + move CANCELLER_ROLE
 

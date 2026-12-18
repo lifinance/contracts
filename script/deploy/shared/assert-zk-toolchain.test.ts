@@ -89,7 +89,7 @@ const HARMLESS_ENV = [
 /** A contract the grouping code can resolve a version for, deployed to a zkEVM network. */
 const DRIVE_CONTRACT = 'Executor'
 const DRIVE_CONTRACT_SOURCE = 'src/Periphery/Executor.sol'
-const DRIVE_NETWORK = 'abstract'
+const DRIVE_NETWORK = 'zksync'
 
 interface IFarm {
   /** Root the scripts are run from. */

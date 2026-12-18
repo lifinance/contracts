@@ -363,7 +363,6 @@ export const CORE_FACET_EXEMPTIONS: ICoreFacetExemption[] = [
       'LiFiIntentEscrowFacetV2 supersedes LiFiIntentEscrowFacet and is core going forward (V2-227, #1997), deployed to the chains named there. The networks below predate that decision and are exempt until the facet is backfilled — remove a network here once the facet is deployed and registered on it.',
     networks: [
       '0g',
-      'abstract',
       'apechain',
       'arbitrumnova',
       'arbitrumsepolia',

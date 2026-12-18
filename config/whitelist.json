@@ -327,14 +327,6 @@
             }
           }
         ],
-        "abstract": [
-          {
-            "address": "0x7fb4822fc565bcacf0ab1fece1afeea787c07c37",
-            "functions": {
-              "0xe3665a43": "swapExactInput(uint256,uint256,uint256,address,address,bytes)"
-            }
-          }
-        ],
         "megaeth": [
           {
             "address": "0x1172826a33c1b44e813edfda03ecc8b792db2b69",
@@ -4153,21 +4145,6 @@
             }
           }
         ],
-        "abstract": [
-          {
-            "address": "0x956df8424b556f0076e8abf5481605f5a791cc7f",
-            "functions": {
-              "0x73fc4457": "swapWithMagpieSignature(bytes)",
-              "0x25e651ed": "swapWithUserSignature(bytes)"
-            }
-          },
-          {
-            "address": "0x20f6ee51340adeed01a59b0e65cb3703f3dc860c",
-            "functions": {
-              "0x46ec278a": "swapWithBackendSignature(bytes)"
-            }
-          }
-        ],
         "morph": [
           {
             "address": "0x956df8424b556f0076e8abf5481605f5a791cc7f",
@@ -5273,14 +5250,6 @@
             }
           }
         ],
-        "abstract": [
-          {
-            "address": "0x7f98c4510ce9434c3ab82be48a4a9899762ed5e4",
-            "functions": {
-              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
-            }
-          }
-        ],
         "tempo": [
           {
             "address": "0x9435580a0e6122336642dbfec3c6dda9c3ad3be3",
@@ -5571,68 +5540,6 @@
       {
         "name": "OutputValidator",
         "address": "0x0B1f03b79367CFB04245E6999943C05F441fFfEF",
-        "selectors": [
-          {
-            "selector": "0x27444dab",
-            "signature": "validateERC20Output(address,uint256,address)"
-          },
-          {
-            "selector": "0x5d865df2",
-            "signature": "validateNativeOutput(uint256,address)"
-          }
-        ]
-      }
-    ],
-    "abstract": [
-      {
-        "name": "FeeForwarder",
-        "address": "0x24A72DD17De0f92dA5460c46CC2948e3a5cB755d",
-        "selectors": [
-          {
-            "selector": "0x0e8ae67f",
-            "signature": "forwardNativeFees((address,uint256)[])"
-          },
-          {
-            "selector": "0x332d746b",
-            "signature": "forwardERC20Fees(address,(address,uint256)[])"
-          },
-          {
-            "selector": "0x39db035e",
-            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
-          }
-        ]
-      },
-      {
-        "name": "GasZipPeriphery",
-        "address": "0x998d0712444FF9f63761DE3C77f541305B78E24F",
-        "selectors": [
-          {
-            "selector": "0x8b71ae6c",
-            "signature": "depositToGasZipERC20((address,address,address,address,uint256,bytes,bool),(bytes32,uint256))"
-          },
-          {
-            "selector": "0xc4af5a74",
-            "signature": "depositToGasZipNative((bytes32,uint256),uint256)"
-          }
-        ]
-      },
-      {
-        "name": "TokenWrapper",
-        "address": "0x527868EDbF533C3Ac540f4457405f701D9d4c7c1",
-        "selectors": [
-          {
-            "selector": "0x3ccfd60b",
-            "signature": "withdraw()"
-          },
-          {
-            "selector": "0xd0e30db0",
-            "signature": "deposit()"
-          }
-        ]
-      },
-      {
-        "name": "OutputValidator",
-        "address": "0xA0f9473fF593a2cbC8dB331F4832E5aD99dfC6A9",
         "selectors": [
           {
             "selector": "0x27444dab",
