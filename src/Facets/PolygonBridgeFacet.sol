@@ -96,8 +96,8 @@ contract PolygonBridgeFacet is ILiFi, ReentrancyGuard, SwapperV2, Validatable {
             if (predicate == address(0)) revert NullAddrIsNotAValidSpender();
 
             // Set (not top up) the allowance to the exact amount the predicate pulls, so
-            // none survives the deposit. This also clears the max allowances v1.0.0 left
-            // to the ERC20 predicate, which a predicate retired later must not keep.
+            // none survives the deposit. This only touches the predicate resolved now: a
+            // max allowance v1.0.0 granted to a predicate since replaced is not cleared here.
             _bridgeData.sendingAssetId.safeApproveWithRetry(
                 predicate,
                 _bridgeData.minAmount
