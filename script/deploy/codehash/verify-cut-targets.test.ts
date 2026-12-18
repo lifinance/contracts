@@ -753,7 +753,7 @@ describe('verifyCutTargets: a registration main pins a codehash for', () => {
     expect(report.targets[0]?.verdict).toBe('MATCH')
     expect(report.targets[0]?.reason).toContain('Ledger on mainnet')
     expect(report.targets[0]?.excludedByteCount).toBe(0)
-    expect(report.targets[0]?.immutables.status).toBe('documented')
+    expect(report.targets[0]?.immutables.status).toBe('pinned')
   })
 
   it('refuses a registration whose deployed code differs from the pinned codehash', async () => {

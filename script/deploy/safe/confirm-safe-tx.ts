@@ -50,6 +50,7 @@ import {
   buildDeploymentIndex,
   collectAddressReferences,
   referencedNames,
+  resolvePinnedRegistrations,
 } from './calldata-address-collector'
 import { buildCalldataEffectLines } from './calldata-effect-lines'
 import {
@@ -1258,10 +1259,17 @@ const processTxs = async (
 
     try {
       const records = await readRespeltDeploymentRecords()
+      const pinnedRegistrations = await resolvePinnedRegistrations(
+        references,
+        network,
+        pinnedCodehashFor,
+        (message) => log.warn(`    Calldata addresses: ${message}`)
+      )
       calldataAddresses = evaluateCalldataAddresses(
         {
           network,
           references,
+          pinnedRegistrations,
           ...(undecodable.length > 0 ? { undecodable } : {}),
         },
         buildDeploymentIndex(

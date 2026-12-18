@@ -13,6 +13,7 @@ import {
 } from 'bun:test'
 import { encodeFunctionData, parseAbi, type Address, type Hex } from 'viem'
 
+import pinnedExternalCodehashes from '../resources/pinnedExternalCodehashes.json'
 import { DIAMOND_CUT_ABI, ZERO_ADDRESS } from '../shared/constants'
 
 import {
@@ -27,7 +28,9 @@ import {
   collectAddressReferences,
   installedAddresses,
   referencedNames,
+  resolvePinnedRegistrations,
 } from './calldata-address-collector'
+import { createPinnedCodehashSource } from './codehash-sign-gate-deps'
 import type { IPreBroadcastAuthority } from './prebroadcast-authorities'
 import {
   TIMELOCK_SCHEDULE_BATCH_ABI,
@@ -538,5 +541,125 @@ describe('the aligned-selector scan runs only where no reader looked', () => {
     expect(undecodable).toEqual([
       'call[0].diamondCut[0].init (carries a registerPeripheryContract selector this could not read through)',
     ])
+  })
+})
+
+describe('resolvePinnedRegistrations', () => {
+  /** `BridgeCommitmentLedger`, at one address on several networks. */
+  const LEDGER = '0x5A4966A80B95D867Ee5804FF84b8b75f260D9282'
+  const MAIN = pinnedExternalCodehashes as unknown as Record<string, unknown>
+  const registration = (address: string): IAddressReference => ({
+    address,
+    role: AddressRoleEnum.PeripheryRegistration,
+    path: 'call[0].registerPeripheryContract[0]',
+    registeredName: 'BridgeAttester',
+  })
+  const onMain = (value: Record<string, unknown>) =>
+    createPinnedCodehashSource(async () => ({ ok: true, value }))
+  const noWarning = (message: string): void => {
+    throw new Error(`unexpected warning: ${message}`)
+  }
+  const graded = (network: string, pinned: ReadonlySet<string>) =>
+    evaluateCalldataAddresses(
+      {
+        network,
+        references: [registration(LEDGER)],
+        pinnedRegistrations: pinned,
+      },
+      buildDeploymentIndex([], [LEDGER], ['BridgeAttester'])
+    )
+
+  it('finds a registration main pins for the proposal network, and the address check passes it', async () => {
+    const pinned = await resolvePinnedRegistrations(
+      [registration(LEDGER)],
+      'mainnet',
+      onMain(MAIN),
+      noWarning
+    )
+
+    expect([...pinned]).toEqual([LEDGER.toLowerCase()])
+    expect(graded('mainnet', pinned).findings[0]?.grade).toBe(
+      AddressGradeEnum.Pinned
+    )
+  })
+
+  it('does not count a pin for another network, though the address is the same', async () => {
+    // The ledger shares this address across the chains it is pinned on, so the
+    // network has to be part of the lookup; gnosis is not in the file.
+    const pinned = await resolvePinnedRegistrations(
+      [registration(LEDGER)],
+      'gnosis',
+      onMain(MAIN),
+      noWarning
+    )
+
+    expect(pinned.size).toBe(0)
+    expect(graded('gnosis', pinned).refuses).toBe(true)
+  })
+
+  it('does not count a pin main does not carry yet', async () => {
+    // What a rollout branch adds is invisible: the source reads origin/main,
+    // and here main pins the ledger everywhere except mainnet.
+    const ledger = (MAIN as { BridgeCommitmentLedger: { deployments: object } })
+      .BridgeCommitmentLedger
+    const { mainnet: _branchOnly, ...elsewhere } = ledger.deployments as Record<
+      string,
+      unknown
+    >
+    const mainWithout = {
+      ...MAIN,
+      BridgeCommitmentLedger: { ...ledger, deployments: elsewhere },
+    }
+
+    const pinned = await resolvePinnedRegistrations(
+      [registration(LEDGER)],
+      'mainnet',
+      onMain(mainWithout),
+      noWarning
+    )
+
+    expect(pinned.size).toBe(0)
+    expect(graded('mainnet', pinned).refuses).toBe(true)
+  })
+
+  it('asks only about non-zero periphery registrations', async () => {
+    const asked: string[] = []
+    const pinned = await resolvePinnedRegistrations(
+      [
+        { address: LEDGER, role: AddressRoleEnum.FacetAdd, path: 'cuts[0]' },
+        { address: LEDGER, role: AddressRoleEnum.CutInit, path: 'init' },
+        registration(ZERO_ADDRESS),
+      ],
+      'mainnet',
+      async (address) => {
+        asked.push(address)
+        return { codehash: '0x', label: 'anything' }
+      },
+      noWarning
+    )
+
+    expect(asked).toEqual([])
+    expect(pinned.size).toBe(0)
+  })
+
+  it('warns and pins nothing when main cannot be read, leaving the grade as it was', async () => {
+    const warnings: string[] = []
+    const pinned = await resolvePinnedRegistrations(
+      [registration(LEDGER)],
+      'mainnet',
+      createPinnedCodehashSource(async () => ({
+        ok: false,
+        reason: 'fetch-failed',
+      })),
+      (message) => warnings.push(message)
+    )
+
+    expect(pinned.size).toBe(0)
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain('no registration is graded as pinned')
+    expect(warnings[0]).toContain('fetch-failed')
+    expect(graded('mainnet', pinned).findings[0]?.grade).toBe(
+      AddressGradeEnum.Unknown
+    )
   })
 })
