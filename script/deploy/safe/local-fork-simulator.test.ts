@@ -410,6 +410,21 @@ describe('startAnvilFork', () => {
     expect(anvil.relayStopped()).toBe(true)
   })
 
+  it('reports a fork that exits while its probe answers', async () => {
+    const child = fakeChild()
+    const anvil = launcher(child, {
+      answers: async () => {
+        child.emit('exit', 1, null)
+        return true
+      },
+    })
+
+    expect(await failure(startAnvilFork(OTHER, 7n, anvil))).toBe(
+      'anvil exited (code 1) before it answered'
+    )
+    expect(child.killed).toBe(true)
+  })
+
   it('reports a fork stopped by a signal', async () => {
     const child = fakeChild()
     const anvil = launcher(child, {

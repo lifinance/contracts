@@ -96,7 +96,10 @@ export interface IExecutabilityChainReader {
 export type TInOrderSimulation =
   | {
       kind: 'simulated'
-      outcomes: Pick<IStaticCallObservation, 'outcome' | 'revertReason'>[]
+      outcomes: Pick<
+        IStaticCallObservation,
+        'outcome' | 'revertReason' | 'errorReason'
+      >[]
       /** Set when the outcomes come from local forks rather than the endpoints. */
       onLocalFork?: true
     }
@@ -1021,12 +1024,16 @@ export const simulateOn = async (
       }
     // A failure without revert data is not told apart from a VM error (out of
     // gas under the node's own cap), which the isolated eth_call does not
-    // count as a revert either, so it leaves this endpoint without an answer.
-    const silent = block.calls.findIndex(
-      (result) =>
-        result.status !== 'success' && (!result.data || result.data === '0x')
+    // count as a revert either. Alone it leaves this endpoint without an
+    // answer; beside a call that did revert with data, that revert still
+    // stands and the silent call alone stays undecided.
+    const isSilent = (result: (typeof block.calls)[number]): boolean =>
+      result.status !== 'success' && (!result.data || result.data === '0x')
+    const silent = block.calls.findIndex(isSilent)
+    const revertsWithData = block.calls.some(
+      (result) => result.status !== 'success' && !isSilent(result)
     )
-    if (silent !== -1)
+    if (silent !== -1 && !revertsWithData)
       return {
         kind: 'unavailable',
         ran: true,
@@ -1034,18 +1041,25 @@ export const simulateOn = async (
       }
     return {
       kind: 'simulated',
-      outcomes: block.calls.map((result) =>
-        result.status === 'success'
-          ? { outcome: 'succeeded' }
-          : {
-              outcome: 'reverted',
-              revertReason: `revert data ${result.data.slice(0, 74)}`,
-            }
-      ),
+      outcomes: block.calls.map((result) => {
+        if (result.status === 'success') return { outcome: 'succeeded' }
+        if (isSilent(result))
+          return {
+            outcome: 'errored',
+            errorReason: 'eth_simulateV1 call failed without revert data',
+          }
+        return {
+          outcome: 'reverted',
+          revertReason: `revert data ${result.data.slice(0, 74)}`,
+        }
+      }),
     }
   } catch (error) {
     return {
       kind: 'unavailable',
+      // The endpoint ran it and refused the whole batch as a revert, which a
+      // local fork must not overrule.
+      ...(isExecutionRevert(error) ? { ran: true as const } : {}),
       reason: `eth_simulateV1 failed: ${summariseRpcError(
         error instanceof Error ? error.message : String(error)
       )}`,

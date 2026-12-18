@@ -126,8 +126,9 @@ export const startRelay = async (
   timeoutMs = RELAY_REQUEST_TIMEOUT_MS
 ): Promise<ILocalFork> => {
   const { url, fetchOptions } = getTransportConfigFromRpcUrl(endpointUrl)
-  // Only anvil is told the path, so another local process that finds the
-  // port cannot spend the endpoint's key through it.
+  // A process that only finds the port cannot spend the endpoint's key
+  // through it. anvil's argument list does carry the path for as long as the
+  // fork runs, and anvil reads its fork URL from nowhere else.
   const path = `/${randomBytes(16).toString('hex')}`
 
   const forward = async (
@@ -237,7 +238,8 @@ export const startAnvilFork = async (
 
   const deadline = Date.now() + launcher.readyTimeoutMs
   while (exited === undefined && Date.now() < deadline) {
-    if (await launcher.answers(url)) return { url, stop }
+    if ((await launcher.answers(url)) && exited === undefined)
+      return { url, stop }
     await sleep(FORK_READY_POLL_MS)
   }
 

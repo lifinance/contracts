@@ -1868,6 +1868,30 @@ describe('createExecutabilityChainReader simulateInOrder', () => {
     )
   })
 
+  it('keeps a revert with data beside a call that failed without any', async () => {
+    const reader = createExecutabilityChainReader(unused, [
+      simulatorThat(async () => [
+        {
+          calls: [
+            { status: 'failure', data: '0xdeadbeef' },
+            { status: 'failure', data: '0x' },
+          ],
+        },
+      ]),
+    ])
+
+    expect(await reader.simulateInOrder?.(calls)).toEqual({
+      kind: 'simulated',
+      outcomes: [
+        { outcome: 'reverted', revertReason: 'revert data 0xdeadbeef' },
+        {
+          outcome: 'errored',
+          errorReason: 'eth_simulateV1 call failed without revert data',
+        },
+      ],
+    })
+  })
+
   it('does not pair outcomes when the node returns fewer than it was sent', async () => {
     const reader = createExecutabilityChainReader(unused, [
       simulatorThat(async () => [
@@ -1960,6 +1984,27 @@ describe('createExecutabilityChainReader simulateInOrder', () => {
       expect(result?.kind === 'unavailable' ? result.reason : '').toContain(
         'failed without revert data'
       )
+    })
+
+    it('does not fork when an endpoint refused the whole batch as a revert', async () => {
+      let forked = false
+      const reader = createExecutabilityChainReader(
+        unused,
+        [
+          simulatorThat(async () => {
+            throw Object.assign(new Error('execution reverted'), { code: 3 })
+          }),
+        ],
+        async () => {
+          forked = true
+          return succeedsOnFork()
+        }
+      )
+
+      const result = await reader.simulateInOrder?.(calls)
+
+      expect(forked).toBe(false)
+      expect(result?.kind).toBe('unavailable')
     })
 
     it('says why both the endpoints and the forks failed, redacted', async () => {
