@@ -37,6 +37,11 @@ const FORK_READY_TIMEOUT_MS = 30_000 // 30 seconds
 /** Between readiness probes of a starting fork. */
 const FORK_READY_POLL_MS = 250 // 250 milliseconds
 /**
+ * One readiness probe of the loopback fork. Short, so a probe started just
+ * before the readiness deadline cannot carry the wait far past it.
+ */
+const FORK_READY_PROBE_TIMEOUT_MS = 1_000 // 1 second
+/**
  * The in-order simulation on a fork. Generous, because the fork fetches every
  * account and slot the batch touches from the remote endpoint on first use.
  */
@@ -276,7 +281,10 @@ const anvilLauncher: IAnvilLauncher = {
   answers: async (forkUrl) => {
     try {
       await createPublicClient({
-        transport: http(forkUrl, { retryCount: 0 }),
+        transport: http(forkUrl, {
+          retryCount: 0,
+          timeout: FORK_READY_PROBE_TIMEOUT_MS,
+        }),
       }).getChainId()
       return true
     } catch {
