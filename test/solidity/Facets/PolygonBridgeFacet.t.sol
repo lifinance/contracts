@@ -151,6 +151,9 @@ contract PolygonBridgeFacetTest is TestBaseFacet {
             predicateBalanceBefore + bridgeData.minAmount
         );
         assertEq(usdc.balanceOf(address(polygonBridgeFacet)), 0);
+        assertEq(
+            usdc.allowance(address(polygonBridgeFacet), ERC20_PREDICATE), 0
+        );
     }
 
     function test_DepositFollowsPredicateChangedByBridgeGovernance() public {
@@ -181,6 +184,12 @@ contract PolygonBridgeFacetTest is TestBaseFacet {
             newPredicateBalanceBefore + bridgeData.minAmount
         );
         assertEq(usdc.balanceOf(ERC20_PREDICATE), oldPredicateBalanceBefore);
+        assertEq(
+            usdc.allowance(
+                address(polygonBridgeFacet), MINTABLE_ERC20_PREDICATE
+            ),
+            0
+        );
     }
 
     function test_CanBridgeMintableERC20TypeToken() public {

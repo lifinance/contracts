@@ -87,13 +87,16 @@ contract PolygonBridgeFacet is ILiFi, ReentrancyGuard, SwapperV2, Validatable {
             // Bridge governance can re-point a token's type or a type's predicate at
             // any time, so the spender is resolved in the same transaction as the deposit.
             // An unmapped token resolves to address(0), which LibAsset rejects.
+            // The approval is exact so no allowance outlives the deposit: a predicate
+            // governance retires later must not keep a standing allowance from the diamond.
             address predicate = ROOT_CHAIN_MANAGER.typeToPredicate(
                 ROOT_CHAIN_MANAGER.tokenToType(_bridgeData.sendingAssetId)
             );
 
-            LibAsset.maxApproveERC20(
+            LibAsset.approveERC20(
                 IERC20(_bridgeData.sendingAssetId),
                 predicate,
+                _bridgeData.minAmount,
                 _bridgeData.minAmount
             );
 
