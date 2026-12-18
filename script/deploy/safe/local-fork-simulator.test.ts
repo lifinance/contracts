@@ -5,9 +5,12 @@
  * are stubbed, and the readiness loop runs against a fake child process.
  */
 import { EventEmitter } from 'node:events'
+import { request as httpRequest } from 'node:http'
 import type { ChildProcess } from 'node:child_process'
 
 import {
+  afterEach,
+  beforeEach,
   describe,
   expect,
   it,
@@ -20,6 +23,7 @@ import {
   anvilArgs,
   createLocalForkInOrder,
   startAnvilFork,
+  startRelay,
   type IAnvilLauncher,
   type ILocalForkDeps,
 } from './local-fork-simulator'
@@ -32,6 +36,7 @@ const CALLS = [
 ]
 const KEYED = 'https://rpc.example.org/v1/secret-api-key'
 const OTHER = 'https://other.example.org/rpc'
+const RELAY = 'http://127.0.0.1:9000'
 
 const succeeded: TInOrderSimulation = {
   kind: 'simulated',
@@ -200,30 +205,102 @@ describe('createLocalForkInOrder', () => {
 })
 
 describe('anvilArgs', () => {
-  it('pins the fork to the endpoint and block on a local port', () => {
-    expect(anvilArgs(OTHER, 123n, 8555)).toEqual([
+  it('pins the fork of the relay to the block on a local port', () => {
+    expect(anvilArgs(RELAY, 123n, 8555)).toEqual([
       '--host',
       '127.0.0.1',
       '--port',
       '8555',
       '--fork-url',
-      OTHER,
+      RELAY,
       '--fork-block-number',
       '123',
       '--no-storage-caching',
       '--quiet',
     ])
   })
+})
 
-  it('moves URL credentials into a header', () => {
-    const args = anvilArgs('https://user:pass@rpc.example.org/x', 1n, 1)
+describe('startRelay', () => {
+  const realFetch = globalThis.fetch
+  let relayed: { url: string; init: RequestInit | undefined }[] = []
 
-    expect(args).toContain('https://rpc.example.org/x')
-    expect(args.join(' ')).not.toContain('user:pass@')
-    expect(args.slice(-2)).toEqual([
-      '--fork-header',
-      `Authorization: Basic ${Buffer.from('user:pass').toString('base64')}`,
-    ])
+  beforeEach(() => {
+    relayed = []
+  })
+  afterEach(() => {
+    globalThis.fetch = realFetch
+  })
+
+  const stubFetch = (answer: () => Promise<Response>): void => {
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      relayed.push({ url, init })
+      return answer()
+    }) as typeof fetch
+  }
+
+  // Through node:http rather than fetch, which the case stubs for the relay.
+  const post = (url: string, body: string): Promise<[number, string]> =>
+    new Promise((resolve, reject) => {
+      const request = httpRequest(url, { method: 'POST' }, (response) => {
+        const chunks: Buffer[] = []
+        response.on('data', (chunk: Buffer) => chunks.push(chunk))
+        response.on('end', () =>
+          resolve([
+            response.statusCode ?? 0,
+            Buffer.concat(chunks).toString('utf8'),
+          ])
+        )
+      })
+      request.on('error', reject)
+      request.end(body)
+    })
+
+  it('relays a request to the endpoint with its credentials as a header', async () => {
+    stubFetch(async () =>
+      Response.json({ jsonrpc: '2.0', id: 1, result: '0x8f' })
+    )
+    const relay = await startRelay('https://user:pass@rpc.example.org/x')
+
+    try {
+      expect(relay.url).toStartWith('http://127.0.0.1:')
+      const [status, body] = await post(relay.url, '{"id":1}')
+
+      expect(status).toBe(200)
+      expect(JSON.parse(body).result).toBe('0x8f')
+      expect(relayed).toHaveLength(1)
+      expect(relayed[0]?.url).toBe('https://rpc.example.org/x')
+      expect(relayed[0]?.init?.body).toBe('{"id":1}')
+      expect(relayed[0]?.init?.headers).toMatchObject({
+        Authorization: `Basic ${Buffer.from('user:pass').toString('base64')}`,
+      })
+    } finally {
+      relay.stop()
+    }
+  })
+
+  it('answers a bare 502 when the endpoint cannot be reached', async () => {
+    stubFetch(async () => {
+      throw new Error(`could not reach ${KEYED}`)
+    })
+    const relay = await startRelay(KEYED)
+
+    try {
+      expect(await post(relay.url, '{}')).toEqual([502, ''])
+    } finally {
+      relay.stop()
+    }
+  })
+
+  it('refuses credentials over cleartext http before listening', async () => {
+    let message = ''
+    try {
+      await startRelay('http://user:pass@rpc.example.org/x')
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error)
+    }
+
+    expect(message).toContain('use https')
   })
 })
 
@@ -241,10 +318,21 @@ describe('startAnvilFork', () => {
   const launcher = (
     child: ChildProcess,
     overrides: Partial<IAnvilLauncher> = {}
-  ): IAnvilLauncher & { launched: (readonly string[])[] } => {
+  ): IAnvilLauncher & {
+    launched: (readonly string[])[]
+    relayStopped: () => boolean
+  } => {
     const launched: (readonly string[])[] = []
+    let relayStopped = false
     return {
       launched,
+      relayStopped: () => relayStopped,
+      relay: async () => ({
+        url: RELAY,
+        stop: () => {
+          relayStopped = true
+        },
+      }),
       freePort: async () => 8555,
       launch: (args) => {
         launched.push(args)
@@ -272,10 +360,12 @@ describe('startAnvilFork', () => {
     const fork = await startAnvilFork(OTHER, 7n, anvil)
 
     expect(fork.url).toBe('http://127.0.0.1:8555')
-    expect(anvil.launched).toEqual([anvilArgs(OTHER, 7n, 8555)])
+    expect(anvil.launched).toEqual([anvilArgs(RELAY, 7n, 8555)])
     expect(child.killed).toBe(false)
+    expect(anvil.relayStopped()).toBe(false)
     fork.stop()
     expect(child.killed).toBe(true)
+    expect(anvil.relayStopped()).toBe(true)
   })
 
   it('polls until the fork answers', async () => {
@@ -303,6 +393,7 @@ describe('startAnvilFork', () => {
       'anvil exited (code 1) before it answered'
     )
     expect(child.killed).toBe(true)
+    expect(anvil.relayStopped()).toBe(true)
   })
 
   it('reports a fork stopped by a signal', async () => {
@@ -344,5 +435,35 @@ describe('startAnvilFork', () => {
       'anvil did not answer within 0 seconds'
     )
     expect(child.killed).toBe(true)
+  })
+})
+
+describe('startAnvilFork without a port', () => {
+  it('closes the relay when no port can be reserved for anvil', async () => {
+    let relayStopped = false
+    let message = ''
+    try {
+      await startAnvilFork(OTHER, 7n, {
+        relay: async () => ({
+          url: RELAY,
+          stop: () => {
+            relayStopped = true
+          },
+        }),
+        freePort: async () => {
+          throw new Error('no local port could be reserved for anvil')
+        },
+        launch: () => {
+          throw new Error('anvil must not be launched without a port')
+        },
+        answers: async () => false,
+        readyTimeoutMs: 0,
+      })
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error)
+    }
+
+    expect(message).toBe('no local port could be reserved for anvil')
+    expect(relayStopped).toBe(true)
   })
 })

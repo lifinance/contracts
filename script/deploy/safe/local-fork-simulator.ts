@@ -6,6 +6,11 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process'
+import {
+  createServer as createHttpServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 
@@ -13,6 +18,7 @@ import { isTronNetworkKey } from '@lifi/tron-devkit'
 import { createPublicClient, http } from 'viem'
 
 import { sleep } from '../../utils/delay'
+import { fetchWithTimeout } from '../../utils/fetchWithTimeout'
 import { redactUrls } from '../../utils/redactUrls'
 import { getTransportConfigFromRpcUrl } from '../../utils/viemScriptHelpers'
 
@@ -34,6 +40,8 @@ const FORK_READY_POLL_MS = 250 // 250 milliseconds
  * account and slot the batch touches from the remote endpoint on first use.
  */
 const FORK_SIMULATION_TIMEOUT_MS = 120_000 // 2 minutes
+/** One request relayed to the endpoint, matching anvil's own default for a fork read. */
+const RELAY_REQUEST_TIMEOUT_MS = 45_000 // 45 seconds
 
 const LOCALHOST = '127.0.0.1'
 
@@ -60,6 +68,8 @@ type TSimulateInFork = (
 
 /** What starting one anvil process needs, so the readiness logic runs without one. */
 export interface IAnvilLauncher {
+  /** Serves the endpoint on a loopback URL, holding its credentials in-process. */
+  relay: (endpointUrl: string) => Promise<ILocalFork>
   freePort: () => Promise<number>
   /** Starts anvil with these arguments and its output discarded. */
   launch: (args: readonly string[]) => ChildProcess
@@ -69,62 +79,134 @@ export interface IAnvilLauncher {
 }
 
 /**
- * The anvil command line for a fork of one endpoint.
+ * The anvil command line for a fork of a loopback relay.
  *
- * Credentials embedded in the URL travel as a header rather than in the URL,
- * the same split every viem transport here makes.
- *
- * @param endpointUrl - The endpoint to fork.
+ * @param relayUrl - The relay that stands for the endpoint; never the endpoint
+ * itself, whose URL and credentials would be readable in the process list.
  * @param blockNumber - The block the fork is pinned to.
  * @param port - The local port the fork listens on.
  * @returns The arguments to pass to anvil.
- * @throws When the URL carries credentials over cleartext http.
  */
 export const anvilArgs = (
-  endpointUrl: string,
+  relayUrl: string,
   blockNumber: bigint,
   port: number
-): string[] => {
+): string[] => [
+  '--host',
+  LOCALHOST,
+  '--port',
+  String(port),
+  '--fork-url',
+  relayUrl,
+  '--fork-block-number',
+  blockNumber.toString(),
+  // Every read goes to the endpoint, so no forked state is left on disk.
+  '--no-storage-caching',
+  '--quiet',
+]
+
+/**
+ * Relays JSON-RPC requests from a loopback URL to one endpoint.
+ *
+ * anvil only ever sees the loopback URL: an endpoint URL carries its provider
+ * key, and on anvil's command line it would be readable by every local process
+ * for as long as the fork runs. Credentials embedded in the URL travel as a
+ * header, the same split every viem transport here makes. A relay failure is
+ * answered with a bare 502, so no endpoint detail reaches anvil either.
+ *
+ * @param endpointUrl - The endpoint to relay to.
+ * @param timeoutMs - How long one relayed request may take.
+ * @returns The relay's loopback URL and a way to close it.
+ * @throws When the URL carries credentials over cleartext http.
+ */
+export const startRelay = async (
+  endpointUrl: string,
+  timeoutMs = RELAY_REQUEST_TIMEOUT_MS
+): Promise<ILocalFork> => {
   const { url, fetchOptions } = getTransportConfigFromRpcUrl(endpointUrl)
-  return [
-    '--host',
-    LOCALHOST,
-    '--port',
-    String(port),
-    '--fork-url',
-    url,
-    '--fork-block-number',
-    blockNumber.toString(),
-    // Every read goes to the endpoint, so no forked state is left on disk.
-    '--no-storage-caching',
-    '--quiet',
-    ...Object.entries(fetchOptions?.headers ?? {}).flatMap(([name, value]) => [
-      '--fork-header',
-      `${name}: ${value}`,
-    ]),
-  ]
+
+  const forward = async (
+    request: IncomingMessage,
+    response: ServerResponse
+  ): Promise<void> => {
+    try {
+      const chunks: Buffer[] = []
+      for await (const chunk of request) chunks.push(chunk as Buffer)
+      const upstream = await fetchWithTimeout(
+        url,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...fetchOptions?.headers,
+          },
+          body: Buffer.concat(chunks).toString('utf8'),
+        },
+        timeoutMs
+      )
+      const body = await upstream.text()
+      response.writeHead(upstream.status, {
+        'content-type':
+          upstream.headers.get('content-type') ?? 'application/json',
+      })
+      response.end(body)
+    } catch {
+      response.writeHead(502)
+      response.end()
+    }
+  }
+
+  const server = createHttpServer((request, response) => {
+    void forward(request, response)
+  })
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, LOCALHOST, resolve)
+  })
+  const address = server.address()
+  if (typeof address !== 'object' || address === null) {
+    server.close()
+    throw new Error('no local port could be reserved for the endpoint relay')
+  }
+
+  return {
+    url: `http://${LOCALHOST}:${address.port}`,
+    stop: () => {
+      server.closeAllConnections()
+      server.close()
+    },
+  }
 }
 
 /**
  * Starts one anvil fork and waits until it answers.
  *
- * A fork that exits or does not answer in time is stopped and reported as a
+ * anvil forks a loopback relay of the endpoint rather than the endpoint. A
+ * fork that exits or does not answer in time is stopped and reported as a
  * failure; its process is also stopped if this one exits first.
  *
  * @param endpointUrl - The endpoint to fork.
  * @param blockNumber - The block the fork is pinned to.
  * @param launcher - How anvil is started and probed.
  * @returns The running fork.
- * @throws When anvil cannot start, exits, or does not answer in time.
+ * @throws When the relay or anvil cannot start, anvil exits, or it does not
+ * answer in time.
  */
 export const startAnvilFork = async (
   endpointUrl: string,
   blockNumber: bigint,
   launcher: IAnvilLauncher = anvilLauncher
 ): Promise<ILocalFork> => {
-  const port = await launcher.freePort()
+  const relay = await launcher.relay(endpointUrl)
+  let port: number
+  try {
+    port = await launcher.freePort()
+  } catch (error) {
+    relay.stop()
+    throw error
+  }
   const url = `http://${LOCALHOST}:${port}`
-  const child = launcher.launch(anvilArgs(endpointUrl, blockNumber, port))
+  const child = launcher.launch(anvilArgs(relay.url, blockNumber, port))
 
   let exited: string | undefined
   child.once('error', (error) => {
@@ -140,6 +222,7 @@ export const startAnvilFork = async (
   const stop = (): void => {
     process.removeListener('exit', kill)
     kill()
+    relay.stop()
   }
 
   const deadline = Date.now() + launcher.readyTimeoutMs
@@ -156,6 +239,7 @@ export const startAnvilFork = async (
 }
 
 const anvilLauncher: IAnvilLauncher = {
+  relay: (endpointUrl) => startRelay(endpointUrl),
   freePort: () =>
     new Promise((resolve, reject) => {
       const server = createServer()
