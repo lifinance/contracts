@@ -24,8 +24,10 @@ import { CannotBridgeToSameNetwork, InvalidAmount, InvalidCallData, InvalidConfi
 ///      destination chain. Such a hook must start with the 24-byte "cctp-forward" header, so it
 ///      can only ever be a delivery request (hasDestinationCall stays false). The mint always
 ///      goes to the validated mintRecipient (BridgeData.receiver, or solanaReceiverATA for
-///      Solana) with destinationCaller == bytes32(0), so a hook cannot redirect funds: a bad hook
-///      only means Circle does not deliver, and anyone can still complete the mint.
+///      Solana) with destinationCaller == bytes32(0): a bad hook only means Circle does not
+///      deliver, and anyone can still complete the mint. If the receiver is itself a contract
+///      that acts on hook data (e.g. Circle's HyperEVM CctpForwarder), that contract decides
+///      where the USDC goes; the LI.FI API never builds such transfers.
 /// @dev HyperCore deposits (BridgeData.destinationChainId == LIFI_CHAIN_ID_HYPERCORE) burn USDC
 ///      toward the HyperEVM CCTP domain with hook data that Circle's CctpForwarder on HyperEVM
 ///      uses to deposit into HyperCore. For these flows the facet mints to the pinned forwarder
