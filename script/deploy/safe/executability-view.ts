@@ -222,9 +222,9 @@ const renderCall = (call: IExecutabilityCall): string[] => {
   )
 
   const phrase = call.inOrder
-    ? `simulated in order after the calls before it (eth_simulateV1): ${
-        call.simulation === 'succeeded' ? 'succeeded' : 'reverted'
-      }`
+    ? `simulated in order after the calls before it (eth_simulateV1${
+        call.onLocalFork ? ' on a local anvil fork' : ''
+      }): ${call.simulation === 'succeeded' ? 'succeeded' : 'reverted'}`
     : (SIMULATION_PHRASE.get(call.simulation) ?? call.simulation)
   const detail = call.simulationDetail
     ? `: ${condenseNodeMessage(call.simulationDetail)}`
