@@ -1601,6 +1601,24 @@ describe('a periphery registration main pins as externally built', () => {
     expect(renderCalldataAddresses(verdict).join('\n')).toContain('REFUSED')
   })
 
+  it('never prints a control sequence from the registered name', () => {
+    const hostile = `BridgeAttester${String.fromCharCode(27)}[2K`
+    const verdict = evaluateCalldataAddresses(
+      {
+        network: 'mainnet',
+        references: [{ ...registration, registeredName: hostile }],
+        pinnedRegistrations: new Set([LEDGER]),
+      },
+      recordIndex([LEDGER], [], [hostile])
+    )
+
+    expect(verdict.findings[0]?.grade).toBe(AddressGradeEnum.Pinned)
+    // The sanitiser adds its own coloured notice, so the raw sequence is what
+    // must be gone, not every escape byte.
+    expect(verdict.findings[0]?.detail).not.toContain(hostile)
+    expect(verdict.findings[0]?.detail).toContain('sanitised for display')
+  })
+
   it('lets the pin decide only once the record was asked about the name', () => {
     const verdict = evaluateCalldataAddresses(
       {

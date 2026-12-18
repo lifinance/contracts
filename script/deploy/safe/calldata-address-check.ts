@@ -18,6 +18,8 @@
 
 import { ZERO_ADDRESS } from '../shared/constants'
 
+import { printableField } from './printable-field'
+
 /**
  * Where a set of deployment entries came from. Only `DeploymentRecord` may
  * decide a verdict; the other two are named rather than merely absent so that
@@ -678,11 +680,12 @@ const gradePinnedRegistration = (
   if (undecided !== undefined) return undefined
 
   const base = { reference, candidates: [] as IDeploymentIndexEntry[] }
+  const shown = printableField(name)
   if (entry !== undefined && entry.address.trim().toLowerCase() !== address)
     return {
       ...base,
       grade: AddressGradeEnum.NameMismatch,
-      detail: `${reference.path} registers "${name}" as ${
+      detail: `${reference.path} registers "${shown}" as ${
         reference.address
       }, which main pins for ${
         input.network
@@ -694,7 +697,7 @@ const gradePinnedRegistration = (
   return {
     ...base,
     grade: AddressGradeEnum.Pinned,
-    detail: `${reference.path} registers "${name}" as ${reference.address}, which is pinned on main for ${input.network} as an externally built contract; its code is graded by gate K`,
+    detail: `${reference.path} registers "${shown}" as ${reference.address}, which is pinned on main for ${input.network} as an externally built contract; its code is graded by gate K`,
   }
 }
 
