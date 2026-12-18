@@ -100,7 +100,16 @@ export type TInOrderSimulation =
       /** Set when the outcomes come from local forks rather than the endpoints. */
       onLocalFork?: true
     }
-  | { kind: 'unavailable'; reason: string }
+  | {
+      kind: 'unavailable'
+      reason: string
+      /**
+       * Set when the endpoint did run the batch but its answer cannot be graded
+       * (a silent failure, too few results). A local fork must not stand in
+       * for an endpoint that ran it, since the fork could pass what it failed.
+       */
+      ran?: true
+    }
 
 /** Simulates a batch's calls in the order the timelock executes them. */
 export type TSimulateInOrder = (
@@ -917,7 +926,14 @@ export const createExecutabilityChainReader = (
       answers,
       'no endpoint was available to simulate the batch in order'
     )
-    if (merged.kind === 'simulated' || simulateOnLocalFork === undefined)
+    const endpointRanIt = answers.some(
+      (answer) => answer.kind === 'unavailable' && answer.ran
+    )
+    if (
+      merged.kind === 'simulated' ||
+      endpointRanIt ||
+      simulateOnLocalFork === undefined
+    )
       return merged
 
     const onFork = await simulateOnLocalFork(calls)
@@ -1000,6 +1016,7 @@ export const simulateOn = async (
     if (block?.calls.length !== calls.length)
       return {
         kind: 'unavailable',
+        ran: true,
         reason: `the node returned ${block?.calls.length ?? 0} results for ${calls.length} calls`,
       }
     // A failure without revert data is not told apart from a VM error (out of
@@ -1012,6 +1029,7 @@ export const simulateOn = async (
     if (silent !== -1)
       return {
         kind: 'unavailable',
+        ran: true,
         reason: `eth_simulateV1 call ${silent} failed without revert data`,
       }
     return {

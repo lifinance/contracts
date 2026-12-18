@@ -1931,6 +1931,37 @@ describe('createExecutabilityChainReader simulateInOrder', () => {
       expect(result).not.toHaveProperty('onLocalFork')
     })
 
+    it('does not fork when an endpoint ran the batch without a gradable answer', async () => {
+      // Out of gas under the endpoint's own cap: the fork's other gas limit
+      // must not turn that into a pass.
+      let forked = false
+      const reader = createExecutabilityChainReader(
+        unused,
+        [
+          noSimulateV1,
+          simulatorThat(async () => [
+            {
+              calls: [
+                { status: 'success', data: '0x' },
+                { status: 'failure', data: '0x' },
+              ],
+            },
+          ]),
+        ],
+        async () => {
+          forked = true
+          return succeedsOnFork()
+        }
+      )
+
+      const result = await reader.simulateInOrder?.(calls)
+
+      expect(forked).toBe(false)
+      expect(result?.kind === 'unavailable' ? result.reason : '').toContain(
+        'failed without revert data'
+      )
+    })
+
     it('says why both the endpoints and the forks failed, redacted', async () => {
       const reader = createExecutabilityChainReader(
         unused,

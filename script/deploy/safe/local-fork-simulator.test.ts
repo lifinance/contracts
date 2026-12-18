@@ -279,6 +279,20 @@ describe('startRelay', () => {
     }
   })
 
+  it('relays nothing to a request without its random path', async () => {
+    stubFetch(async () => Response.json({ result: '0x8f' }))
+    const relay = await startRelay(KEYED)
+
+    try {
+      const { origin } = new URL(relay.url)
+      expect(new URL(relay.url).pathname).toMatch(/^\/[0-9a-f]{32}$/u)
+      expect(await post(`${origin}/`, '{}')).toEqual([404, ''])
+      expect(relayed).toEqual([])
+    } finally {
+      relay.stop()
+    }
+  })
+
   it('answers a bare 502 when the endpoint cannot be reached', async () => {
     stubFetch(async () => {
       throw new Error(`could not reach ${KEYED}`)

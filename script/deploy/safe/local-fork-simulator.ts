@@ -6,6 +6,7 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import {
   createServer as createHttpServer,
   type IncomingMessage,
@@ -112,7 +113,8 @@ export const anvilArgs = (
  * key, and on anvil's command line it would be readable by every local process
  * for as long as the fork runs. Credentials embedded in the URL travel as a
  * header, the same split every viem transport here makes. A relay failure is
- * answered with a bare 502, so no endpoint detail reaches anvil either.
+ * answered with a bare 502, so no endpoint detail reaches anvil either, and a
+ * request to any path but the relay's own random one with a 404.
  *
  * @param endpointUrl - The endpoint to relay to.
  * @param timeoutMs - How long one relayed request may take.
@@ -124,6 +126,9 @@ export const startRelay = async (
   timeoutMs = RELAY_REQUEST_TIMEOUT_MS
 ): Promise<ILocalFork> => {
   const { url, fetchOptions } = getTransportConfigFromRpcUrl(endpointUrl)
+  // Only anvil is told the path, so another local process that finds the
+  // port cannot spend the endpoint's key through it.
+  const path = `/${randomBytes(16).toString('hex')}`
 
   const forward = async (
     request: IncomingMessage,
@@ -157,6 +162,11 @@ export const startRelay = async (
   }
 
   const server = createHttpServer((request, response) => {
+    if (request.url !== path) {
+      response.writeHead(404)
+      response.end()
+      return
+    }
     void forward(request, response)
   })
   await new Promise<void>((resolve, reject) => {
@@ -170,7 +180,7 @@ export const startRelay = async (
   }
 
   return {
-    url: `http://${LOCALHOST}:${address.port}`,
+    url: `http://${LOCALHOST}:${address.port}${path}`,
     stop: () => {
       server.closeAllConnections()
       server.close()
