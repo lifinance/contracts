@@ -84,8 +84,9 @@ export enum AddressGradeEnum {
   NotApplicable = 'not-applicable',
   /**
    * A periphery registration of an externally built contract that `main` pins
-   * for this network. The record has no entry for it by design — this repo did
-   * not deploy it — and gate K grades its code against the pin.
+   * for this network, under a name the record holds no other address for. The
+   * record has no entry for the address by design — this repo did not deploy
+   * it — and gate K grades its code against the pin.
    */
   Pinned = 'pinned',
 }
@@ -638,21 +639,64 @@ const describeLegalZero = (
 }
 
 /**
- * @param role - why the address is in the calldata
- * @param address - the address, lowercase
+ * Grades a periphery registration of an address `main` pins for the proposal's
+ * network.
+ *
+ * The pin names a contract, not the registry slot it belongs in, so the name
+ * the call binds is checked against the record instead: when the record
+ * currently holds another address under that name, the call would move the
+ * slot to an external contract, and that is refused as it is without a pin.
+ *
+ * @param reference - the reference being graded
+ * @param address - its address, lowercase
  * @param input - carries the network's pinned addresses
- * @returns True for a periphery registration of an address `main` pins for
- *   the proposal's network
+ * @param index - the entries and the names they were fetched for
+ * @returns The finding, or undefined when the pin does not decide it
  */
-const isPinnedRegistration = (
-  role: AddressRoleEnum,
+const gradePinnedRegistration = (
+  reference: IAddressReference,
   address: string,
-  input: ICalldataAddressInput
-): boolean =>
-  role === AddressRoleEnum.PeripheryRegistration &&
-  [...(input.pinnedRegistrations ?? [])].some(
-    (pinned) => pinned.trim().toLowerCase() === address
+  input: ICalldataAddressInput,
+  index: IDeploymentIndex
+): IAddressFinding | undefined => {
+  const name = reference.registeredName
+  if (
+    reference.role !== AddressRoleEnum.PeripheryRegistration ||
+    name === undefined ||
+    !(index.queriedNames ?? []).includes(name) ||
+    ![...(input.pinnedRegistrations ?? [])].some(
+      (pinned) => pinned.trim().toLowerCase() === address
+    )
   )
+    return undefined
+
+  const { entry, undecided } = currentUnderName(
+    index.entries,
+    name,
+    input.network
+  )
+  if (undecided !== undefined) return undefined
+
+  const base = { reference, candidates: [] as IDeploymentIndexEntry[] }
+  if (entry !== undefined && entry.address.trim().toLowerCase() !== address)
+    return {
+      ...base,
+      grade: AddressGradeEnum.NameMismatch,
+      detail: `${reference.path} registers "${name}" as ${
+        reference.address
+      }, which main pins for ${
+        input.network
+      } as an externally built contract, but the record currently holds ${
+        entry.address
+      } under that name (${describeEntry(entry)})`,
+    }
+
+  return {
+    ...base,
+    grade: AddressGradeEnum.Pinned,
+    detail: `${reference.path} registers "${name}" as ${reference.address}, which is pinned on main for ${input.network} as an externally built contract; its code is graded by gate K`,
+  }
+}
 
 const gradeReference = (
   reference: IAddressReference,
@@ -689,12 +733,8 @@ const gradeReference = (
           detail: `${reference.path} is the zero address in role ${reference.role}, which has to name a deployed contract`,
         }
 
-  if (isPinnedRegistration(reference.role, address, input))
-    return {
-      ...base,
-      grade: AddressGradeEnum.Pinned,
-      detail: `${reference.path} (${reference.address}) is pinned on main for ${input.network} as an externally built contract; its code is graded by gate K`,
-    }
+  const pinned = gradePinnedRegistration(reference, address, input, index)
+  if (pinned !== undefined) return { ...pinned, expected }
 
   if (!index.queried.some((q) => q.trim().toLowerCase() === address))
     return {

@@ -1569,6 +1569,52 @@ describe('a periphery registration main pins as externally built', () => {
     }
   })
 
+  it('refuses a pinned address registered over a name the record holds elsewhere', () => {
+    // The pin names a contract, not its registry slot: binding the ledger to
+    // a slot our own deployment holds would move that slot, and gates K and L
+    // judge the bytes only.
+    const EXECUTOR = '0x1111111111111111111111111111111111111111'
+    const verdict = evaluateCalldataAddresses(
+      {
+        network: 'mainnet',
+        references: [{ ...registration, registeredName: 'Executor' }],
+        pinnedRegistrations: new Set([LEDGER]),
+      },
+      recordIndex(
+        [LEDGER],
+        [
+          {
+            contractName: 'Executor',
+            network: 'mainnet',
+            version: '2.0.0',
+            address: EXECUTOR,
+            timestamp: '2025-01-01 00:00:00',
+          },
+        ],
+        ['Executor']
+      )
+    )
+
+    expect(verdict.refuses).toBe(true)
+    expect(verdict.findings[0]?.grade).toBe(AddressGradeEnum.NameMismatch)
+    expect(verdict.findings[0]?.detail).toContain(EXECUTOR)
+    expect(renderCalldataAddresses(verdict).join('\n')).toContain('REFUSED')
+  })
+
+  it('lets the pin decide only once the record was asked about the name', () => {
+    const verdict = evaluateCalldataAddresses(
+      {
+        network: 'mainnet',
+        references: [registration],
+        pinnedRegistrations: new Set([LEDGER]),
+      },
+      recordIndex([LEDGER], [])
+    )
+
+    expect(verdict.findings[0]?.grade).not.toBe(AddressGradeEnum.Pinned)
+    expect(verdict.refuses).toBe(true)
+  })
+
   it('never lets a pin account for a facet cut or an _init target', () => {
     for (const role of [
       AddressRoleEnum.FacetAdd,
