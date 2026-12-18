@@ -13,7 +13,7 @@ graph LR;
 ```
 
 - `minFinalityThreshold` selects the transfer speed: `1000` = Fast, `2000` = Standard.
-- `maxCCTPFee` is the most CCTP may take from the burned amount on the destination. It is passed to `TokenMessengerV2` unchanged.
+- `maxCCTPFee` is the most CCTP may take from the burned amount on the destination. It is passed to `TokenMessengerV2` unchanged. On a transfer Circle forwards, Circle takes the full `maxCCTPFee`, so the recipient receives `minAmount - maxCCTPFee` (see [Circle Forwarding Service](#circle-forwarding-service)).
 - The full `_bridgeData.minAmount` is burned. `LiFiTransferStarted` reports that amount.
 
 ### Relation to `PolymerCCTPFacet`
@@ -40,7 +40,7 @@ A non-empty hook must start with the 24-byte header `"cctp-forward"` (ASCII, rig
 - **The hook does not choose the mint recipient.** The mint always goes to `mintRecipient`, which the facet sets from validated data: `_bridgeData.receiver` for EVM destinations and `solanaReceiverATA` for Solana. The hook only travels with the burn message. If `_bridgeData.receiver` is itself a contract that acts on hook data (for example Circle's HyperEVM `CctpForwarder`, which credits the address in the hook on HyperCore), that contract decides where the USDC goes, and the events show the contract as receiver. The LI.FI API never builds such transfers: HyperCore deposits go through the HyperCore route (`1337`).
 - **A bad hook only costs delivery.** If Circle cannot use the hook, it does not deliver the transfer. Because `destinationCaller = bytes32(0)`, anyone can still complete the mint with the attested message.
 - **The hook is not a LI.FI destination call.** `hasDestinationCall` stays `false` and `doesNotContainDestinationCalls` applies: the facet never executes anything on the destination chain. The header check does not restrict the rest of the hook, so the hook can carry frames that a destination application reads; it still cannot change who receives the mint.
-- **The forwarding fee comes out of `maxCCTPFee`.** When the backend attaches a hook, it quotes Circle's fee API right before the transfer and sets `maxCCTPFee` to cover the CCTP fee plus the forwarding fee. If `maxCCTPFee` is too low, Circle still delivers, but moves the transfer from Fast to Standard.
+- **The forwarding fee comes out of `maxCCTPFee`.** When the backend attaches a hook, it quotes Circle's fee API right before the transfer and sets `maxCCTPFee` to cover the CCTP fee plus the forwarding fee. Circle takes the full `maxCCTPFee` on a forwarded transfer, not only what it needs, so any buffer the backend adds is paid by the user. If `maxCCTPFee` covers forwarding but not Fast, Circle forwards the transfer as Standard. Circle does not document delivery when `maxCCTPFee` is below the forwarding fee: the transfer may not be forwarded, and the mint then has to be completed by someone else.
 - **Not every chain is served.** Circle's Forwarding Service delivers to Ethereum, Optimism, Arbitrum, Base, Polygon, Avalanche, Sonic and Solana, but not to Pharos. For transfers into Pharos the backend leaves `hookData` empty and the mint has to be completed by someone else.
 
 ## Solana deposits
