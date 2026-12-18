@@ -15,8 +15,8 @@
  *
  * The queue rather than the Safe proposal collection, on two counts: it lives on the
  * un-gated `MONGODB_URI` cluster the health-check workflows already pass, whereas the
- * Safe collection sits behind a tunnel those workflows cannot open; and a `queued` row
- * means `scheduleBatch` already executed, while an unsigned proposal may never be.
+ * Safe collection is in the gated `SC_MONGODB_URI` store those workflows cannot reach;
+ * and a `queued` row means `scheduleBatch` already executed, while an unsigned proposal may never be.
  *
  * Every helper below the Mongo wrapper is pure and takes its documents injected, so the
  * decode and grouping logic is unit-testable without a live cluster.

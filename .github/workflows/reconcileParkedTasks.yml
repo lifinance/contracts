@@ -15,9 +15,9 @@
 # - A task whose network is not active in networks.json is reported, never cancelled here: cancelling
 #   requires an operator naming one network (--network X --cancel-deprecated --yes), because
 #   networks.json is temporarily narrowed for pause rehearsals and this job runs unattended.
-# - Loupe-primary: SC_MONGODB_URI (the signing store) is NOT reachable from GitHub Actions (no tunnel),
+# - Loupe-primary: SC_MONGODB_URI (the signing store) is NOT reachable from GitHub Actions (internal network only),
 #   so the job runs in loupe-only mode — a gone facet is marked superseded (executed vs superseded is
-#   an audit label only) and revert-detection is skipped; run locally with tunnel access for the full
+#   an audit label only) and revert-detection is skipped; run locally with internal network access for the full
 #   state machine. RPCs are fetched from MongoDB (fallback: public RPCs from networks.json).
 # - Triggers: weekly cron (Mon 08:00 UTC) + workflow_dispatch (manual). Upstream-only (skips on forks).
 # - Known limitations: needs MONGODB_URI (queue + RPCs) and, because this run applies, a populated

@@ -20,7 +20,7 @@ import '../../utils/loadEnv'
 
 import { defineCommand } from 'citty'
 import { consola } from 'consola'
-import { MongoClient, type Collection } from 'mongodb'
+import type { Collection, MongoClient } from 'mongodb'
 import type { Hex } from 'viem'
 
 import { isEntrypoint } from '../../utils/is-entrypoint'
@@ -41,7 +41,7 @@ import {
   TARGET_STATE_CHECK_ID,
   targetStateCheckResult,
 } from './confirm-check-registry'
-import { assertStoreCredentialsAreEncrypted } from './mongo-store-transport'
+import { connectToSafeStore } from './mongo-store-transport'
 import {
   createPinnedTargetStateReader,
   createTargetStateDeps,
@@ -103,12 +103,7 @@ async function openReadOnlyProposalStore(): Promise<{
   client: MongoClient
   pendingTransactions: Collection<ISafeTxDocument>
 }> {
-  const uri = process.env.SC_MONGODB_URI
-  if (!uri) throw new Error('SC_MONGODB_URI environment variable is required')
-  assertStoreCredentialsAreEncrypted(uri)
-
-  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10_000 })
-  await client.connect()
+  const client = await connectToSafeStore()
   return {
     client,
     pendingTransactions: client
