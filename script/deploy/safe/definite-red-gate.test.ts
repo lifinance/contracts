@@ -512,6 +512,7 @@ describe('gate L: an immutable compared and found different', () => {
     const advisory: ImmutableVerdictStatus[] = [
       'none',
       'verified',
+      'pinned',
       'unpriced',
       'documented',
       'assumed',

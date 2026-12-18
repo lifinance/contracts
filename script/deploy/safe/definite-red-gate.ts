@@ -95,6 +95,7 @@ const IMMUTABLE_VERDICTS_THAT_PROCEED: Readonly<
 > = {
   none: 'proceeds',
   verified: 'proceeds',
+  pinned: 'proceeds',
   unpriced: 'proceeds',
   documented: 'proceeds',
   assumed: 'proceeds',

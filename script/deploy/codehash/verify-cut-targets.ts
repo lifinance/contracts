@@ -575,8 +575,9 @@ export const isPinnedMatch = (target: ITargetVerdict): boolean =>
  *
  * The comparison is of the exact deployed bytes, so immutables are compared
  * along with everything else; what is not checked is that their values are the
- * ones config declares, which the immutables verdict says so a signer
- * acknowledges it.
+ * ones config declares. The immutables verdict says `pinned` rather than
+ * `verified` for that reason: the values are the ones reviewed with the pin on
+ * `main`, not ones graded against config. A MISMATCH never reaches it.
  *
  * @param address - the registered address
  * @param network - the proposal's network
@@ -625,8 +626,8 @@ const judgePinned = async (
     excludedByteCount: 0,
     pricedByteCount: 0,
     immutables: {
-      status: 'documented',
-      detail: `${address}: compared byte for byte against the codehash main pins for ${pinned.label}, so any immutables it holds were compared as bytes; their values were not graded against config.`,
+      status: 'pinned',
+      detail: `${address}: compared byte for byte against the codehash main pins for ${pinned.label}, so any immutables it holds are the ones reviewed with that pin; their values were not graded against config.`,
     },
   }
 }
