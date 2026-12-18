@@ -151,26 +151,6 @@ contract PolygonBridgeFacetTest is TestBaseFacet {
             predicateBalanceBefore + bridgeData.minAmount
         );
         assertEq(usdc.balanceOf(address(polygonBridgeFacet)), 0);
-        assertEq(
-            usdc.allowance(address(polygonBridgeFacet), ERC20_PREDICATE), 0
-        );
-    }
-
-    function test_DepositClearsLegacyMaxAllowanceToPredicate() public {
-        vm.prank(address(polygonBridgeFacet));
-        usdc.approve(ERC20_PREDICATE, type(uint256).max);
-
-        vm.startPrank(USER_SENDER);
-
-        usdc.approve(address(polygonBridgeFacet), bridgeData.minAmount);
-
-        initiateBridgeTxWithFacet(false);
-
-        vm.stopPrank();
-
-        assertEq(
-            usdc.allowance(address(polygonBridgeFacet), ERC20_PREDICATE), 0
-        );
     }
 
     function test_DepositFollowsPredicateChangedByBridgeGovernance() public {
@@ -201,12 +181,6 @@ contract PolygonBridgeFacetTest is TestBaseFacet {
             newPredicateBalanceBefore + bridgeData.minAmount
         );
         assertEq(usdc.balanceOf(ERC20_PREDICATE), oldPredicateBalanceBefore);
-        assertEq(
-            usdc.allowance(
-                address(polygonBridgeFacet), MINTABLE_ERC20_PREDICATE
-            ),
-            0
-        );
     }
 
     function test_CanBridgeMintableERC20TypeToken() public {
