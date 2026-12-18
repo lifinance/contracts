@@ -156,6 +156,23 @@ contract PolygonBridgeFacetTest is TestBaseFacet {
         );
     }
 
+    function test_DepositClearsLegacyMaxAllowanceToPredicate() public {
+        vm.prank(address(polygonBridgeFacet));
+        usdc.approve(ERC20_PREDICATE, type(uint256).max);
+
+        vm.startPrank(USER_SENDER);
+
+        usdc.approve(address(polygonBridgeFacet), bridgeData.minAmount);
+
+        initiateBridgeTxWithFacet(false);
+
+        vm.stopPrank();
+
+        assertEq(
+            usdc.allowance(address(polygonBridgeFacet), ERC20_PREDICATE), 0
+        );
+    }
+
     function test_DepositFollowsPredicateChangedByBridgeGovernance() public {
         address bridgeAdmin = IRootChainManagerAdmin(ROOT_CHAIN_MANAGER)
             .getRoleMember(bytes32(0), 0);

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-only
 pragma solidity ^0.8.17;
 
+import { SafeTransferLib } from "solady/utils/SafeTransferLib.sol";
 import { ILiFi } from "../Interfaces/ILiFi.sol";
 import { IRootChainManager } from "../Interfaces/IRootChainManager.sol";
-import { LibAsset, IERC20 } from "../Libraries/LibAsset.sol";
+import { LibAsset } from "../Libraries/LibAsset.sol";
+import { NullAddrIsNotAValidSpender } from "../Errors/GenericErrors.sol";
 import { ReentrancyGuard } from "../Helpers/ReentrancyGuard.sol";
 import { SwapperV2, LibSwap } from "../Helpers/SwapperV2.sol";
 import { Validatable } from "../Helpers/Validatable.sol";
@@ -15,6 +17,8 @@ import { Validatable } from "../Helpers/Validatable.sol";
 ///      transient within a single transaction.
 /// @custom:version 2.0.0
 contract PolygonBridgeFacet is ILiFi, ReentrancyGuard, SwapperV2, Validatable {
+    using SafeTransferLib for address;
+
     /// Storage ///
 
     /// @notice The contract address of the RootChainManager on the source chain.
@@ -86,17 +90,16 @@ contract PolygonBridgeFacet is ILiFi, ReentrancyGuard, SwapperV2, Validatable {
         } else {
             // Bridge governance can re-point a token's type or a type's predicate at
             // any time, so the spender is resolved in the same transaction as the deposit.
-            // An unmapped token resolves to address(0), which LibAsset rejects.
-            // The approval is exact so no allowance outlives the deposit: a predicate
-            // governance retires later must not keep a standing allowance from the diamond.
             address predicate = ROOT_CHAIN_MANAGER.typeToPredicate(
                 ROOT_CHAIN_MANAGER.tokenToType(_bridgeData.sendingAssetId)
             );
+            if (predicate == address(0)) revert NullAddrIsNotAValidSpender();
 
-            LibAsset.approveERC20(
-                IERC20(_bridgeData.sendingAssetId),
+            // Set (not top up) the allowance to the exact amount the predicate pulls, so
+            // none survives the deposit. This also clears the max allowances v1.0.0 left
+            // to the ERC20 predicate, which a predicate retired later must not keep.
+            _bridgeData.sendingAssetId.safeApproveWithRetry(
                 predicate,
-                _bridgeData.minAmount,
                 _bridgeData.minAmount
             );
 
