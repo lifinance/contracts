@@ -333,6 +333,37 @@ describe('computeSourceClosureHash', () => {
  * (`foundry.toml`: `libs = ["node_modules", "lib"]`), so a direct path into a
  * submodule is a legitimate import form. `src/Facets/EcoFacet.sol` uses one.
  */
+describe('resolveImport — context-scoped remappings', () => {
+  const scoped = parseRemappings(
+    [
+      '@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/',
+      'src/VaultWrapper/:@openzeppelin/contracts/=lib/openzeppelin-contracts-v5/contracts/',
+    ].join('\n')
+  )
+  const specifier = '@openzeppelin/contracts/proxy/beacon/BeaconProxy.sol'
+
+  it('applies the scoped rule to an importer inside the context', () => {
+    expect(
+      resolveImport('src/VaultWrapper/Factory.sol', specifier, scoped)
+        ?.submoduleDir
+    ).toBe('lib/openzeppelin-contracts-v5')
+  })
+
+  it('keeps the global rule for an importer outside the context', () => {
+    expect(
+      resolveImport('src/Facets/Foo.sol', specifier, scoped)?.submoduleDir
+    ).toBe('lib/openzeppelin-contracts')
+  })
+
+  it('prefers a longer context over a longer prefix, matching solc', () => {
+    const competing = parseRemappings('a/b/=global/\nsrc/:a/=scoped/\n')
+
+    expect(resolveImport('src/X.sol', 'a/b/C.sol', competing)?.path).toBe(
+      'scoped/b/C.sol'
+    )
+  })
+})
+
 describe('resolveImport — direct paths rooted at a libs entry', () => {
   const remappings = parseRemappings(
     '@openzeppelin/=lib/openzeppelin-contracts/\nforge-std/=lib/forge-std/src/\n'
