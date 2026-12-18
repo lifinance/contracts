@@ -182,6 +182,11 @@ export interface IStaticCallObservation {
    */
   inOrder?: true
   /**
+   * Set beside `inOrder` when no endpoint answered `eth_simulateV1` and the
+   * batch ran on local forks of them instead.
+   */
+  onLocalFork?: true
+  /**
    * Why the batch could not be simulated in order, on a call whose own
    * `eth_call` reverted. The outcome is then the isolated one.
    */
@@ -302,6 +307,8 @@ export interface IExecutabilityCall {
   simulationDetail?: string
   /** Set when `simulation` comes from the batch simulated in order. */
   inOrder?: true
+  /** Set beside `inOrder` when that run was on local forks of the endpoints. */
+  onLocalFork?: true
   /** Every finding this payload produced. */
   findings: readonly IExecutabilityFinding[]
   outcome: TCallOutcome
@@ -938,6 +945,7 @@ export const evaluateExecutability = (
 
     record.simulation = call.outcome
     if (call.inOrder) record.inOrder = true
+    if (call.onLocalFork) record.onLocalFork = true
 
     if (call.outcome === 'errored') {
       record.outcome = 'unknown'
