@@ -25,12 +25,9 @@ contract DeployScript is DeployScriptBase {
         string memory path = string.concat(root, "/config/polygon.json");
 
         address rootChainManager = _getConfigContractAddress(
-            path, string.concat(".", network, ".rootChainManager")
-        );
-        address erc20Predicate = _getConfigContractAddress(
-            path, string.concat(".", network, ".erc20Predicate")
+            path, string.concat(".rootChainManager.", network)
         );
 
-        return abi.encode(rootChainManager, erc20Predicate);
+        return abi.encode(rootChainManager);
     }
 }
