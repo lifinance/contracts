@@ -313,7 +313,7 @@
     "wrappedNativeAddress": "0xbA876237B0F021A6c6D852d6c26E107997cC5E81",
     "status": "active",
     "type": "mainnet",
-    "rpcUrl": "",
+    "rpcUrl": "https://rpc.elysium.kinetiq.xyz",
     "verificationType": "blockscout",
     "explorerUrl": "https://elysium.kinetiq.xyz/explorer",
     "explorerApiUrl": "https://elysium.kinetiq.xyz/explorer/api",
