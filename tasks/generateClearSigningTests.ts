@@ -637,21 +637,21 @@ export interface IDescriptorFormat {
 }
 
 function isFieldGroup(entry: DescriptorEntry): entry is IFieldGroup {
-  return 'fields' in entry
+  return 'fields' in entry || 'iteration' in entry
 }
 
 /**
  * Throws on a group this generator cannot model.
  *
- * Only bundled groups without a `path` whose members are all shown are
- * supported. A hidden or conditional member would make an element render a
- * varying number of lines, which labelsMatch() cannot count.
+ * Only bundled groups without a `path` or group `label` whose members are all
+ * shown are supported. A hidden or conditional member would make an element
+ * render a varying number of lines, which labelsMatch() cannot count.
  */
 function assertSupportedGroup(group: IFieldGroup): void {
   const raw = group as unknown as Record<string, unknown>
-  if (raw.iteration !== 'bundled' || 'path' in raw)
+  if (raw.iteration !== 'bundled' || 'path' in raw || 'label' in raw)
     throw new Error(
-      `unsupported field group ${JSON.stringify({ path: raw.path, iteration: raw.iteration })}: only "iteration": "bundled" groups without a path are supported`
+      `unsupported field group ${JSON.stringify({ path: raw.path, label: raw.label, iteration: raw.iteration })}: only "iteration": "bundled" groups without a path or label are supported`
     )
   if (!Array.isArray(group.fields) || group.fields.length === 0)
     throw new Error('unsupported field group: a group needs at least one field')

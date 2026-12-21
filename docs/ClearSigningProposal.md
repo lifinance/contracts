@@ -121,7 +121,7 @@ Where a format shows two or more members of one struct array, `bundleStructArray
 }
 ```
 
-The group has no `path`, and each member keeps its full path. The group sits where its first member was. Hidden members (`visible: "never"`) stay outside it, and an array with one shown member is not grouped. Both the generator and `--check` refuse a group member with conditional visibility, a member inside a nested array, and any other kind of group (sequential, or with a `path`). An element of such a group would render a varying number of lines, which the label check cannot count.
+The group has no `path`, and each member keeps its full path. The group sits where its first member was. Hidden members (`visible: "never"`) stay outside it, and an array with one shown member is not grouped. Both the generator and `--check` refuse a group member with conditional visibility, a member inside a nested array, and any other kind of group (sequential, or with a `path` or a group `label`). An element of such a group would render a varying number of lines, which the label check cannot count.
 
 ### Packed / Min variants: `*ERC20Packed`, `*NativePacked`, `*ERC20Min`, `*NativeMin` — excluded
 

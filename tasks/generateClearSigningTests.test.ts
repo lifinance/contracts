@@ -78,7 +78,13 @@ describe('flattenFields', () => {
       { iteration: 'sequential', fields: [INPUT] },
       /only "iteration": "bundled"/,
     ],
+    [
+      'a group with a label',
+      { label: 'Swap Steps', iteration: 'bundled', fields: [INPUT] },
+      /without a path or label/,
+    ],
     ['an empty group', { iteration: 'bundled', fields: [] }, /at least one/],
+    ['a group without fields', { iteration: 'bundled' }, /at least one/],
     [
       'a nested group',
       { iteration: 'bundled', fields: [bundled(INPUT)] },
