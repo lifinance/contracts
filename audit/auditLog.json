@@ -796,6 +796,14 @@
       "auditReportPath": "./audit/reports/2026.11.13_AttestedBridgeFacet(v1.0.0).pdf",
       "auditCommitHash": "54e39d0a9a7e785c662d71dc9bc6b443b41e7f97",
       "finalCommitHash": "532515f6f66e2e9b88326f6900afbb05d618320c"
+    },
+    "audit20261219": {
+      "auditCompletedOn": "19.12.2026",
+      "auditedBy": "Sujith Somraaj (individual security researcher)",
+      "auditorGitHandle": "sujithsomraaj",
+      "auditReportPath": "./audit/reports/2026.12.19_CCTPFacet(v1.0.0).pdf",
+      "auditCommitHash": "f10514841295983edf3f35de2809a7824a08bfc6",
+      "finalCommitHash": "5960918eabebeca62defa90371ed93ef7881f3a7"
     }
   },
   "auditedContracts": {
@@ -855,6 +863,9 @@
     },
     "CBridgeFacetPacked": {
       "1.0.3": ["audit20250508"]
+    },
+    "CCTPFacet": {
+      "1.0.0": ["audit20261219"]
     },
     "CelerCircleBridgeFacet": {
       "1.0.1": ["audit20250508"],

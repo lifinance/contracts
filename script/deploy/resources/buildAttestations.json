@@ -379,6 +379,85 @@
     },
     {
       "key": {
+        "contractName": "CCTPFacet",
+        "sourceId": "src/Facets/CCTPFacet.sol",
+        "version": "1.0.0",
+        "closureHash": "0x00009f0583c5c0b6d60222717b792750fb029d30706ef66f41e6ccc8dbd57b85",
+        "settingsHash": "0x48fde5cb6f411b0f8c9ca1c32f840873d478a053cb4a617a579eae3f3f641c71",
+        "settingsSource": "artifact",
+        "solcVersion": "0.8.29+commit.ab55807c"
+      },
+      "build": {
+        "repo": "contracts",
+        "profile": "default",
+        "hashedSettings": {
+          "evmVersion": "cancun",
+          "libraries": {},
+          "metadata": {
+            "bytecodeHash": "ipfs"
+          },
+          "optimizer": {
+            "enabled": true,
+            "runs": 1000000
+          }
+        }
+      },
+      "maskedHash": "0xc4663a31726778887858585642d51e474e4b3415547f6348937e912ca3ff6383",
+      "lineage": "CCTPFacet@1.0.0 (default: solc 0.8.29, cancun)",
+      "rawByteLength": 12403,
+      "immutableOffsets": [
+        {
+          "start": 206,
+          "length": 32
+        },
+        {
+          "start": 370,
+          "length": 32
+        },
+        {
+          "start": 720,
+          "length": 32
+        },
+        {
+          "start": 985,
+          "length": 32
+        },
+        {
+          "start": 1178,
+          "length": 32
+        },
+        {
+          "start": 1256,
+          "length": 32
+        },
+        {
+          "start": 1970,
+          "length": 32
+        },
+        {
+          "start": 2356,
+          "length": 32
+        },
+        {
+          "start": 5435,
+          "length": 32
+        },
+        {
+          "start": 5477,
+          "length": 32
+        },
+        {
+          "start": 5721,
+          "length": 32
+        },
+        {
+          "start": 5763,
+          "length": 32
+        }
+      ]
+    },
+    {
+      "key": {
         "contractName": "CalldataVerificationFacet",
         "sourceId": "src/Facets/CalldataVerificationFacet.sol",
         "version": "2.0.0",
