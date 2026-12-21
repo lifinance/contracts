@@ -82,7 +82,7 @@ The mapping is **strict-by-default**: a renamed or retyped component, or a token
 
 ### Swap-and-bridge: `swapAndStartBridgeTokensVia<Bridge>`
 
-Adds every swap input (`_swapData.[].fromAmount`, formatted against `_swapData.[].sendingAssetId`) as a separate field, with its `requiresDeposit` flag ("Swap Step Taken From Wallet"): `LibAsset.depositAssets` pulls `fromAmount` from the signer for every entry with `requiresDeposit`, not only the first; a step without it spends what an earlier step produced.
+Adds every swap input (`_swapData.[].fromAmount`, formatted against `_swapData.[].sendingAssetId`) with its `requiresDeposit` flag ("Swap Step Taken From Wallet"): `LibAsset.depositAssets` pulls `fromAmount` from the signer for every entry with `requiresDeposit`, not only the first; a step without it spends what an earlier step produced.
 
 ```json
 {
@@ -92,6 +92,36 @@ Adds every swap input (`_swapData.[].fromAmount`, formatted against `_swapData.[
 ```
 
 The user sees the swap inputs and the minimum bridge output. The sentence does not interpolate the swap inputs — there can be several, and the bridge output is the user-facing commitment.
+
+### Struct arrays: bundled groups
+
+Where a format shows two or more members of one struct array, `bundleStructArrays()` puts them into one group, so the wallet lists each element in turn (Input₁, Taken₁, Input₂, Taken₂) rather than each member in turn (Input₁, Input₂, Taken₁, Taken₂). This applies to `_swapData` and to Squid's `_squidData.sourceCalls`. The registry moved our formats to this layout in [ethereum/clear-signing-erc7730-registry#3240](https://github.com/ethereum/clear-signing-erc7730-registry/pull/3240), and the sync replaces our formats wholesale, so the proposal emits the same layout:
+
+```json
+{
+  "iteration": "bundled",
+  "fields": [
+    {
+      "path": "_swapData.[].fromAmount",
+      "label": "Swap Step Input",
+      "format": "tokenAmount",
+      "params": {
+        "tokenPath": "_swapData.[].sendingAssetId",
+        "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
+      },
+      "visible": "always"
+    },
+    {
+      "path": "_swapData.[].requiresDeposit",
+      "label": "Swap Step Taken From Wallet",
+      "format": "raw",
+      "visible": "always"
+    }
+  ]
+}
+```
+
+The group has no `path`, and each member keeps its full path. The group sits where its first member was. Hidden members (`visible: "never"`) stay outside it, and an array with one shown member is not grouped. Both the generator and `--check` refuse a group member with conditional visibility, a member inside a nested array, and any other kind of group (sequential, or with a `path`). An element of such a group would render a varying number of lines, which the label check cannot count.
 
 ### Packed / Min variants: `*ERC20Packed`, `*NativePacked`, `*ERC20Min`, `*NativeMin` — excluded
 
@@ -114,7 +144,7 @@ The `display.formats` entries carried over from the registry descriptor, re-auth
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SingleV3ERC20ToERC20` / `SingleV3ERC20ToNative`     | `Swap {_swapData.fromAmount} for at least {_minAmountOut} to {_receiver}`                                                                                                                                                                          |
 | `SingleV3NativeToERC20`                              | `Swap {@.value} for at least {_minAmountOut} to {_receiver}`                                                                                                                                                                                       |
-| `MultipleV3ERC20ToERC20` / `MultipleV3ERC20ToNative` | `Swap for at least {_minAmountOut} to {_receiver}` (every deposited input is its own `_swapData.[].fromAmount` field)                                                                                                                              |
+| `MultipleV3ERC20ToERC20` / `MultipleV3ERC20ToNative` | `Swap for at least {_minAmountOut} to {_receiver}` (every swap step shows its own `_swapData.[].fromAmount` and `requiresDeposit`)                                                                                                                              |
 | `MultipleV3NativeToERC20`                            | `Swap {@.value} for at least {_minAmountOut} to {_receiver}`                                                                                                                                                                                       |
 
 `swapTokensGeneric` (the deprecated GenericSwapFacet) has no entry: the sync drops it from the registry as a retired LI.FI function.
@@ -205,7 +235,7 @@ Commit the result here. Existing cases are kept verbatim — they carry real tra
 
 Note what this does **not** do: a descriptor change that alters an **already-covered** format leaves that case's expectation untouched. The generator preserves reviewed expectations rather than guessing at new ones, and it cannot re-render without the reference runner — so that case needs a deliberate pass through the loop above.
 
-`--check --tests` catches the common half of that automatically: for every covered format it compares the descriptor's displayed labels, in order, against the case's `expected.fields[*].label` and fails on a mismatch (a field over an array path, such as `_swapData.[].fromAmount`, renders once per element, so its label may repeat, or be absent for an empty array). It also fails when a version of a `VARIANT_CASES` function has no case for that variant, so a struct change that adds a selector does not silently drop its variant coverage. Both sides are in-repo, so a renamed label fails the PR that renames it rather than the sync after merge. **Value** drift is still unguarded — only the reference runner can say what a field renders to — so a template change that alters a value while keeping its label needs the deliberate pass.
+`--check --tests` catches the common half of that automatically: for every covered format it compares the descriptor's displayed labels, in order, against the case's `expected.fields[*].label` and fails on a mismatch (a field over an array path, such as `_swapData.[].fromAmount`, renders once per element, so its label may repeat, or be absent for an empty array; a bundled group renders all of its labels once per element, so the case must list them element by element). It also fails when a version of a `VARIANT_CASES` function has no case for that variant, so a struct change that adds a selector does not silently drop its variant coverage. Both sides are in-repo, so a renamed label fails the PR that renames it rather than the sync after merge. **Value** drift is still unguarded — only the reference runner can say what a field renders to — so a template change that alters a value while keeping its label needs the deliberate pass.
 
 The registry stores these prettier-formatted at `printWidth: 120`. Prettier keeps an object expanded if its input was, so the generator's indented output must be minified before formatting (`jq -c . file | oxfmt -c <config with printWidth 120> --stdin-filepath file.json`; oxfmt is Prettier-compatible) or the fixture carries a whole-file reformat diff. The sync workflow does this.
 

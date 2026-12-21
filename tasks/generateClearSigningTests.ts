@@ -12,6 +12,7 @@ import {
   toFunctionSelector,
 } from 'viem'
 import { runMain } from '../script/deploy/safe/cli-flags'
+import { isEntrypoint } from '../script/utils/is-entrypoint'
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000'
 
@@ -611,12 +612,71 @@ interface IDescriptorField {
   visible?: string | Record<string, unknown>
 }
 
+/**
+ * Members of one struct array shown element by element: the wallet renders
+ * every field of element 1, then every field of element 2, and so on. The group
+ * has no `path`; each member keeps its full `X.[].member` path.
+ */
+export interface IFieldGroup {
+  iteration: 'bundled'
+  fields: IDescriptorField[]
+}
+
+export type DescriptorEntry = IDescriptorField | IFieldGroup
+
 function isConditional(field: IDescriptorField): boolean {
   return typeof field.visible === 'object'
 }
 
-interface IDescriptorFormat {
-  fields?: IDescriptorField[]
+function isHidden(field: IDescriptorField): boolean {
+  return (field.visible ?? 'always') === 'never'
+}
+
+export interface IDescriptorFormat {
+  fields?: DescriptorEntry[]
+}
+
+function isFieldGroup(entry: DescriptorEntry): entry is IFieldGroup {
+  return 'fields' in entry
+}
+
+/**
+ * Throws on a group this generator cannot model.
+ *
+ * Only bundled groups without a `path` whose members are all shown are
+ * supported. A hidden or conditional member would make an element render a
+ * varying number of lines, which labelsMatch() cannot count.
+ */
+function assertSupportedGroup(group: IFieldGroup): void {
+  const raw = group as unknown as Record<string, unknown>
+  if (raw.iteration !== 'bundled' || 'path' in raw)
+    throw new Error(
+      `unsupported field group ${JSON.stringify({ path: raw.path, iteration: raw.iteration })}: only "iteration": "bundled" groups without a path are supported`
+    )
+  if (!Array.isArray(group.fields) || group.fields.length === 0)
+    throw new Error('unsupported field group: a group needs at least one field')
+  for (const member of group.fields) {
+    if (isFieldGroup(member))
+      throw new Error('unsupported field group: groups cannot be nested')
+    if (isHidden(member) || isConditional(member))
+      throw new Error(
+        `unsupported field group member "${member.label}" (${member.path}): every member of a bundled group must be shown`
+      )
+  }
+}
+
+/** Every field of a format, with the members of each group in place of it. */
+export function flattenFields(format: IDescriptorFormat): IDescriptorField[] {
+  const fields: IDescriptorField[] = []
+  for (const entry of format.fields ?? []) {
+    if (!isFieldGroup(entry)) {
+      fields.push(entry)
+      continue
+    }
+    assertSupportedGroup(entry)
+    fields.push(...entry.fields)
+  }
+  return fields
 }
 
 interface IDescriptorFile {
@@ -803,9 +863,8 @@ function nativeValueFor(
 ): bigint {
   if (overrides.value !== undefined) return overrides.value
 
-  const displaysValue = (format.fields ?? []).some(
-    (field) =>
-      field.path === '@.value' && (field.visible ?? 'always') !== 'never'
+  const displaysValue = flattenFields(format).some(
+    (field) => field.path === '@.value' && !isHidden(field)
   )
 
   return displaysValue ? NATIVE_VALUE : 0n
@@ -1116,7 +1175,7 @@ function resolvePath(
  * tests nothing, so a new displayed component has to be given a value in
  * DISPLAYED_COMPONENT_VALUES (or a template) before it reaches the registry.
  */
-function checkVisibleFields(
+export function checkVisibleFields(
   formats: Record<string, IDescriptorFormat>
 ): string[] {
   const problems: string[] = []
@@ -1128,11 +1187,10 @@ function checkVisibleFields(
       buildArg(input, isSwapVariant, BASE_CASE_OVERRIDES[abiItem.name])
     )
 
-    for (const field of format.fields ?? []) {
+    for (const field of flattenFields(format)) {
       // A conditional field is hidden at its zero value by design; a variant
       // case asserts it where it shows.
-      if ((field.visible ?? 'always') === 'never' || isConditional(field))
-        continue
+      if (isHidden(field) || isConditional(field)) continue
 
       // `@.` paths read the transaction envelope, not calldata. A visible
       // `@.value` is what makes nativeValueFor() encode NATIVE_VALUE, so it is
@@ -1163,33 +1221,62 @@ function checkVisibleFields(
   return problems
 }
 
-/** The labels a format puts on screen, in the order the descriptor lists them. */
+/**
+ * The labels a format puts on screen, in the order the descriptor lists them.
+ * A bundled group reads `(a, b)…`: its labels repeat once per element.
+ */
 function displayedLabels(format: IDescriptorFormat): string[] {
-  return (format.fields ?? [])
-    .filter((field) => (field.visible ?? 'always') !== 'never')
-    .map((field) => field.label)
+  const labels: string[] = []
+  for (const entry of format.fields ?? []) {
+    if (isFieldGroup(entry)) {
+      assertSupportedGroup(entry)
+      labels.push(`(${entry.fields.map((field) => field.label).join(', ')})…`)
+    } else if (!isHidden(entry)) labels.push(entry.label)
+  }
+  return labels
+}
+
+/** The index just past the complete elements of `group` that start at `index`. */
+function skipGroupElements(
+  group: IFieldGroup,
+  asserted: string[],
+  index: number
+): number {
+  assertSupportedGroup(group)
+  const labels = group.fields.map((field) => field.label)
+  let next = index
+  while (labels.every((label, offset) => asserted[next + offset] === label))
+    next += labels.length
+  return next
 }
 
 /**
  * Whether a case's rendered labels match what a format displays.
  *
  * A field whose path iterates an array (`_swapData.[].fromAmount`) renders once
- * per element, so its label may repeat, or be absent for an empty array; every
- * other field renders exactly once.
+ * per element, so its label may repeat, or be absent for an empty array. A
+ * bundled group renders all of its labels once per element, so it matches zero
+ * or more complete runs of them; a partial run is left for the next field to
+ * reject. Every other field renders exactly once.
  */
-function labelsMatch(format: IDescriptorFormat, asserted: string[]): boolean {
-  const displayed = (format.fields ?? []).filter(
-    (field) => (field.visible ?? 'always') !== 'never'
-  )
+export function labelsMatch(
+  format: IDescriptorFormat,
+  asserted: string[]
+): boolean {
   let index = 0
-  for (const field of displayed) {
-    if (asserted[index] !== field.label) {
-      if (isConditional(field) || field.path.includes('.[]')) continue
+  for (const entry of format.fields ?? []) {
+    if (isFieldGroup(entry)) {
+      index = skipGroupElements(entry, asserted, index)
+      continue
+    }
+    if (isHidden(entry)) continue
+    const iterates = entry.path.includes('.[]')
+    if (asserted[index] !== entry.label) {
+      if (isConditional(entry) || iterates) continue
       return false
     }
     index++
-    if (field.path.includes('.[]'))
-      while (asserted[index] === field.label) index++
+    if (iterates) while (asserted[index] === entry.label) index++
   }
   return index === asserted.length
 }
@@ -1457,4 +1544,4 @@ const main = defineCommand({
   },
 })
 
-runMain(main)
+if (isEntrypoint(import.meta.url)) runMain(main)
