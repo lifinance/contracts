@@ -128,6 +128,22 @@ describe('checkVisibleFields', () => {
     expect(problems).toEqual([])
   })
 
+  it('names a format whose group it cannot model, and checks the others', () => {
+    const problems = checkVisibleFields({
+      [SWAP_AND_BRIDGE]: format(bundled(INPUT, HIDDEN_CALL_DATA)),
+      [`startBridgeTokensViaExample(${BRIDGE_DATA})`]: format({
+        path: '_bridgeData.referrer',
+        label: 'Referrer',
+        visible: 'always',
+      }),
+    })
+
+    expect(problems).toEqual([
+      `${SWAP_AND_BRIDGE}: unsupported field group member "Swap Data Call Data" (_swapData.[].callData): every member of a bundled group must be shown`,
+      'startBridgeTokensViaExample: "Referrer" (_bridgeData.referrer) would render as 0x0000000000000000000000000000000000000000',
+    ])
+  })
+
   it('checks the members of a group like any other field', () => {
     const problems = checkVisibleFields({
       [SWAP_AND_BRIDGE]: format(

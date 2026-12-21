@@ -669,6 +669,16 @@ function assertSupportedGroup(group: IFieldGroup): void {
   }
 }
 
+/** Why flattenFields() refuses a format, or null when it accepts it. */
+function unsupportedFields(format: IDescriptorFormat): string | null {
+  try {
+    flattenFields(format)
+    return null
+  } catch (error) {
+    return (error as Error).message
+  }
+}
+
 /** Every field of a format, with the members of each group in place of it. */
 export function flattenFields(format: IDescriptorFormat): IDescriptorField[] {
   const fields: IDescriptorField[] = []
@@ -1185,6 +1195,12 @@ export function checkVisibleFields(
   const problems: string[] = []
 
   for (const [formatKey, format] of Object.entries(formats)) {
+    const unsupported = unsupportedFields(format)
+    if (unsupported) {
+      problems.push(`${formatKey}: ${unsupported}`)
+      continue
+    }
+
     const abiItem = parseAbiItem(`function ${formatKey}`) as AbiFunction
     const isSwapVariant = abiItem.name.startsWith('swapAndStart')
     const args = abiItem.inputs.map((input) =>
@@ -1335,6 +1351,9 @@ function checkCoverage(
       continue
     }
 
+    // checkVisibleFields reports the format; its labels cannot be counted.
+    if (unsupportedFields(format)) continue
+
     const displayed = displayedLabels(format)
     for (const test of tests) {
       // A PENDING case has no rendered labels yet, so there is nothing to drift.
@@ -1471,7 +1490,8 @@ const main = defineCommand({
             'assert. In tasks/generateClearSigningTests.ts: add a struct component to ' +
             'DISPLAYED_COMPONENT_VALUES, a parameter to the templates, an envelope field to ' +
             'buildRawTx(), or — for a path that does not resolve — teach resolvePath() ' +
-            'the shape it walks.'
+            'the shape it walks. An unsupported field group needs flattenFields() and ' +
+            'labelsMatch() taught its shape.'
         )
 
       if (coverageProblems.length)
