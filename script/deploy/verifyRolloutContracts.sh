@@ -68,7 +68,7 @@ function queryRolloutRecords() {
     --format json)
   local EXIT_CODE=$?
   if [[ $EXIT_CODE -ne 0 ]]; then
-    error "$WHAT failed (exit $EXIT_CODE) - check MONGODB_URI and the lifi-connect tunnel" >&2
+    error "$WHAT failed (exit $EXIT_CODE) - check MONGODB_URI" >&2
     return 1
   fi
 

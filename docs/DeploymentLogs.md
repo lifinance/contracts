@@ -120,7 +120,7 @@ forge build
 bun run mongo-logs:audit-tron-constructor-args
 ```
 
-Requires `MONGODB_URI` — the un-gated cluster, so no tunnel is involved. Flags:
+Requires `MONGODB_URI` — the un-gated cluster, so no internal network access is needed. Flags:
 `--env production|staging|all`, `--networks <comma-separated>` (defaults to the Tron
 networks, but any network key works), `--json`, and `--strict`.
 
