@@ -1619,6 +1619,34 @@ describe('a periphery registration main pins as externally built', () => {
     expect(verdict.findings[0]?.detail).toContain('sanitised for display')
   })
 
+  it('never prints a control sequence from the record it names in a mismatch', () => {
+    const hostile = `2.0.0${String.fromCharCode(27)}[2K`
+    const verdict = evaluateCalldataAddresses(
+      {
+        network: 'mainnet',
+        references: [{ ...registration, registeredName: 'Executor' }],
+        pinnedRegistrations: new Set([LEDGER]),
+      },
+      recordIndex(
+        [LEDGER],
+        [
+          {
+            contractName: 'Executor',
+            network: 'mainnet',
+            version: hostile,
+            address: '0x1111111111111111111111111111111111111111',
+            timestamp: '2025-01-01 00:00:00',
+          },
+        ],
+        ['Executor']
+      )
+    )
+
+    expect(verdict.findings[0]?.grade).toBe(AddressGradeEnum.NameMismatch)
+    expect(verdict.findings[0]?.detail).not.toContain(hostile)
+    expect(verdict.findings[0]?.detail).toContain('sanitised for display')
+  })
+
   it('lets the pin decide only once the record was asked about the name', () => {
     const verdict = evaluateCalldataAddresses(
       {

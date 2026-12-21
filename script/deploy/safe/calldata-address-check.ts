@@ -689,9 +689,9 @@ const gradePinnedRegistration = (
         reference.address
       }, which main pins for ${
         input.network
-      } as an externally built contract, but the record currently holds ${
+      } as an externally built contract, but the record currently holds ${printableField(
         entry.address
-      } under that name (${describeEntry(entry)})`,
+      )} under that name (${printableField(describeEntry(entry))})`,
     }
 
   return {
