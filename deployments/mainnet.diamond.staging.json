@@ -128,6 +128,10 @@
       "0xa28ae3C42E0CAA03c8F19dBAa24FD4BCF9e0a5b8": {
         "Name": "M0Facet",
         "Version": "1.0.0"
+      },
+      "0x74d1578C798d7cF49400e56A7ec5cC5F6545b0c9": {
+        "Name": "PolygonBridgeFacet",
+        "Version": "2.0.0"
       }
     },
     "Periphery": {
