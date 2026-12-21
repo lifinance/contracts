@@ -90,6 +90,21 @@ describe('flattenFields', () => {
       /must be shown/,
     ],
     [
+      'a member inside a nested array',
+      {
+        iteration: 'bundled',
+        fields: [
+          INPUT,
+          {
+            path: '_swapData.[].hops.[].pool',
+            label: 'Pool',
+            visible: 'always',
+          },
+        ],
+      },
+      /nested array/,
+    ],
+    [
       'a conditional member',
       {
         iteration: 'bundled',

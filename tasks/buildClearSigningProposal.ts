@@ -1360,12 +1360,9 @@ function structArrayOf(fieldPath: string): string | null {
  * wallet lists every member of element 1, then of element 2, and so on, rather
  * than every element's first member, then every element's second.
  *
- * This is the layout the registry adopted for our formats in
- * ethereum/clear-signing-erc7730-registry#3240; the sync replaces our formats
- * wholesale, so emitting anything else would undo it. A group needs two or
- * more shown members and sits where its first member was; hidden members stay
- * outside it. Returns a new entry and never mutates `entry`, whose fields may be
- * shared with other formats.
+ * A group needs two or more shown members and sits where its first member was;
+ * hidden members stay outside it. Returns a new entry and never mutates
+ * `entry`, whose fields may be shared with other formats.
  *
  * @throws When a group would hold a member with conditional visibility, or a
  *   member inside a nested array: a wallet would render a varying number of

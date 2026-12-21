@@ -662,6 +662,10 @@ function assertSupportedGroup(group: IFieldGroup): void {
       throw new Error(
         `unsupported field group member "${member.label}" (${member.path}): every member of a bundled group must be shown`
       )
+    if (member.path.indexOf('.[]') !== member.path.lastIndexOf('.[]'))
+      throw new Error(
+        `unsupported field group member "${member.label}" (${member.path}): a member inside a nested array renders a varying number of lines per element`
+      )
   }
 }
 
