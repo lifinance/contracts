@@ -727,7 +727,8 @@
         "RelayDepositoryFacet": "latest",
         "StargateFacetV2": "latest",
         "ReceiverStargateV2": "latest",
-        "FraxFacet": "latest"
+        "FraxFacet": "latest",
+        "AttestedBridgeFacet": "latest"
       }
     }
   },
@@ -1722,7 +1723,8 @@
         "PolymerCCTPFacet": "latest",
         "RelayDepositoryFacet": "latest",
         "FraxFacet": "latest",
-        "UnitFacet": "latest"
+        "UnitFacet": "latest",
+        "AttestedBridgeFacet": "latest"
       }
     }
   },
@@ -2222,7 +2224,8 @@
         "TokenWrapper": "latest",
         "LiFiIntentEscrowFacetV2": "latest",
         "ReceiverOIF": "latest",
-        "PolymerCCTPFacet": "latest"
+        "PolymerCCTPFacet": "latest",
+        "AttestedBridgeFacet": "latest"
       }
     }
   },

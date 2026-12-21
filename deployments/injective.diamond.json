@@ -56,6 +56,10 @@
       "0xe99dB2d1D4942C4e1146519314F3d9eBdbc51c8E": {
         "Name": "LiFiIntentEscrowFacetV2",
         "Version": "2.0.0"
+      },
+      "0xc77CE9338a8Bc180930e0a2bd1427DA8202aD314": {
+        "Name": "AttestedBridgeFacet",
+        "Version": "1.0.0"
       }
     },
     "Periphery": {
