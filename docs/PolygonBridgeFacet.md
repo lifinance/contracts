@@ -14,7 +14,7 @@ graph LR;
 
 The facet is configured with the Root Chain Manager address only. For ERC20 deposits it resolves the predicate that will pull the tokens from the Root Chain Manager (`typeToPredicate(tokenToType(token))`) in the same transaction as the deposit, so predicate changes made by Polygon bridge governance and tokens of other types (e.g. MintableERC20) need no redeploy. A token that is not mapped on the bridge resolves to no predicate and the call reverts with `NullAddrIsNotAValidSpender`. Native ETH deposits go through `depositEtherFor` and need no approval.
 
-**Trust assumption:** the approval spender is chosen by Polygon bridge governance through the Root Chain Manager. A compromised or malicious governance could map a token to a predicate it controls, and the next deposit of that token would give that contract an unlimited allowance from the LiFiDiamond. The diamond holds no funds between transactions, so only stray balances are exposed, and those can already be taken in other ways.
+**Trust assumption:** the approval spender is chosen by Polygon bridge governance through the Root Chain Manager. A compromised or malicious governance could map a token to a predicate it controls, and the next deposit of that token would give that contract an unlimited allowance from the LiFiDiamond. Allowances are not revoked, so a predicate that governance later replaces keeps the ones it already has. The diamond holds no funds between transactions, so only stray balances are exposed, and those can already be taken in other ways.
 
 ## Public Methods
 
