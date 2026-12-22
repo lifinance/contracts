@@ -110,7 +110,7 @@ const runScript = (
     }),
   })
   return {
-    exitCode: result.exitCode,
+    exitCode: result.exitCode ?? -1,
     log: `${result.stdout.toString()}${result.stderr.toString()}`,
     outputs: readFileSync(outputFile, 'utf8'),
   }
