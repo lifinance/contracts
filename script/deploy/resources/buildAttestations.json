@@ -2045,8 +2045,8 @@
       "key": {
         "contractName": "PolygonBridgeFacet",
         "sourceId": "src/Facets/PolygonBridgeFacet.sol",
-        "version": "1.0.0",
-        "closureHash": "0x50a7b70c607f40b8c699fb35968a171fd88bd85159612544866c6f57a9580742",
+        "version": "2.0.0",
+        "closureHash": "0x716cd76ef690248772da4b6a328bea3f87449b230bbc29c032d8c1f116449dfb",
         "settingsHash": "0x48fde5cb6f411b0f8c9ca1c32f840873d478a053cb4a617a579eae3f3f641c71",
         "settingsSource": "artifact",
         "solcVersion": "0.8.29+commit.ab55807c"
@@ -2066,24 +2066,24 @@
           }
         }
       },
-      "maskedHash": "0x8a980775cff6a9aae7a9396d36dce951b9c0d932829e5b9d185649786e5c2d7b",
-      "lineage": "PolygonBridgeFacet@1.0.0 (default: solc 0.8.29, cancun)",
-      "rawByteLength": 7403,
+      "maskedHash": "0x77b0157db79ee283ef0d77354f94a35f28d7e994d7cd90cd0fc933a675db592f",
+      "lineage": "PolygonBridgeFacet@2.0.0 (default: solc 0.8.29, cancun)",
+      "rawByteLength": 7507,
       "immutableOffsets": [
         {
-          "start": 1480,
+          "start": 72,
           "length": 32
         },
         {
-          "start": 1649,
+          "start": 1574,
           "length": 32
         },
         {
-          "start": 1768,
+          "start": 1745,
           "length": 32
         },
         {
-          "start": 1951,
+          "start": 1974,
           "length": 32
         }
       ]

@@ -796,6 +796,14 @@
       "auditReportPath": "./audit/reports/2026.11.13_AttestedBridgeFacet(v1.0.0).pdf",
       "auditCommitHash": "54e39d0a9a7e785c662d71dc9bc6b443b41e7f97",
       "finalCommitHash": "532515f6f66e2e9b88326f6900afbb05d618320c"
+    },
+    "audit20261222": {
+      "auditCompletedOn": "22.12.2026",
+      "auditedBy": "Sujith Somraaj (individual security researcher)",
+      "auditorGitHandle": "sujithsomraaj",
+      "auditReportPath": "./audit/reports/2026.12.22_PolygonBridgeFacet(v2.0.0).pdf",
+      "auditCommitHash": "d6e3189f00a94fecc85b61978613c06cc6c62d74",
+      "finalCommitHash": "ccb87367bb7a457f5c26d1fafc4146e1d2c57234"
     }
   },
   "auditedContracts": {
@@ -998,6 +1006,9 @@
       "1.0.0": ["audit20260708"],
       "1.1.0": ["audit20261006"]
     },
+    "IRootChainManager": {
+      "2.0.0": ["audit20261222"]
+    },
     "ISupersetHubPoolManager": {
       "1.1.0": ["audit20260729"]
     },
@@ -1146,7 +1157,8 @@
       "1.0.0": ["audit20250626"]
     },
     "PolygonBridgeFacet": {
-      "1.0.0": ["audit20250508"]
+      "1.0.0": ["audit20250508"],
+      "2.0.0": ["audit20261222"]
     },
     "PolymerCCTPFacet": {
       "1.0.0": ["audit20251201"],
