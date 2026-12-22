@@ -95,6 +95,32 @@
       }
     }
   },
+  "alpen": {
+    "production": {
+      "LiFiDiamond": {
+        "AccessManagerFacet": "latest",
+        "CalldataVerificationFacet": "latest",
+        "DiamondCutFacet": "latest",
+        "DiamondLoupeFacet": "latest",
+        "EmergencyPauseFacet": "latest",
+        "GenericSwapFacetV3": "latest",
+        "LiFiIntentEscrowFacetV2": "latest",
+        "LiFiTimelockController": "latest",
+        "OwnershipFacet": "latest",
+        "PeripheryRegistryFacet": "latest",
+        "WhitelistManagerFacet": "latest",
+        "WithdrawFacet": "latest",
+        "LiFiDiamond": "latest",
+        "ERC20Proxy": "latest",
+        "Executor": "latest",
+        "FeeForwarder": "latest",
+        "OutputValidator": "latest",
+        "Permit2Proxy": "latest",
+        "ReceiverOIF": "latest",
+        "TokenWrapper": "latest"
+      }
+    }
+  },
   "arbitrum": {
     "production": {
       "LiFiDiamond": {
