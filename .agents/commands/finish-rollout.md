@@ -72,8 +72,10 @@ Correlate queue rows to this rollout by **deployed address in the scheduled payl
    Exit codes: `0` ok, `1` real error (stop, report), `2` `MONGODB_URI` missing/unreachable
    (re-run once; still `2` → relay the script's error verbatim and stop, without guessing at
    `.env`).
-3. **Gate**: every target network has a correlated row for each of its addresses from step 1, and every
-   correlated row is `status: "executed"` with `onChainDone: true`. A diamond-called periphery
+3. **Gate**: every target network has ≥1 correlated row, and every correlated row is
+   `status: "executed"` with `onChainDone: true`. In deploy mode each deployed address needs its
+   row; the output doesn't name the matched address, so run step 2 once per address when there
+   are several. A diamond-called periphery
    also has **one** row: its registration and whitelist writes share one `scheduleBatch`.
 4. When the gate fails, branch on the per-row state:
    - row `queued`, `onChainReady: true` → executable now, the cron just hasn't run →

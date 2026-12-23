@@ -42,13 +42,14 @@ A normal session is rooted in `contracts`, but every step in this skill except P
 
    On failure, stop and ask the user to replace the file with the `ln -s` above; never overwrite it yourself.
 
-4. **`cd` into it** for the rest of Phase 0 through Phase 4. All commands below assume the working directory is the `contracts-tron` checkout.
+4. **Run everything from Phase 0b through Phase 4 in it.** Start each shell call with `cd <fork> &&`, as the blocks below do: a `cd` out of the session's checkout does not carry over to the next call.
 
 ## Phase 0b — Preflight: branch, sync, delta
 
 1. **Confirm you're in `contracts-tron`, not `contracts`, and on `main`.**
 
    ```bash
+   cd <fork> || exit 1
    git remote get-url origin | grep -q 'contracts-tron' || { echo "not in contracts-tron — abort"; exit 1; }
    [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || { echo "contracts-tron is not on main — abort"; exit 1; }
    ```
@@ -56,10 +57,11 @@ A normal session is rooted in `contracts`, but every step in this skill except P
 2. **Fast-forward `main`, refresh what the pull leaves stale (`lib/`, `node_modules`, `typechain/`) and check Foundry.** The deploy scripts import the gitignored `typechain/`, so a fresh clone cannot run them without the last command. Stop if any command fails:
 
    ```bash
-   git pull --ff-only origin main
-   git submodule update --init --recursive
-   bun install --frozen-lockfile
-   bash script/utils/verify-foundry-version.sh
+   cd <fork> &&
+   git pull --ff-only origin main &&
+   git submodule update --init --recursive &&
+   bun install --frozen-lockfile &&
+   bash script/utils/verify-foundry-version.sh &&
    bun build:typechain-and-abi
    ```
 
@@ -68,13 +70,13 @@ A normal session is rooted in `contracts`, but every step in this skill except P
 3. **Check the fork is synced for the contract you're about to deploy.** If upstream `contracts:main` has changes to `<Contract>` (or to `LibAsset`/`WithdrawablePeriphery`) not yet in the fork, stop and merge the pending `sync/upstream-YYYY-MM-DD` PR first (or open one) — do not deploy stale code. The scripts need the sync too: a fork whose Phase 3 `deploy-and-register-*.ts` script predates the ticket gate deploys without checking for a ticket and has no `--proposeOnly`. Skip this check for the core-facet path (`deploy-core-facets.ts`): it proposes nothing, so it carries no ticket gate, and `propose-to-safe-tron.ts` refuses the cut proposal without a ticket.
 
    ```bash
-   grep -q assertTicketPresent script/deploy/tron/<script>.ts || { echo "fork scripts predate the ticket gate — merge the upstream sync first"; exit 1; }
+   cd <fork> && grep -q assertTicketPresent script/deploy/tron/<script>.ts || { echo "fork scripts predate the ticket gate — merge the upstream sync first"; exit 1; }
    ```
 
 4. **Verify the `-tron` delta survived the last sync.** After any sync, confirm the bypass branch is still present:
 
    ```bash
-   grep -q "TRON_USDT" src/Libraries/LibAsset.sol || { echo "Tron USDT bypass missing from LibAsset — sync broke the delta"; exit 1; }
+   cd <fork> && grep -q "TRON_USDT" src/Libraries/LibAsset.sol || { echo "Tron USDT bypass missing from LibAsset — sync broke the delta"; exit 1; }
    ```
 
    If missing, the sync merge dropped the fork's delta — resolve before deploying; do not deploy without the bypass on a chain where USDT is effectively all volume.
@@ -100,7 +102,7 @@ Audits are keyed by `ContractName` + `@custom:version`; one version must map to 
 - Redeploying against the same `main` baseline with further Tron-only changes → append a revision (`2.1.3-tron-r2`, `-r3`, ...).
 - Never bump to `2.2.0-tron` unless `main` is actually at `2.2.0` and the fork has synced to that baseline.
 
-Check the repo version before proceeding: `grep -m1 "@custom:version" src/Facets/<Contract>.sol` (or `src/Periphery/...`).
+Check the repo version before proceeding: `cd <fork> && grep -m1 "@custom:version" src/Facets/<Contract>.sol` (or `src/Periphery/...`).
 
 ## Phase 2 — Confirm plan
 
@@ -160,7 +162,7 @@ cd <fork> && PRODUCTION=true SAFE_PROPOSAL_TICKET="EXSC-1234" SAFE_PROPOSAL_REAS
 `forge verify-contract` cannot target Tron. This phase covers production deploys only: a `PRODUCTION=false` run logs to `deployments/<network>.staging.json`, while `verify-tron-contracts.ts` reads `deployments/<network>.json` and flags production records, so for a staging deploy it fails or verifies a stale production address. Skip it there and report the staging deploy as unverified. Run `verify-tron-contracts.ts` from the fork checkout, as in Phase 3: it reads `deployments/<network>.json` from the working directory, which is where Phase 3 wrote the new address, and `--repo-root .` flattens sources from the code that was deployed:
 
 ```bash
-bunx tsx script/deploy/tron/verify-tron-contracts.ts --network <tron|tronshasta> --repo-root . --only <Contract>
+cd <fork> && bunx tsx script/deploy/tron/verify-tron-contracts.ts --network <tron|tronshasta> --repo-root . --only <Contract>
 ```
 
 It is the only Tron path that sets the MongoDB `verified` flag, so a manual Tronscan upload leaves the record unverified. A record that fails to flag ends the run non-zero; re-run that contract. Flags and the browser fallback: `docs/TronFork.md` → "Contract verification (Tronscan)".
@@ -200,5 +202,5 @@ Report: contract + version, network(s), deployed address(es), Tronscan verificat
 
 - No `contracts-tron` checkout and no `gh` access to clone one → stop and ask; never run the TronWeb steps from `contracts` — the `-tron` delta doesn't exist there.
 - Insufficient deployer TRX (Phase 0b dry run) → stop before Phase 3; fund `tronWallets.deployerWallet` (or `devWallet` for `tronshasta`) or rent Energy first.
-- Deployed, but the proposal failed (e.g. no ticket at propose time) → re-run with the ticket set and `--proposeOnly`; never redeploy.
+- Deployed, but the proposal failed (e.g. no ticket at propose time) → set the ticket and re-run only the proposal, never with `--forceRedeploy`: facet scripts take `--proposeOnly`, periphery takes `--registerOnly --only <Contract>`, and a core facet re-runs `propose-to-safe-tron.ts` alone.
 - The dry run logs a network that differs from the plan → stop before Phase 3; `PRODUCTION` is wrong for this run.
