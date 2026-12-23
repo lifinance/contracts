@@ -36,11 +36,12 @@ A normal session is rooted in `contracts`, but every step in this skill except P
 
    ```bash
    MAIN_CHECKOUT="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+   [ -f "$MAIN_CHECKOUT/.env" ] || { echo "$MAIN_CHECKOUT/.env is missing — abort"; exit 1; }
    [ "$(readlink <fork>/.env)" = "$MAIN_CHECKOUT/.env" ] \
      || { echo "<fork>/.env is not a symlink to $MAIN_CHECKOUT/.env — abort"; exit 1; }
    ```
 
-   On failure, stop and ask the user to replace the file with the `ln -s` above; never overwrite it yourself.
+   On failure, stop and ask the user to create the missing file or replace the copy with the `ln -s` above; never overwrite it yourself.
 
 4. **Run everything from Phase 0b through Phase 4 in it.** Start each shell call with `cd <fork> &&`, as the blocks below do: a `cd` out of the session's checkout does not carry over to the next call.
 
