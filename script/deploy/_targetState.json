@@ -62,6 +62,32 @@
       }
     }
   },
+  "alpen": {
+    "production": {
+      "LiFiDiamond": {
+        "AccessManagerFacet": "latest",
+        "CalldataVerificationFacet": "latest",
+        "DiamondCutFacet": "latest",
+        "DiamondLoupeFacet": "latest",
+        "EmergencyPauseFacet": "latest",
+        "GenericSwapFacetV3": "latest",
+        "LiFiIntentEscrowFacetV2": "latest",
+        "LiFiTimelockController": "latest",
+        "OwnershipFacet": "latest",
+        "PeripheryRegistryFacet": "latest",
+        "WhitelistManagerFacet": "latest",
+        "WithdrawFacet": "latest",
+        "LiFiDiamond": "latest",
+        "ERC20Proxy": "latest",
+        "Executor": "latest",
+        "FeeForwarder": "latest",
+        "OutputValidator": "latest",
+        "Permit2Proxy": "latest",
+        "ReceiverOIF": "latest",
+        "TokenWrapper": "latest"
+      }
+    }
+  },
   "arbitrum": {
     "production": {
       "LiFiDiamond": {
@@ -694,7 +720,8 @@
         "RelayDepositoryFacet": "latest",
         "StargateFacetV2": "latest",
         "ReceiverStargateV2": "latest",
-        "FraxFacet": "latest"
+        "FraxFacet": "latest",
+        "AttestedBridgeFacet": "latest"
       }
     }
   },
@@ -1689,7 +1716,8 @@
         "PolymerCCTPFacet": "latest",
         "RelayDepositoryFacet": "latest",
         "FraxFacet": "latest",
-        "UnitFacet": "latest"
+        "UnitFacet": "latest",
+        "AttestedBridgeFacet": "latest"
       }
     }
   },
@@ -2189,7 +2217,8 @@
         "TokenWrapper": "latest",
         "LiFiIntentEscrowFacetV2": "latest",
         "ReceiverOIF": "latest",
-        "PolymerCCTPFacet": "latest"
+        "PolymerCCTPFacet": "latest",
+        "AttestedBridgeFacet": "latest"
       }
     }
   },

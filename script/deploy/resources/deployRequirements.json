@@ -388,13 +388,10 @@
     "configData": {
       "_rootChainManager": {
         "configFileName": "polygon.json",
-        "keyInConfigFile": ".<NETWORK>.rootChainManager",
-        "allowToDeployWithZeroAddress": "false"
-      },
-      "_erc20Predicate": {
-        "configFileName": "polygon.json",
-        "keyInConfigFile": ".<NETWORK>.erc20Predicate",
-        "allowToDeployWithZeroAddress": "false"
+        "keyInConfigFile": ".rootChainManager.<NETWORK>",
+        "allowToDeployWithZeroAddress": "false",
+        "getter": "ROOT_CHAIN_MANAGER",
+        "getterSinceVersion": "2.0.0"
       }
     }
   },

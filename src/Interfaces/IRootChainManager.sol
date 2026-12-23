@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-only
 pragma solidity ^0.8.17;
 
-/// @title Interface for RootChainManager
+/// @title IRootChainManager
+/// @notice Interface for the Polygon PoS bridge RootChainManager
 /// @author LI.FI (https://li.fi)
-/// @custom:version 1.0.0
+/// @custom:version 2.0.0
+/// @dev Shadows RootChainManager from maticnetwork/pos-portal
 interface IRootChainManager {
     /// @notice Move ether from root to child chain, accepts ether transfer
     /// @dev Keep in mind this ether cannot be used to pay gas on child chain
@@ -24,10 +26,17 @@ interface IRootChainManager {
         bytes calldata depositData
     ) external;
 
-    /// @notice Returns child token address for root token
+    /// @notice Returns the token type a root token is mapped to
     /// @param rootToken Root token address
-    /// @return childToken Child token address
-    function rootToChildToken(
+    /// @return tokenType keccak256 of the type name, zero when the token is not mapped
+    function tokenToType(
         address rootToken
-    ) external view returns (address childToken);
+    ) external view returns (bytes32 tokenType);
+
+    /// @notice Returns the predicate that locks tokens of a given type on deposit
+    /// @param tokenType keccak256 of the type name
+    /// @return predicate Predicate address, zero when no predicate is registered
+    function typeToPredicate(
+        bytes32 tokenType
+    ) external view returns (address predicate);
 }

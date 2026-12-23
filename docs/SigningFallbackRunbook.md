@@ -184,9 +184,22 @@ mismatch is not automatically wrong (§8 is the procedure for moving the tag
 deliberately); it means this runbook's §4 and §7 facts were established
 against a different commit and have to be re-checked at the one you have.
 
-**Only the confirm path needs a build.** `bun confirm-safe-tx` runs
+**Call the scripts directly here, not through `bun propose-safe-tx` or
+`bun confirm-safe-tx`.** At the baseline both package scripts first run a wrapper
+for the retired Mongo tunnel, which exits 1 when `SC_MONGODB_URI` is the current
+connection string. Proposing is the command in §5; signing, after the submodule
+step below, is:
+
+```bash
+bun build:typechain-and-abi && bunx tsx ./script/deploy/safe/confirm-safe-tx.ts --network <network>
+```
+
+If the store is unreachable, the baseline's error still names that tunnel. Ignore
+it and check your network access ([Setup.md](Setup.md)).
+
+**Only the confirm path needs a build.** It runs
 `build:typechain-and-abi` (so `forge build src`, so the `lib/` submodules);
-`bun propose-safe-tx` imports nothing from `typechain/` or `out/`. If you are
+`propose-to-safe.ts` imports nothing from `typechain/` or `out/`. If you are
 proposing only, skip the next step.
 
 ```bash
@@ -256,15 +269,15 @@ ceremonies that would have worked, and block them most often.
 
 ## 3. What the environment needs
 
-Both entry points load `.env` themselves, through `script/utils/loadEnv.ts`,
-and `with-safe-tunnel.sh` greps the repo-root `.env` directly, so nothing has
-to be exported into your shell for the scripts to work.
+You need internal network access, and `SC_MONGODB_URI` has to be the current
+connection string ([Setup.md](Setup.md)). Both entry points load `.env`
+themselves through dotenv, so nothing has to be exported into your shell for the
+scripts to work.
 
-**But an export still wins.** `loadEnv.ts` passes `override: false`, so dotenv
-only fills in names that are not already in `process.env`, even with
-`DOTENV_OVERRIDE` exported; `getPrivateKey` then reads `process.env[keyType]`
+**But an export still wins.** The baseline passes dotenv no `override`, so it
+only fills in names that are not already in `process.env`; `getPrivateKey` then reads `process.env[keyType]`
 directly. So a stale value exported earlier in the session silently beats the
-file. dotenv still takes its other options from `DOTENV_*` / `DOTENV_CONFIG_*`
+file. dotenv also takes options from `DOTENV_*` / `DOTENV_CONFIG_*`
 variables — `DOTENV_PATH` loads a different file — so the check below stops on
 any of them. Check all of it, and never print a value:
 
@@ -297,15 +310,10 @@ else
 fi
 ```
 
-**An exported `SC_MONGODB_URI` does more than win — it splits the two halves
-apart.** `with-safe-tunnel.sh` reads the URI by grepping `.env` and never
-consults the environment: it takes the *file's* port as its readiness probe
-and reports the tunnel healthy on that basis, while the script connects to the
-URI in the *environment*. The failure that produces is `✓ Safe Mongo tunnel
-already up` in front of a proposal written somewhere else. If any of the three
-warns above, `unset` it
-and start the ceremony in a fresh shell rather than reasoning about which
-value applies where.
+An exported `SC_MONGODB_URI` is the worst of the three: the proposal is written
+to whatever store the export names, while `.env` looks correct. If any of the
+three warns above, `unset` it and start the ceremony in a fresh shell rather than
+reasoning about which value applies where.
 
 The proposer needs `PRIVATE_KEY_PRODUCTION`; a signer needs
 `SAFE_SIGNER_PRIVATE_KEY` or `PRIVATE_KEY_PRODUCTION`, which are the two
@@ -522,7 +530,7 @@ esac
 # The signer flag is derived from $SIGNER, so the signer you declared is the
 # one the command carries.
 [ "${SIGNER:-}" = "ledger" ] && SIGNFLAGS="--ledger" || SIGNFLAGS=""
-[ "$READY" -eq 1 ] && bun propose-safe-tx --network "$NET" --to <target> \
+[ "$READY" -eq 1 ] && bunx tsx ./script/deploy/safe/propose-to-safe.ts --network "$NET" --to <target> \
   --calldataFile <path> --timelock $SIGNFLAGS
 ```
 
@@ -531,7 +539,7 @@ exactly that value; a hand-typed name here would propose against a network
 nothing verified, which is the one way to hold a green gate and still be wrong.
 
 (Statements rather than `exit 1`, because this is pasted into an interactive
-shell and `exit` would close it — losing the tunnel §3 set up along with it.)
+shell and `exit` would close it, along with the variables the checks set.)
 
 There is no `--ticket` flag: that gate does not exist at the baseline, which
 is what §6's third bullet is about.
@@ -566,7 +574,7 @@ writes down.
 ## 7. Reconcile afterwards
 
 The two filters below are `mongosh` queries against
-`sc_private.pendingTransactions`, through the same tunnel §3 describes.
+`sc_private.pendingTransactions`, over the same network access §3 describes.
 
 **Name the rows.** Every row `main` has written since provenance landed
 carries a provenance block: `buildProposalProvenance` returns one
@@ -700,8 +708,8 @@ to re-establish at the candidate commit, in the order that fails fastest:
    §1's worked example is a gate reached only through `safe-utils.ts`
    (`signTransaction`), and a grep of the two entry points alone would have
    called it sign-only.
-2. The entry points still resolve: `propose-safe-tx` and `confirm-safe-tx` in
-   `package.json`, and `with-safe-tunnel.sh`.
+2. The entry points still resolve: `propose-to-safe.ts` and `confirm-safe-tx.ts`
+   in `script/deploy/safe/`, and `build:typechain-and-abi` in `package.json`.
 3. The `ISafeTxDocument` field diff against `main`, stated — today it is
    `+provenance`, optional.
 4. The `config/networks.json`, `config/global.json` and `deployments/` diffs

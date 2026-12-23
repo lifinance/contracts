@@ -4863,6 +4863,14 @@
               "0x7515fd56": "open((address,uint256,uint256,uint32,uint32,address,uint256[2][],(bytes32,bytes32,uint256,bytes32,uint256,bytes32,bytes,bytes)[]))"
             }
           }
+        ],
+        "alpen": [
+          {
+            "address": "0x00fC00edbe7C003b006f870068c548940000223e",
+            "functions": {
+              "0x7515fd56": "open((address,uint256,uint256,uint32,uint32,address,uint256[2][],(bytes32,bytes32,uint256,bytes32,uint256,bytes32,bytes,bytes)[]))"
+            }
+          }
         ]
       }
     },
@@ -5218,6 +5226,12 @@
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
+          },
+          {
+            "address": "0x80656aa3142a935c25f730ea82de114ef4a57479",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
           }
         ],
         "xlayer": [
@@ -5282,6 +5296,12 @@
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
+          },
+          {
+            "address": "0x302a6e0ce29361cbcc10dede65998283dd8a17ac",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
           }
         ],
         "plasma": [
@@ -5321,6 +5341,22 @@
             "address": "0x7d88c8decbeb73d570cd163ca9a773d767f26317",
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "PolySwap",
+      "key": "polyswap",
+      "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/bridges/polymer.svg",
+      "webUrl": "https://polymerlabs.org",
+      "contracts": {
+        "robinhood": [
+          {
+            "address": "0xa701788e9a0d824d41da7536221c338235e16fd7",
+            "functions": {
+              "0x2213bc0b": "exec(address,address,uint256,address,bytes)"
             }
           }
         ]
@@ -5520,6 +5556,64 @@
           {
             "selector": "0x5d865df2",
             "signature": "validateNativeOutput(uint256,address)"
+          }
+        ]
+      }
+    ],
+    "alpen": [
+      {
+        "name": "FeeForwarder",
+        "address": "0x3Ed692E7DDf2872038E7Eb988d5187bCA0691fAB",
+        "selectors": [
+          {
+            "selector": "0x0e8ae67f",
+            "signature": "forwardNativeFees((address,uint256)[])"
+          },
+          {
+            "selector": "0x332d746b",
+            "signature": "forwardERC20Fees(address,(address,uint256)[])"
+          },
+          {
+            "selector": "0x39db035e",
+            "signature": "forwardERC20FeesShares(address,(address,uint64)[])"
+          }
+        ]
+      },
+      {
+        "name": "TokenWrapper",
+        "address": "0x8D013BB7756578c8d716B68f4Ba5863F980d8890",
+        "selectors": [
+          {
+            "selector": "0x3ccfd60b",
+            "signature": "withdraw()"
+          },
+          {
+            "selector": "0xd0e30db0",
+            "signature": "deposit()"
+          }
+        ]
+      },
+      {
+        "name": "OutputValidator",
+        "address": "0x52F4e1ab32B6Ef78B09E5a0691a8Ea767db854cF",
+        "selectors": [
+          {
+            "selector": "0x27444dab",
+            "signature": "validateERC20Output(address,uint256,address)"
+          },
+          {
+            "selector": "0x5d865df2",
+            "signature": "validateNativeOutput(uint256,address)"
+          }
+        ]
+      },
+      {
+        "name": "Composer",
+        "address": "0xF7941A15Eb64480b30aADc4F279f6eDFa72A1494",
+        "selectors": [
+          {
+            "selector": "0x00a32e6c",
+            "signature": "runVM((uint8,bytes32)[],(bytes[]))"
           }
         ]
       }

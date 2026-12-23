@@ -26,8 +26,8 @@ It still **reads live data** â€” `config/networks.json`, `deployments/*.json` â€
 production **EVM** diamond is covered automatically without editing this script
 ("frozen code, live data").
 
-This isolation is enforced by **Information Security Manager approval**: any change here
-requires review (`.github/workflows/protectSecurityRelevantCode.yml` protects `script/emergency/`).
+This isolation is enforced by **`smart-contract-core` approval**: the `main protection`
+ruleset requires a review from that team on any change under `script/emergency/`.
 
 ## How to change it safely
 

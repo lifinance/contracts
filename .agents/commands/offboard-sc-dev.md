@@ -30,7 +30,7 @@ Order: keys first (blocking), then the changes to who can sign (signer swap, dep
 
 ### Phase 0 — Preflight
 
-Report, don't fix silently: the `--linear` tree exists and is the plan (state the execute-only note); departing person, replacement signer, and which shared wallets they held (rotate all three regardless — they had access to all shared keys); `.env` present, `PRODUCTION` correct, `SEND_PROPOSALS_DIRECTLY_TO_DIAMOND` not `true`; Foundry, `gh auth status`, lifi-connect (MongoDB), Slack MCP. Tell the user it will pause for key generation and Ledger signing so they don't sign by hand ahead of it.
+Report, don't fix silently: the `--linear` tree exists and is the plan (state the execute-only note); departing person, replacement signer, and which shared wallets they held (rotate all three regardless — they had access to all shared keys); `.env` present, `PRODUCTION` correct, `SEND_PROPOSALS_DIRECTLY_TO_DIAMOND` not `true`; Foundry, `gh auth status`, internal network access assumed (Safe MongoDB), Slack MCP. Tell the user it will pause for key generation and Ledger signing so they don't sign by hand ahead of it.
 
 ### Phase 1 — Generate the new wallets (blocking human step)
 

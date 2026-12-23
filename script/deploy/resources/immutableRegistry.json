@@ -289,14 +289,9 @@
     }
   },
   "PolygonBridgeFacet": {
-    "rootChainManager": {
+    "ROOT_CHAIN_MANAGER": {
       "source": "config",
       "configData": "_rootChainManager",
-      "authorityBearing": true
-    },
-    "erc20Predicate": {
-      "source": "config",
-      "configData": "_erc20Predicate",
       "authorityBearing": true
     }
   },

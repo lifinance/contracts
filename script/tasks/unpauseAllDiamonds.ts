@@ -136,6 +136,16 @@ const main = defineCommand({
     // signature per network before failing.
     if (mainnets.length > 0) assertTicketPresent(args.ticket)
 
+    // Opened before Pass 1 sends anything, so an unreachable store stops the run
+    // instead of leaving the testnets unpaused and no mainnet proposal created.
+    const safeStore =
+      mainnets.length > 0
+        ? {
+            privateKey: getPrivateKey('PRIVATE_KEY_PRODUCTION'),
+            ...(await getSafeMongoCollection()),
+          }
+        : undefined
+
     // Pass 1: direct-send networks (testnets always; all networks when staging).
     const failures: { network: string; error: string }[] = []
 
@@ -181,15 +191,13 @@ const main = defineCommand({
       })
     )
 
-    if (mainnets.length === 0) {
+    if (!safeStore) {
       reportOutcome(failures, directSendNetworks.length)
       return
     }
 
-    // Pass 2: production mainnets — propose to Safe. Initialize Safe / Mongo only now.
-    const privateKey = getPrivateKey('PRIVATE_KEY_PRODUCTION')
-    const { client: mongoClient, pendingTransactions } =
-      await getSafeMongoCollection()
+    // Pass 2: production mainnets — propose to Safe.
+    const { privateKey, client: mongoClient, pendingTransactions } = safeStore
 
     await Promise.all(
       mainnets.map(async (network) => {
