@@ -918,7 +918,9 @@ fleet-wide run ends with zero mainnets unpaused and no obvious cause.
   wallet (or the owner). `.github/workflows/diamondEmergencyPause.yml` pauses
   **every** production diamond directly from the PauserWallet EOA via the
   frozen `script/emergency/emergencyPauseBreakGlass.sh`; readiness is verified
-  weekly (`verifyEmergencyPauseReadiness.yml`). The authority this grants is
+  weekly (`verifyEmergencyPauseReadiness.yml`), and
+  `diamondEmergencyPauseDryRun.yml` tests the dispatch and team gate without
+  pausing anything. The authority this grants is
   strictly de-privileging: `pauseDiamond` only redirects existing selectors to
   a reverting fallback and `removeFacet` only removes a registered facet —
   neither can add code, move funds, or change ownership. Governance is not
