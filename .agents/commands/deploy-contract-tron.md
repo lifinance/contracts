@@ -16,19 +16,28 @@ Tron has no Foundry support (no `deployContractToNetworks.sh`, no CREATE3): it u
 
 A normal session is rooted in `contracts`, but every step in this skill except Phase 5 must run from a **`contracts-tron`** working copy — a different clone, not a worktree of this repo (worktrees share one `.git`; forks don't).
 
-1. **Find it.** Check, in order: `$CONTRACTS_TRON_PATH` if set, then a sibling directory next to the current repo root (`../contracts-tron`). Use the first that exists and has `origin` pointing at `lifinance/contracts-tron`.
+1. **Find it.** Check, in order: `$CONTRACTS_TRON_PATH` if set, then `contracts-tron` next to the **main** `contracts` checkout. Resolve that checkout through the shared `.git`, because in a worktree `--show-toplevel` is the worktree itself:
+
+   ```bash
+   MAIN_CHECKOUT="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+   ls -d "$MAIN_CHECKOUT/../contracts-tron"
+   ```
+
+   Use the first that exists and has `origin` pointing at `lifinance/contracts-tron`.
 2. **Clone it if missing.**
 
    ```bash
-   gh repo clone lifinance/contracts-tron ../contracts-tron
-   ln -s "$(git rev-parse --show-toplevel)/.env" ../contracts-tron/.env   # symlink, never copy — reuses this checkout's secrets
+   MAIN_CHECKOUT="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+   gh repo clone lifinance/contracts-tron "$MAIN_CHECKOUT/../contracts-tron"
+   ln -s "$MAIN_CHECKOUT/.env" "$MAIN_CHECKOUT/../contracts-tron/.env"   # symlink, never copy — reuses the main checkout's secrets
    ```
 
-3. **Refuse a stale `.env`.** The fork must read this checkout's `.env` through a symlink; a copy goes stale silently (old keys, old `PRODUCTION`). Run from this checkout:
+3. **Refuse a stale `.env`.** The fork must read the main checkout's `.env` through a symlink; a copy goes stale silently (old keys, old `PRODUCTION`). Run from this checkout (main or worktree):
 
    ```bash
-   [ "$(readlink <fork>/.env)" = "$(git rev-parse --show-toplevel)/.env" ] \
-     || { echo "<fork>/.env is not a symlink to this checkout's .env — abort"; exit 1; }
+   MAIN_CHECKOUT="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+   [ "$(readlink <fork>/.env)" = "$MAIN_CHECKOUT/.env" ] \
+     || { echo "<fork>/.env is not a symlink to $MAIN_CHECKOUT/.env — abort"; exit 1; }
    ```
 
    On failure, stop and ask the user to replace the file with the `ln -s` above; never overwrite it yourself.
@@ -44,10 +53,12 @@ A normal session is rooted in `contracts`, but every step in this skill except P
    [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || { echo "contracts-tron is not on main — abort"; exit 1; }
    ```
 
-2. **Fast-forward `main`, then check Foundry.** Stop if either fails:
+2. **Fast-forward `main`, refresh submodules and dependencies, then check Foundry.** The pull updates neither `lib/` nor `node_modules`. Stop if any command fails:
 
    ```bash
    git pull --ff-only origin main
+   git submodule update --init --recursive
+   bun install --frozen-lockfile
    bash script/utils/verify-foundry-version.sh
    ```
 
@@ -67,15 +78,15 @@ A normal session is rooted in `contracts`, but every step in this skill except P
 
    If missing, the sync merge dropped the fork's delta — resolve before deploying; do not deploy without the bypass on a chain where USDT is effectively all volume.
 
-5. **Dry-run the deploy script** that Phase 3 will run, with the same `PRODUCTION` value. It prompts, so the user runs it (as `! <command>` in this session, or in their own terminal):
+5. **Dry-run the deploy script** that Phase 3 will run, with the same `PRODUCTION` value and the same `--only` / `--forceRedeploy` flags:
 
    ```bash
    cd <fork> && PRODUCTION=<true|false> bunx tsx script/deploy/tron/<script>.ts --dryRun
    ```
 
-   For `deploy-and-register-periphery.ts`, add `--only <Contract>`: without it the script plans every periphery contract.
+   For `deploy-and-register-periphery.ts` and `deploy-core-facets.ts`, `--only <Contract>` is required here: without it they plan every contract they cover.
 
-   It estimates the deploy's Energy and TRX cost and checks the deployer's balance net of delegated Energy, deploying and proposing nothing. When the contract is already recorded, answer **Yes** to "Redeploy? (DRY RUN - will simulate)": **No** skips the estimate. If it reports a shortfall, stop: fund the deployer or rent Energy, then re-run it.
+   It estimates the deploy's Energy and TRX cost and checks the deployer's balance net of delegated Energy, deploying and proposing nothing. A contract it would reuse (Phase 3, "Reuse or redeploy") gets no estimate. If it reports a shortfall, stop: fund the deployer or rent Energy, then re-run it.
 
 ## Phase 1 — Versioning gate
 
@@ -90,7 +101,7 @@ Check the repo version before proceeding: `grep -m1 "@custom:version" src/Facets
 
 ## Phase 2 — Confirm plan
 
-Present: contract + version, the network and the `PRODUCTION` value that selects it (`tron` ⇔ `PRODUCTION=true`, `tronshasta` ⇔ `PRODUCTION=false`), which deploy scripts will run, and the Phase 0b dry-run cost against the deployer's TRX and Energy. Wait for explicit go-ahead — Tron deploys cost real TRX (Energy + Bandwidth), and production deploys go straight onto mainnet with no Safe-proposal buffer for the deploy step itself.
+Present: contract + version, the network and the `PRODUCTION` value that selects it (`tron` ⇔ `PRODUCTION=true`, `tronshasta` ⇔ `PRODUCTION=false`), which deploy scripts will run, and the Phase 0b dry-run cost against the deployer's TRX and Energy. Wait for explicit go-ahead — Tron deploys cost real TRX (Energy + Bandwidth), and production deploys go straight onto mainnet with no Safe-proposal buffer for the deploy step itself. The go-ahead covers the Phase 3 run: `--skipConfirmation` there passes it on to the script.
 
 Before Phase 3, have the user supply the two values every proposal records, and export them in the shell that runs the scripts:
 
@@ -108,29 +119,32 @@ The scripts refuse a run without the ticket before they build or spend TRX (`--d
 ```bash
 export PRODUCTION=true    # tron (mainnet); PRODUCTION=false (tronshasta) only for scripts that support it
 
-# the one for <Contract>:
-bunx tsx script/deploy/tron/deploy-and-register-periphery.ts --only <Contract>
-bunx tsx script/deploy/tron/deploy-and-register-symbiosis-facet.ts
-bunx tsx script/deploy/tron/deploy-and-register-allbridge-facet.ts
-bunx tsx script/deploy/tron/deploy-and-register-near-intents-facet.ts
-bunx tsx script/deploy/tron/deploy-and-register-eco-facet.ts
-bunx tsx script/deploy/tron/deploy-and-register-layerswap-facet.ts   # tron only: exits unless PRODUCTION=true
-bunx tsx script/deploy/tron/deploy-and-register-lifi-intent-escrow-facet-v2.ts
+# the one for <Contract>; production refuses to broadcast without --skipConfirmation, tronshasta ignores it:
+bunx tsx script/deploy/tron/deploy-and-register-periphery.ts --only <Contract> --skipConfirmation
+bunx tsx script/deploy/tron/deploy-and-register-symbiosis-facet.ts --skipConfirmation
+bunx tsx script/deploy/tron/deploy-and-register-allbridge-facet.ts --skipConfirmation
+bunx tsx script/deploy/tron/deploy-and-register-near-intents-facet.ts --skipConfirmation
+bunx tsx script/deploy/tron/deploy-and-register-eco-facet.ts --skipConfirmation
+bunx tsx script/deploy/tron/deploy-and-register-layerswap-facet.ts --skipConfirmation   # tron only: exits unless PRODUCTION=true
+bunx tsx script/deploy/tron/deploy-and-register-lifi-intent-escrow-facet-v2.ts --skipConfirmation
 ```
 
 Each script reads the network config, deploys via `TronContractDeployer` (CREATE-equivalent, not CREATE3 — Tron has no CREATE3 factory support here), estimates Energy/Bandwidth with the devkit's default safety margin, and updates `deployments/tron.json` / `deployments/tron.diamond.json` in the working tree.
 
+**Reuse or redeploy.** The scripts never prompt. A recorded contract is reused when its on-chain runtime code matches this checkout's build in `out/`, and deployed otherwise; the log gives the reason per contract. The comparison ignores constructor arguments, so when only those changed (e.g. a config address), add `--forceRedeploy`. Details: `docs/TronFork.md` → "Running the deployment scripts".
+
 **Never run `register-facets-to-diamond.ts` in a rollout, nor `deploy-core-facets.ts` outside the core-facet case below.** They bootstrap a new diamond the deployer still owns: `register-facets-to-diamond.ts` sends `diamondCut` straight from the deployer, with no ticket and no Safe proposal. On a timelock-owned diamond the cut reverts after the Energy is spent; on one an EOA still owns it changes the diamond outside the multisig flow.
 
-**Core facets (e.g. EmergencyPauseFacet) are the one exception: deploy only.** They have no `deploy-and-register-*` script. Run `deploy-core-facets.ts` and answer **Yes** to "Redeploy?" for `<Contract>` alone, **No** for every other facet and for `LiFiDiamond`. Never follow it with `register-facets-to-diamond.ts`; propose the cut through the Tron Safe + Timelock instead:
+**Core facets (e.g. EmergencyPauseFacet) are the one exception: deploy only.** They have no `deploy-and-register-*` script. Run `deploy-core-facets.ts` with `--only <Contract>`, which leaves every other facet and the recorded `LiFiDiamond` alone. Never follow it with `register-facets-to-diamond.ts`; propose the cut through the Tron Safe + Timelock instead:
 
 ```bash
+bunx tsx script/deploy/tron/deploy-core-facets.ts --only <Contract> --skipConfirmation
 bunx tsx script/deploy/tron/propose-to-safe-tron.ts --to <LiFiDiamond base58> --calldata <diamondCut calldata> --timelock
 ```
 
 `tron` only: `propose-to-safe-tron.ts` has no network flag and always proposes to the `tron` Safe. A `tronshasta` core-facet run stops after the deploy; never run the proposal command for it.
 
-**Already deployed, only the proposal missing** (the propose step failed, or a Safe proposal was deleted): re-run the facet script with `--proposeOnly`. It skips the Redeploy prompt and the balance check, still shows the network confirmation, and proposes the address recorded for the network. It refuses when no address is recorded, when a `tronshasta` address would come from the `tron.json` fallback, and when the runtime code at the address doesn't match this checkout's artifact in `out/` (an older build left in the log, or no code). A failed read refuses with the RPC error; retry it rather than redeploying. Never answer the interactive "Redeploy?" prompt to get there — `Yes` starts another full deploy. Periphery uses `deploy-and-register-periphery.ts --registerOnly --only <Contract>` instead.
+**Already deployed, only the proposal missing** (the propose step failed, or a Safe proposal was deleted): re-run the facet script with `--proposeOnly`. It deploys nothing, skips the balance check, needs no `--skipConfirmation`, and proposes the address recorded for the network. It refuses when no address is recorded, when a `tronshasta` address would come from the `tron.json` fallback, and when the runtime code at the address doesn't match this checkout's artifact in `out/` (an older build left in the log, or no code). A failed read refuses with the RPC error; retry it rather than redeploying. It cannot be combined with `--forceRedeploy`. Periphery uses `deploy-and-register-periphery.ts --registerOnly --only <Contract>` instead.
 
 **The scripts build first.** They deploy the artifact in `out/` but label it with the source file's `@custom:version`, so every script that reads `out/` (the deploy scripts, `register-facets-to-diamond.ts` and `transfer-ownership-to-timelock.ts`) first runs `forge build --skip 'test/**'` with `FOUNDRY_*` overrides removed and `FOUNDRY_PROFILE=default` set, so `[profile.default]` applies even when `.env` names another profile. It then refuses unless every `src/` artifact records the default profile's solc version, EVM version and optimizer runs. A failed build or check stops the run before anything is broadcast.
 
