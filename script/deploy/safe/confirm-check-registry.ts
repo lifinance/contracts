@@ -1058,6 +1058,7 @@ const IMMUTABLE_VERDICT_ORDER: readonly ImmutableVerdictStatus[] = [
   'unpriced',
   'documented',
   'assumed',
+  'pinned',
   'verified',
   'none',
 ]
@@ -1178,6 +1179,21 @@ export const immutablesCheckResult = (
       expected: EVERY_IMMUTABLE_DECLARED,
       actual: `${found.length} address(es) holding an immutable this repo states it derives no expectation for`,
       anchor: 'A-DOCUMENTED',
+      detail,
+    }
+
+  // A pass on `main` rather than on config: the pin, with the constructor
+  // arguments beside it, was reviewed when it merged, and gate K has just shown
+  // the deployed bytes are exactly the pinned ones. `verified` would claim the
+  // values were graded against config, which they were not.
+  if (worst === 'pinned')
+    return {
+      checkId: IMMUTABLES_CHECK_ID,
+      network,
+      status: 'pass',
+      expected: EVERY_IMMUTABLE_DECLARED,
+      actual: `${found.length} address(es) byte-identical to the codehash main pins for them, immutables included`,
+      anchor: 'A-MAIN',
       detail,
     }
 

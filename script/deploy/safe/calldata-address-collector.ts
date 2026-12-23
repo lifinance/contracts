@@ -345,3 +345,54 @@ export const buildDeploymentIndex = (
         queriedNames: [...queriedNames],
         entries: records,
       }
+
+/**
+ * The periphery registrations in a proposal whose address `main` pins for its
+ * network as an externally built contract.
+ *
+ * Only registrations are asked about: a facet or `_init` is code this repo
+ * builds, so the pin path never accounts for one. A failed pin read is warned
+ * about and answered with nothing pinned, which leaves each registration graded
+ * against the record as it would be without pins — the report stays report-only
+ * either way, and gate K reports the same failure on its own row.
+ *
+ * @param references - what `collectAddressReferences` recovered
+ * @param network - the network the proposal executes on
+ * @param pinnedCodehashFor - the pin lookup gate K uses, read at `origin/main`
+ * @param warn - where a failed read is reported
+ * @returns The pinned registration addresses, lowercase
+ */
+export const resolvePinnedRegistrations = async (
+  references: readonly IAddressReference[],
+  network: string,
+  pinnedCodehashFor: (address: string, network: string) => Promise<unknown>,
+  warn: (message: string) => void
+): Promise<ReadonlySet<string>> => {
+  const registered = [
+    ...new Set(
+      references
+        .filter(
+          (reference) =>
+            reference.role === AddressRoleEnum.PeripheryRegistration
+        )
+        .map((reference) => reference.address.trim().toLowerCase())
+        .filter((address) => address !== ZERO_ADDRESS)
+    ),
+  ]
+  try {
+    const pinned = await Promise.all(
+      registered.map(
+        async (address) =>
+          (await pinnedCodehashFor(address, network)) !== undefined
+      )
+    )
+    return new Set(registered.filter((_, at) => pinned[at]))
+  } catch (error) {
+    warn(
+      `the codehashes main pins could not be read, so no registration is graded as pinned: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    )
+    return new Set()
+  }
+}

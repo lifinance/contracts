@@ -1501,3 +1501,183 @@ describe('periphery registrations are graded against the name the record holds',
     expect(verdict.findings[0]?.grade).toBe(AddressGradeEnum.Resolved)
   })
 })
+
+describe('a periphery registration main pins as externally built', () => {
+  /** `BridgeCommitmentLedger` on mainnet, as the pin file carries it. */
+  const LEDGER = '0x5A4966A80B95D867Ee5804FF84b8b75f260D9282'
+  const registration: IAddressReference = {
+    address: LEDGER,
+    role: AddressRoleEnum.PeripheryRegistration,
+    path: 'call[0].registerPeripheryContract[0]',
+    registeredName: 'BridgeAttester',
+  }
+  // The record has no entry for an external contract: this repo did not deploy it.
+  const index = recordIndex([LEDGER], [], ['BridgeAttester'])
+
+  it('grades the registration pinned rather than refusing it', () => {
+    const verdict = evaluateCalldataAddresses(
+      {
+        network: 'mainnet',
+        references: [registration],
+        pinnedRegistrations: new Set([LEDGER]),
+      },
+      index
+    )
+
+    expect(verdict.refuses).toBe(false)
+    expect(verdict.error).toBe(false)
+    expect(verdict.findings[0]?.grade).toBe(AddressGradeEnum.Pinned)
+    expect(verdict.findings[0]?.detail).toContain('pinned on main for mainnet')
+    expect(verdict.findings[0]?.detail).toContain('gate K')
+
+    const rendered = renderCalldataAddresses(verdict).join('\n')
+    expect(rendered).not.toContain('REFUSED')
+    expect(rendered).toContain('pinned on main for mainnet')
+    expect(rendered).toContain('0 of 1 calldata addresses resolved')
+    expect(rendered).toContain('1 more are pinned on main')
+  })
+
+  it('matches the pinned address whatever its case', () => {
+    const verdict = evaluateCalldataAddresses(
+      {
+        network: 'mainnet',
+        references: [{ ...registration, address: LEDGER.toLowerCase() }],
+        pinnedRegistrations: new Set([
+          LEDGER.toUpperCase().replace('0X', '0x'),
+        ]),
+      },
+      index
+    )
+
+    expect(verdict.findings[0]?.grade).toBe(AddressGradeEnum.Pinned)
+  })
+
+  it('still refuses a registration nothing is pinned for', () => {
+    for (const pinnedRegistrations of [undefined, new Set<string>()]) {
+      const verdict = evaluateCalldataAddresses(
+        {
+          network: 'mainnet',
+          references: [registration],
+          ...(pinnedRegistrations ? { pinnedRegistrations } : {}),
+        },
+        index
+      )
+
+      expect(verdict.refuses).toBe(true)
+      expect(verdict.findings[0]?.grade).toBe(AddressGradeEnum.Unknown)
+      expect(renderCalldataAddresses(verdict).join('\n')).toContain('REFUSED')
+    }
+  })
+
+  it('refuses a pinned address registered over a name the record holds elsewhere', () => {
+    // The pin names a contract, not its registry slot: binding the ledger to
+    // a slot our own deployment holds would move that slot, and gates K and L
+    // judge the bytes only.
+    const EXECUTOR = '0x1111111111111111111111111111111111111111'
+    const verdict = evaluateCalldataAddresses(
+      {
+        network: 'mainnet',
+        references: [{ ...registration, registeredName: 'Executor' }],
+        pinnedRegistrations: new Set([LEDGER]),
+      },
+      recordIndex(
+        [LEDGER],
+        [
+          {
+            contractName: 'Executor',
+            network: 'mainnet',
+            version: '2.0.0',
+            address: EXECUTOR,
+            timestamp: '2025-01-01 00:00:00',
+          },
+        ],
+        ['Executor']
+      )
+    )
+
+    expect(verdict.refuses).toBe(true)
+    expect(verdict.findings[0]?.grade).toBe(AddressGradeEnum.NameMismatch)
+    expect(verdict.findings[0]?.detail).toContain(EXECUTOR)
+    expect(renderCalldataAddresses(verdict).join('\n')).toContain('REFUSED')
+  })
+
+  it('never prints a control sequence from the registered name', () => {
+    const hostile = `BridgeAttester${String.fromCharCode(27)}[2K`
+    const verdict = evaluateCalldataAddresses(
+      {
+        network: 'mainnet',
+        references: [{ ...registration, registeredName: hostile }],
+        pinnedRegistrations: new Set([LEDGER]),
+      },
+      recordIndex([LEDGER], [], [hostile])
+    )
+
+    expect(verdict.findings[0]?.grade).toBe(AddressGradeEnum.Pinned)
+    // The sanitiser adds its own coloured notice, so the raw sequence is what
+    // must be gone, not every escape byte.
+    expect(verdict.findings[0]?.detail).not.toContain(hostile)
+    expect(verdict.findings[0]?.detail).toContain('sanitised for display')
+  })
+
+  it('never prints a control sequence from the record it names in a mismatch', () => {
+    const hostile = `2.0.0${String.fromCharCode(27)}[2K`
+    const verdict = evaluateCalldataAddresses(
+      {
+        network: 'mainnet',
+        references: [{ ...registration, registeredName: 'Executor' }],
+        pinnedRegistrations: new Set([LEDGER]),
+      },
+      recordIndex(
+        [LEDGER],
+        [
+          {
+            contractName: 'Executor',
+            network: 'mainnet',
+            version: hostile,
+            address: '0x1111111111111111111111111111111111111111',
+            timestamp: '2025-01-01 00:00:00',
+          },
+        ],
+        ['Executor']
+      )
+    )
+
+    expect(verdict.findings[0]?.grade).toBe(AddressGradeEnum.NameMismatch)
+    expect(verdict.findings[0]?.detail).not.toContain(hostile)
+    expect(verdict.findings[0]?.detail).toContain('sanitised for display')
+  })
+
+  it('lets the pin decide only once the record was asked about the name', () => {
+    const verdict = evaluateCalldataAddresses(
+      {
+        network: 'mainnet',
+        references: [registration],
+        pinnedRegistrations: new Set([LEDGER]),
+      },
+      recordIndex([LEDGER], [])
+    )
+
+    expect(verdict.findings[0]?.grade).not.toBe(AddressGradeEnum.Pinned)
+    expect(verdict.refuses).toBe(true)
+  })
+
+  it('never lets a pin account for a facet cut or an _init target', () => {
+    for (const role of [
+      AddressRoleEnum.FacetAdd,
+      AddressRoleEnum.FacetReplace,
+      AddressRoleEnum.CutInit,
+    ]) {
+      const verdict = evaluateCalldataAddresses(
+        {
+          network: 'mainnet',
+          references: [{ address: LEDGER, role, path: 'call[0].cuts[0]' }],
+          pinnedRegistrations: new Set([LEDGER]),
+        },
+        index
+      )
+
+      expect(verdict.refuses).toBe(true)
+      expect(verdict.findings[0]?.grade).toBe(AddressGradeEnum.Unknown)
+    }
+  })
+})

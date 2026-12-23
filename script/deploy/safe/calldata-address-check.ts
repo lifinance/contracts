@@ -18,6 +18,8 @@
 
 import { ZERO_ADDRESS } from '../shared/constants'
 
+import { printableField } from './printable-field'
+
 /**
  * Where a set of deployment entries came from. Only `DeploymentRecord` may
  * decide a verdict; the other two are named rather than merely absent so that
@@ -82,6 +84,13 @@ export enum AddressGradeEnum {
   IllegalZero = 'illegal-zero',
   /** The zero address in a role where it is a legal value. */
   NotApplicable = 'not-applicable',
+  /**
+   * A periphery registration of an externally built contract that `main` pins
+   * for this network, under a name the record holds no other address for. The
+   * record has no entry for the address by design — this repo did not deploy
+   * it — and gate K grades its code against the pin.
+   */
+  Pinned = 'pinned',
 }
 
 /** One deployment the record holds. */
@@ -195,6 +204,14 @@ export interface ICalldataAddressInput {
    * this check's whole verdict rests on.
    */
   expectations?: ReadonlyMap<string, IExpectedIdentity>
+  /**
+   * Addresses, any case, that the external-codehash pin file on `main` pins for
+   * `network`. Consulted for periphery registrations only: a facet or `_init`
+   * is code this repo builds, so the record must account for it. Resolved by
+   * the caller, because the file is read at `origin/main` and this module is
+   * pure.
+   */
+  pinnedRegistrations?: ReadonlySet<string>
   /**
    * Identifiers of calls the extractor could not read all the way through
    * (`collectInstalledFacetAddresses`'s `undecodable`). Any entry here makes the
@@ -623,6 +640,67 @@ const describeLegalZero = (
   } under that name (${describeEntry(entry)})`
 }
 
+/**
+ * Grades a periphery registration of an address `main` pins for the proposal's
+ * network.
+ *
+ * The pin names a contract, not the registry slot it belongs in, so the name
+ * the call binds is checked against the record instead: when the record
+ * currently holds another address under that name, the call would move the
+ * slot to an external contract, and that is refused as it is without a pin.
+ *
+ * @param reference - the reference being graded
+ * @param address - its address, lowercase
+ * @param input - carries the network's pinned addresses
+ * @param index - the entries and the names they were fetched for
+ * @returns The finding, or undefined when the pin does not decide it
+ */
+const gradePinnedRegistration = (
+  reference: IAddressReference,
+  address: string,
+  input: ICalldataAddressInput,
+  index: IDeploymentIndex
+): IAddressFinding | undefined => {
+  const name = reference.registeredName
+  if (
+    reference.role !== AddressRoleEnum.PeripheryRegistration ||
+    name === undefined ||
+    !(index.queriedNames ?? []).includes(name) ||
+    ![...(input.pinnedRegistrations ?? [])].some(
+      (pinned) => pinned.trim().toLowerCase() === address
+    )
+  )
+    return undefined
+
+  const { entry, undecided } = currentUnderName(
+    index.entries,
+    name,
+    input.network
+  )
+  if (undecided !== undefined) return undefined
+
+  const base = { reference, candidates: [] as IDeploymentIndexEntry[] }
+  const shown = printableField(name)
+  if (entry !== undefined && entry.address.trim().toLowerCase() !== address)
+    return {
+      ...base,
+      grade: AddressGradeEnum.NameMismatch,
+      detail: `${reference.path} registers "${shown}" as ${
+        reference.address
+      }, which main pins for ${
+        input.network
+      } as an externally built contract, but the record currently holds ${printableField(
+        entry.address
+      )} under that name (${printableField(describeEntry(entry))})`,
+    }
+
+  return {
+    ...base,
+    grade: AddressGradeEnum.Pinned,
+    detail: `${reference.path} registers "${shown}" as ${reference.address}, which is pinned on main for ${input.network} as an externally built contract; its code is graded by gate K`,
+  }
+}
+
 const gradeReference = (
   reference: IAddressReference,
   input: ICalldataAddressInput,
@@ -657,6 +735,9 @@ const gradeReference = (
           grade: AddressGradeEnum.IllegalZero,
           detail: `${reference.path} is the zero address in role ${reference.role}, which has to name a deployed contract`,
         }
+
+  const pinned = gradePinnedRegistration(reference, address, input, index)
+  if (pinned !== undefined) return { ...pinned, expected }
 
   if (!index.queried.some((q) => q.trim().toLowerCase() === address))
     return {
@@ -943,16 +1024,17 @@ export const renderCalldataAddresses = (
       finding.reference.role === AddressRoleEnum.PeripheryRegistration
     )
       lines.push(`${WARN} ${finding.detail}`)
-    // The two grades that reach the signer through no other path. A tally is
+    // The three grades that reach the signer through no other path. A tally is
     // not a statement about an address: "3 of 3 resolved" names neither which
     // three nor what each was required to be, so a signer who wants to check
     // one of them against the proposal has nothing to compare. Every other
     // grade is already spoken for — by `errors` above, by `warnings` below, or
-    // by the refusal — so listing these two adds a line per address without
+    // by the refusal — so listing these three adds a line per address without
     // printing any of them twice.
     else if (
       finding.grade === AddressGradeEnum.Resolved ||
-      finding.grade === AddressGradeEnum.NotApplicable
+      finding.grade === AddressGradeEnum.NotApplicable ||
+      finding.grade === AddressGradeEnum.Pinned
     )
       lines.push(`${VERIFIED} ${finding.detail}`)
 
@@ -982,8 +1064,15 @@ export const renderCalldataAddresses = (
       const resolved = lookedUp.filter(
         (finding) => finding.grade === AddressGradeEnum.Resolved
       ).length
+      const pinned = lookedUp.filter(
+        (finding) => finding.grade === AddressGradeEnum.Pinned
+      ).length
       lines.push(
-        `${OK} ${resolved} of ${lookedUp.length} calldata addresses resolved to the deployment record with the expected name and version.`
+        `${OK} ${resolved} of ${lookedUp.length} calldata addresses resolved to the deployment record with the expected name and version${
+          pinned > 0
+            ? `; ${pinned} more are pinned on main as externally built contracts, their code graded by gate K`
+            : ''
+        }.`
       )
     }
   }

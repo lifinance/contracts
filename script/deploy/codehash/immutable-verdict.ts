@@ -31,11 +31,16 @@ import { IMMUTABLE_SIMULATOR_ADDRESS } from './zk-immutables'
  *   reason. A reviewed gap, not an unnoticed one.
  * - `assumed` — every value was read from a trusted source and agrees, but the
  *   slot-to-name mapping is not one the compiler confirmed.
+ * - `pinned` — an externally built contract whose whole runtime code, its
+ *   immutables included, is byte-identical to the codehash `main` pins for it.
+ *   The values were reviewed when the pin was (its constructor arguments sit
+ *   beside it), not graded against config, which is why this is not `verified`.
  * - `unreadable` — nothing about the values could be established.
  */
 export type ImmutableVerdictStatus =
   | 'none'
   | 'verified'
+  | 'pinned'
   | 'disagrees'
   | 'unpriced'
   | 'documented'

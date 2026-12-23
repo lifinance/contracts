@@ -2610,6 +2610,55 @@ describe('immutablesCheckResult', () => {
     expect(result.detail).toContain('deployment log')
   })
 
+  it('passes a registration byte-identical to its pin on main, anchored on main', () => {
+    const result = immutablesCheckResult(
+      target({
+        status: 'pinned',
+        detail: 'compared byte for byte against the codehash main pins',
+      }),
+      NETWORK
+    )
+
+    expect(result.status).toBe('pass')
+    expect(result.anchor).toBe('A-MAIN')
+    // Not the config-graded wording: the values were reviewed with the pin.
+    expect(result.actual).not.toContain('values this repo declares')
+    expect(result.detail).toContain('main pins')
+  })
+
+  it('lets a pinned registration answer for neither a stated gap nor a verified facet', () => {
+    const at = (
+      address: string,
+      status: 'pinned' | 'documented' | 'verified'
+    ): ITargetVerdict => ({
+      address,
+      verdict: 'MATCH',
+      reason: 'ok',
+      matchedLineages: ['lineage-1'],
+      excludedByteCount: 0,
+      pricedByteCount: 0,
+      immutables: { status, detail: status },
+    })
+    const F1 = '0x00000000000000000000000000000000000000f1'
+    const F2 = '0x00000000000000000000000000000000000000f2'
+
+    const withGap = immutablesCheckResult(
+      codehashGate({ targets: [at(F1, 'pinned'), at(F2, 'documented')] }),
+      NETWORK
+    )
+    expect(withGap.status).toBe('needs-ack')
+    expect(withGap.anchor).toBe('A-DOCUMENTED')
+
+    // A verified facet is more established than a pin, so the pin is what the
+    // row reports.
+    const withVerified = immutablesCheckResult(
+      codehashGate({ targets: [at(F1, 'pinned'), at(F2, 'verified')] }),
+      NETWORK
+    )
+    expect(withVerified.status).toBe('pass')
+    expect(withVerified.anchor).toBe('A-MAIN')
+  })
+
   it('keeps a slot nobody declared blocking, even beside a stated gap', () => {
     const result = immutablesCheckResult(
       codehashGate({
