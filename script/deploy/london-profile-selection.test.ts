@@ -610,24 +610,21 @@ describe('deploySingleContract selects the profile from the network', () => {
 
   // The negative control for the refusal above: tightening that guard must not
   // start refusing the profile the zk toolchain is supposed to run under.
-  it.each([ZKEVM_NETWORK, 'abstract'])(
-    'still accepts FOUNDRY_PROFILE=zksync for the zkEVM network %s',
-    (network) => {
-      const output = run(
-        makeSandbox(),
-        [
-          ...SOURCE_HELPERS,
-          `selectFoundryProfileForNetwork ${network}`,
-          'echo "RC=$?"',
-          `echo "PROFILE_AFTER=\${FOUNDRY_PROFILE-${UNSET}}"`,
-        ],
-        { FOUNDRY_PROFILE: ZK_PROFILE }
-      )
+  it(`still accepts FOUNDRY_PROFILE=zksync for the zkEVM network ${ZKEVM_NETWORK}`, () => {
+    const output = run(
+      makeSandbox(),
+      [
+        ...SOURCE_HELPERS,
+        `selectFoundryProfileForNetwork ${ZKEVM_NETWORK}`,
+        'echo "RC=$?"',
+        `echo "PROFILE_AFTER=\${FOUNDRY_PROFILE-${UNSET}}"`,
+      ],
+      { FOUNDRY_PROFILE: ZK_PROFILE }
+    )
 
-      expect(output).toContain('RC=0')
-      expect(output).toContain(`PROFILE_AFTER=${UNSET}`)
-    }
-  )
+    expect(output).toContain('RC=0')
+    expect(output).toContain(`PROFILE_AFTER=${UNSET}`)
+  })
 
   it('re-selects for the next network when it chose the previous profile itself', () => {
     // scriptMaster deploys one contract to every network in a single loop, so

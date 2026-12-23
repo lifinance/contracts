@@ -244,12 +244,12 @@ describe('layer 2 across the deployments this repo records', () => {
     const slotted = graded(
       'AcrossFacetV4',
       'SPOKEPOOL',
-      'abstract',
+      'apechain',
       `0x${'0'.repeat(40)}`
     )
 
     expect(slotted?.status).toBe('unpriceable')
-    expect(slotted?.detail).toMatch(/has no value for abstract/u)
+    expect(slotted?.detail).toMatch(/has no value for apechain/u)
   })
 
   it('compares against the address config carries, zero allowance or not', () => {
