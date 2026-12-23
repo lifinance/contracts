@@ -579,3 +579,27 @@ describe('colour survives a wrap', () => {
     ).toEqual([])
   })
 })
+
+describe('a call simulated in order', () => {
+  it('says the endpoints ran it in order', () => {
+    const text = stripAnsi(
+      executabilityPanel(verdict({ calls: [call({ inOrder: true })] })).join(
+        ' '
+      )
+    )
+
+    expect(text).toContain(
+      'simulated in order after the calls before it (eth_simulateV1): succeeded'
+    )
+  })
+
+  it('says when a local fork ran it in order', () => {
+    const text = stripAnsi(
+      executabilityPanel(
+        verdict({ calls: [call({ inOrder: true, onLocalFork: true })] })
+      ).join(' ')
+    )
+
+    expect(text).toContain('(eth_simulateV1 on a local anvil fork): succeeded')
+  })
+})

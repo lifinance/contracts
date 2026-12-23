@@ -89,18 +89,35 @@ export interface IExecutabilityChainReader {
    * `eth_simulateV1` of a batch's calls in the order the timelock executes
    * them, so each call sees what the calls before it changed.
    */
-  simulateInOrder?: (
-    calls: readonly { from: Address; to: Address; data: Hex }[]
-  ) => Promise<TInOrderSimulation>
+  simulateInOrder?: TSimulateInOrder
 }
 
 /** One outcome per call, in order, or why no endpoint could simulate them. */
 export type TInOrderSimulation =
   | {
       kind: 'simulated'
-      outcomes: Pick<IStaticCallObservation, 'outcome' | 'revertReason'>[]
+      outcomes: Pick<
+        IStaticCallObservation,
+        'outcome' | 'revertReason' | 'errorReason'
+      >[]
+      /** Set when the outcomes come from local forks rather than the endpoints. */
+      onLocalFork?: true
     }
-  | { kind: 'unavailable'; reason: string }
+  | {
+      kind: 'unavailable'
+      reason: string
+      /**
+       * Set when the endpoint did run the batch but its answer cannot be graded
+       * (a silent failure, too few results). A local fork must not stand in
+       * for an endpoint that ran it, since the fork could pass what it failed.
+       */
+      ran?: true
+    }
+
+/** Simulates a batch's calls in the order the timelock executes them. */
+export type TSimulateInOrder = (
+  calls: readonly { from: Address; to: Address; data: Hex }[]
+) => Promise<TInOrderSimulation>
 
 /** The proposal this collector is about. */
 export interface ICollectExecutabilityInput {
@@ -327,7 +344,13 @@ const simulateBatchInOrder = async (
     const outcome = sequence.outcomes[index]
     return outcome === undefined
       ? result
-      : { path: result.path, from: result.from, ...outcome, inOrder: true }
+      : {
+          path: result.path,
+          from: result.from,
+          ...outcome,
+          inOrder: true,
+          ...(sequence.onLocalFork ? { onLocalFork: true } : {}),
+        }
   })
 
   return { ...staticCalls, results }
@@ -810,11 +833,16 @@ export const summariseRpcError = (message: string): string => {
  * would abort the collection and lose the reads that did land.
  *
  * @param client - A viem public client pointed at the network's endpoint.
+ * @param simulators - One client per endpoint, each asked on its own.
+ * @param simulateOnLocalFork - Runs the batch in order on local forks, asked
+ * only when no endpoint answers `eth_simulateV1`; absent where forking is not
+ * supported.
  * @returns Reads backed by that endpoint.
  */
 export const createExecutabilityChainReader = (
   client: PublicClient,
-  simulators: readonly PublicClient[] = [client]
+  simulators: readonly PublicClient[] = [client],
+  simulateOnLocalFork?: TSimulateInOrder
 ): IExecutabilityChainReader => ({
   hasCode: async (address) => {
     try {
@@ -894,40 +922,73 @@ export const createExecutabilityChainReader = (
     }
   },
   simulateInOrder: async (calls) => {
-    // Every endpoint is asked, and a revert from any of them wins, as it does
-    // for an isolated eth_call: this result can clear a revert, so a single
-    // stale or permissive endpoint must not be the one that clears it.
-    let lastError: string | undefined
-    let merged: TInOrderSimulation | undefined
+    const answers: TInOrderSimulation[] = []
+    for (const simulator of simulators)
+      answers.push(await simulateOn(simulator, calls))
+    const merged = mergeInOrder(
+      answers,
+      'no endpoint was available to simulate the batch in order'
+    )
+    const endpointRanIt = answers.some(
+      (answer) => answer.kind === 'unavailable' && answer.ran
+    )
+    if (
+      merged.kind === 'simulated' ||
+      endpointRanIt ||
+      simulateOnLocalFork === undefined
+    )
+      return merged
 
-    for (const simulator of simulators) {
-      const answer = await simulateOn(simulator, calls)
-      if (answer.kind === 'unavailable') {
-        lastError = answer.reason
-        continue
-      }
-      merged =
-        merged?.kind === 'simulated'
-          ? {
-              kind: 'simulated',
-              outcomes: merged.outcomes.map((outcome, index) =>
-                outcome.outcome === 'reverted'
-                  ? outcome
-                  : (answer.outcomes[index] ?? outcome)
-              ),
-            }
-          : answer
-    }
-
-    if (merged !== undefined) return merged
-    return {
-      kind: 'unavailable',
-      reason: redactUrls(
-        lastError ?? 'no endpoint was available to simulate the batch in order'
-      ),
-    }
+    const onFork = await simulateOnLocalFork(calls)
+    return onFork.kind === 'simulated'
+      ? { ...onFork, onLocalFork: true }
+      : {
+          kind: 'unavailable',
+          reason: redactUrls(`${merged.reason}; ${onFork.reason}`),
+        }
   },
 })
+
+/**
+ * Merges several endpoints' in-order answers for one batch.
+ *
+ * A revert from any endpoint wins, as it does for an isolated eth_call: this
+ * result can clear a revert, so a single stale or permissive endpoint must not
+ * be the one that clears it.
+ *
+ * @param answers - One answer per endpoint, in the order they were asked.
+ * @param noAnswer - The reason given when there were no answers at all.
+ * @returns The merged outcomes, or the last endpoint's failure, redacted.
+ */
+export const mergeInOrder = (
+  answers: readonly TInOrderSimulation[],
+  noAnswer: string
+): TInOrderSimulation => {
+  let lastError: string | undefined
+  let merged: TInOrderSimulation | undefined
+
+  for (const answer of answers) {
+    if (answer.kind === 'unavailable') {
+      lastError = answer.reason
+      continue
+    }
+    merged =
+      merged?.kind === 'simulated'
+        ? {
+            kind: 'simulated',
+            outcomes: merged.outcomes.map((outcome, index) =>
+              outcome.outcome === 'reverted'
+                ? outcome
+                : (answer.outcomes[index] ?? outcome)
+            ),
+          }
+        : answer
+  }
+
+  return (
+    merged ?? { kind: 'unavailable', reason: redactUrls(lastError ?? noAnswer) }
+  )
+}
 
 /**
  * One endpoint's `eth_simulateV1` answer for a batch, or why it gave none.
@@ -936,7 +997,7 @@ export const createExecutabilityChainReader = (
  * @param calls - The batch, in execution order.
  * @returns One outcome per call, or the endpoint's failure.
  */
-const simulateOn = async (
+export const simulateOn = async (
   simulator: PublicClient,
   calls: readonly { from: Address; to: Address; data: Hex }[]
 ): Promise<TInOrderSimulation> => {
@@ -958,34 +1019,47 @@ const simulateOn = async (
     if (block?.calls.length !== calls.length)
       return {
         kind: 'unavailable',
+        ran: true,
         reason: `the node returned ${block?.calls.length ?? 0} results for ${calls.length} calls`,
       }
     // A failure without revert data is not told apart from a VM error (out of
     // gas under the node's own cap), which the isolated eth_call does not
-    // count as a revert either, so it leaves this endpoint without an answer.
-    const silent = block.calls.findIndex(
-      (result) =>
-        result.status !== 'success' && (!result.data || result.data === '0x')
+    // count as a revert either. Alone it leaves this endpoint without an
+    // answer; beside a call that did revert with data, that revert still
+    // stands and the silent call alone stays undecided.
+    const isSilent = (result: (typeof block.calls)[number]): boolean =>
+      result.status !== 'success' && (!result.data || result.data === '0x')
+    const silent = block.calls.findIndex(isSilent)
+    const revertsWithData = block.calls.some(
+      (result) => result.status !== 'success' && !isSilent(result)
     )
-    if (silent !== -1)
+    if (silent !== -1 && !revertsWithData)
       return {
         kind: 'unavailable',
+        ran: true,
         reason: `eth_simulateV1 call ${silent} failed without revert data`,
       }
     return {
       kind: 'simulated',
-      outcomes: block.calls.map((result) =>
-        result.status === 'success'
-          ? { outcome: 'succeeded' }
-          : {
-              outcome: 'reverted',
-              revertReason: `revert data ${result.data.slice(0, 74)}`,
-            }
-      ),
+      outcomes: block.calls.map((result) => {
+        if (result.status === 'success') return { outcome: 'succeeded' }
+        if (isSilent(result))
+          return {
+            outcome: 'errored',
+            errorReason: 'eth_simulateV1 call failed without revert data',
+          }
+        return {
+          outcome: 'reverted',
+          revertReason: `revert data ${result.data.slice(0, 74)}`,
+        }
+      }),
     }
   } catch (error) {
     return {
       kind: 'unavailable',
+      // The endpoint ran it and refused the whole batch as a revert, which a
+      // local fork must not overrule.
+      ...(isExecutionRevert(error) ? { ran: true as const } : {}),
       reason: `eth_simulateV1 failed: ${summariseRpcError(
         error instanceof Error ? error.message : String(error)
       )}`,

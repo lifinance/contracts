@@ -35,6 +35,7 @@ import {
   createExecutabilityChainReader,
   summariseRpcError,
   type IExecutabilityChainReader,
+  type TSimulateInOrder,
 } from './executability-collector'
 import { executabilityDefiniteReds } from './definite-red-gate'
 import { evaluateExecutability } from './executability-simulation'
@@ -1867,6 +1868,30 @@ describe('createExecutabilityChainReader simulateInOrder', () => {
     )
   })
 
+  it('keeps a revert with data beside a call that failed without any', async () => {
+    const reader = createExecutabilityChainReader(unused, [
+      simulatorThat(async () => [
+        {
+          calls: [
+            { status: 'failure', data: '0xdeadbeef' },
+            { status: 'failure', data: '0x' },
+          ],
+        },
+      ]),
+    ])
+
+    expect(await reader.simulateInOrder?.(calls)).toEqual({
+      kind: 'simulated',
+      outcomes: [
+        { outcome: 'reverted', revertReason: 'revert data 0xdeadbeef' },
+        {
+          outcome: 'errored',
+          errorReason: 'eth_simulateV1 call failed without revert data',
+        },
+      ],
+    })
+  })
+
   it('does not pair outcomes when the node returns fewer than it was sent', async () => {
     const reader = createExecutabilityChainReader(unused, [
       simulatorThat(async () => [
@@ -1879,6 +1904,191 @@ describe('createExecutabilityChainReader simulateInOrder', () => {
     expect(result?.kind === 'unavailable' ? result.reason : '').toContain(
       '1 results for 2 calls'
     )
+  })
+
+  describe('falling back to local forks', () => {
+    const noSimulateV1 = simulatorThat(async () => {
+      throw new Error('Method not found')
+    })
+    const succeedsOnFork = async () => ({
+      kind: 'simulated' as const,
+      outcomes: calls.map(() => ({ outcome: 'succeeded' as const })),
+    })
+
+    it('runs the batch on local forks when no endpoint can', async () => {
+      const reader = createExecutabilityChainReader(
+        unused,
+        [noSimulateV1],
+        succeedsOnFork
+      )
+
+      expect(await reader.simulateInOrder?.(calls)).toEqual({
+        kind: 'simulated',
+        outcomes: [{ outcome: 'succeeded' }, { outcome: 'succeeded' }],
+        onLocalFork: true,
+      })
+    })
+
+    it('does not fork when an endpoint answered', async () => {
+      let forked = false
+      const reader = createExecutabilityChainReader(
+        unused,
+        [
+          simulatorThat(async () => [
+            {
+              calls: [
+                { status: 'success', data: '0x' },
+                { status: 'success', data: '0x' },
+              ],
+            },
+          ]),
+        ],
+        async () => {
+          forked = true
+          return succeedsOnFork()
+        }
+      )
+
+      const result = await reader.simulateInOrder?.(calls)
+
+      expect(forked).toBe(false)
+      expect(result).not.toHaveProperty('onLocalFork')
+    })
+
+    it('does not fork when an endpoint ran the batch without a gradable answer', async () => {
+      // Out of gas under the endpoint's own cap: the fork's other gas limit
+      // must not turn that into a pass.
+      let forked = false
+      const reader = createExecutabilityChainReader(
+        unused,
+        [
+          noSimulateV1,
+          simulatorThat(async () => [
+            {
+              calls: [
+                { status: 'success', data: '0x' },
+                { status: 'failure', data: '0x' },
+              ],
+            },
+          ]),
+        ],
+        async () => {
+          forked = true
+          return succeedsOnFork()
+        }
+      )
+
+      const result = await reader.simulateInOrder?.(calls)
+
+      expect(forked).toBe(false)
+      expect(result?.kind === 'unavailable' ? result.reason : '').toContain(
+        'failed without revert data'
+      )
+    })
+
+    it('does not fork when an endpoint refused the whole batch as a revert', async () => {
+      let forked = false
+      const reader = createExecutabilityChainReader(
+        unused,
+        [
+          simulatorThat(async () => {
+            throw Object.assign(new Error('execution reverted'), { code: 3 })
+          }),
+        ],
+        async () => {
+          forked = true
+          return succeedsOnFork()
+        }
+      )
+
+      const result = await reader.simulateInOrder?.(calls)
+
+      expect(forked).toBe(false)
+      expect(result?.kind).toBe('unavailable')
+    })
+
+    it('says why both the endpoints and the forks failed, redacted', async () => {
+      const reader = createExecutabilityChainReader(
+        unused,
+        [noSimulateV1],
+        async () => ({
+          kind: 'unavailable',
+          reason:
+            'local anvil fork: could not reach https://rpc.example.org/key',
+        })
+      )
+
+      const result = await reader.simulateInOrder?.(calls)
+      const reason = result?.kind === 'unavailable' ? result.reason : ''
+
+      expect(reason).toContain('Method not found; local anvil fork:')
+      expect(reason).not.toContain('/key')
+    })
+
+    // The added function reverts alone on the diamond's fallback, and the
+    // endpoint has no eth_simulateV1, so only the fork can run it in order.
+    const gradeWithFork = async (onFork: TSimulateInOrder) => {
+      const inner = `${SELECTOR}${'00'.repeat(32)}` as Hex
+      const endpoint = {
+        getCode: async () => '0x01',
+        readContract: async ({ functionName }: { functionName: string }) =>
+          functionName === 'owner' ? TIMELOCK : ZERO_ADDRESS,
+        call: async ({ data }: { data: Hex }) => {
+          if (data === inner)
+            throw Object.assign(new Error('execution reverted'), { code: 3 })
+          return { data: '0x' }
+        },
+        simulateBlocks: async () => {
+          throw new Error('Method not found')
+        },
+      } as unknown as PublicClient
+
+      return evaluateExecutability(
+        await collectExecutabilityInput(
+          {
+            network: 'monad',
+            safeAddress: SAFE,
+            to: TIMELOCK,
+            data: scheduleBatch([DIAMOND, DIAMOND], [cut(), inner]),
+          },
+          createExecutabilityChainReader(endpoint, [endpoint], onFork)
+        )
+      )
+    }
+
+    it('passes a batch that succeeds in order on the fork, and says so', async () => {
+      const verdict = await gradeWithFork(succeedsOnFork)
+
+      expect(verdict.refuses).toBe(false)
+      expect(verdict.errors).toEqual([])
+      const call = verdict.calls.find((c) => c.inOrder && c.target === DIAMOND)
+      expect(call?.onLocalFork).toBe(true)
+    })
+
+    it('refuses a batch whose call reverts in order on the fork', async () => {
+      const verdict = await gradeWithFork(async () => ({
+        kind: 'simulated',
+        outcomes: [
+          { outcome: 'succeeded' },
+          { outcome: 'reverted', revertReason: 'revert data 0x7a08a22d' },
+        ],
+      }))
+
+      expect(verdict.refuses).toBe(true)
+    })
+
+    it('leaves the batch unchecked when the fork cannot run it', async () => {
+      const verdict = await gradeWithFork(async () => ({
+        kind: 'unavailable',
+        reason: 'local anvil fork: anvil exited (code 1) before it answered',
+      }))
+
+      expect(verdict.refuses).toBe(false)
+      expect(verdict.error).toBe(true)
+      expect(verdict.errors.join(' ')).toContain(
+        'Method not found; local anvil fork: anvil exited'
+      )
+    })
   })
 
   it('says why when no endpoint can simulate in order', async () => {

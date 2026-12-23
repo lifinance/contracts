@@ -128,6 +128,7 @@ import {
 } from './executability-simulation'
 import { executabilityNotes } from './executability-view'
 import type { ILedgerAccountResult } from './ledger'
+import { createLocalForkInOrder } from './local-fork-simulator'
 import {
   LEDGER_FLEX_HASH_NOTE,
   LEDGER_FLEX_WRAP_NOTE,
@@ -1206,7 +1207,22 @@ const processTxs = async (
                   .map((pending) => Number(pending.safeTx.data.nonce)),
               },
             },
-            createExecutabilityChainReader(client, simulators)
+            createExecutabilityChainReader(
+              client,
+              simulators,
+              createLocalForkInOrder({
+                network: networkKey,
+                // A network missing from the config is not forked: whether
+                // anvil can run its bytecode is unknown.
+                isZkEVM:
+                  (
+                    networksData[networkKey as keyof typeof networksData] as
+                      | { isZkEVM?: boolean }
+                      | undefined
+                  )?.isZkEVM !== false,
+                endpointUrls: [...overrideEndpoints, ...endpoints],
+              })
+            )
           )
         )
       } catch (error) {
