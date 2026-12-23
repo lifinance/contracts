@@ -25,6 +25,8 @@ export interface ISourceReader {
 }
 
 export interface IRemapping {
+  /** Importer path prefix the rule is limited to (`context:prefix=target`). */
+  context?: string
   prefix: string
   target: string
 }
@@ -168,7 +170,7 @@ export const parseImports = (source: string): string[] => {
 
 /**
  * @param contents - the text of `remappings.txt` at this tree-ish.
- * @returns prefix/target pairs in file order, blank and malformed lines dropped.
+ * @returns the rules in file order, blank and malformed lines dropped.
  */
 export const parseRemappings = (contents: string): IRemapping[] =>
   contents
@@ -178,9 +180,17 @@ export const parseRemappings = (contents: string): IRemapping[] =>
     .flatMap((line) => {
       const separator = line.indexOf('=')
       if (separator <= 0) return []
-      const prefix = line.slice(0, separator)
+      const scopedPrefix = line.slice(0, separator)
       const target = line.slice(separator + 1)
-      return target.length > 0 ? [{ prefix, target }] : []
+      if (target.length === 0) return []
+
+      const colon = scopedPrefix.indexOf(':')
+      if (colon < 0) return [{ prefix: scopedPrefix, target }]
+
+      const prefix = scopedPrefix.slice(colon + 1)
+      if (prefix.length === 0) return []
+      const context = scopedPrefix.slice(0, colon)
+      return [context ? { context, prefix, target } : { prefix, target }]
     })
 
 /** Collapses `.` and `..` segments; keeps a leading `..` that escapes the root. */
@@ -256,8 +266,9 @@ const DIRECT_PATH_ROOTS = ['lib/', 'node_modules/', 'src/', 'test/']
 /**
  * Resolves one import specifier to a repo-relative path.
  *
- * The longest matching remapping wins, matching solc: with `a/` and `a/b/` both
- * defined, `a/b/C.sol` must resolve through `a/b/`.
+ * Matches solc: a rule with a context applies only to importers under it, the longest
+ * matching context wins, and the longest prefix breaks ties. So with `a/` and `a/b/`
+ * both defined, `a/b/C.sol` must resolve through `a/b/`.
  *
  * @param fromPath - repo-relative path of the importing file.
  * @param specifier - the import specifier as written.
@@ -275,8 +286,16 @@ export const resolveImport = (
   }
 
   const rule = remappings
-    .filter((candidate) => specifier.startsWith(candidate.prefix))
-    .sort((a, b) => b.prefix.length - a.prefix.length)[0]
+    .filter(
+      (candidate) =>
+        specifier.startsWith(candidate.prefix) &&
+        fromPath.startsWith(candidate.context ?? '')
+    )
+    .sort(
+      (a, b) =>
+        (b.context?.length ?? 0) - (a.context?.length ?? 0) ||
+        b.prefix.length - a.prefix.length
+    )[0]
 
   const path = rule
     ? normalise(rule.target + specifier.slice(rule.prefix.length))

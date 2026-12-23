@@ -58,6 +58,7 @@ const ALLOWED_PROFILE_KEYS = new Set([
   'ffi',
   'fs_permissions',
   'fuzz',
+  'invariant',
   'libs',
   'lint_on_build',
   'optimizer',

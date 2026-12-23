@@ -12,6 +12,9 @@
 #   builds use (`prepareGroupBuild`, `ensureStandardArtifactForSalt`), so nothing a london
 #   deploy compiles is outside this job. `test/**` as a glob, not the `test` alias: the
 #   alias only skips `.t.sol` and would leave the helpers under test/solidity/utils in.
+# - The Earn Vault Wrapper (src/VaultWrapper/** and its deploy scripts) pins `^0.8.29`, the
+#   default compile version, so the ordinary build already floor-checks it. The `solc_floor`
+#   profile skips it, for this job and for the london deploys alike.
 
 name: Verify Floor-Compiler Build
 on:

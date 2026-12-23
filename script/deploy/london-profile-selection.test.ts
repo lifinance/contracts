@@ -216,8 +216,9 @@ describe(`[profile.${LONDON_PROFILE}] in foundry.toml`, () => {
     expect(london.evmVersion).toBe('london')
     expect(london.solcVersion).not.toBe(fallback.solcVersion)
 
-    // Any further key — `skip` above all — would stop the deploy scripts under
-    // this profile from compiling, or drift its codegen from the default's.
+    // Any further key would drift this profile's codegen from the default's, and
+    // a wider `skip` would stop the deploy scripts under it from compiling. Only
+    // the Vault Wrapper is skipped: it pins ^0.8.29, so 0.8.17 cannot build it.
     const body = FOUNDRY_TOML.split(/\n(?=\[)/).find((section) =>
       section.startsWith(`[profile.${LONDON_PROFILE}]`)
     )
@@ -227,7 +228,10 @@ describe(`[profile.${LONDON_PROFILE}] in foundry.toml`, () => {
       .slice(1)
       .filter((line) => /^\s*[A-Za-z_]/.test(line))
       .map((line) => line.split('=')[0]?.trim())
-    expect(keys.sort()).toEqual(['evm_version', 'solc_version'])
+    expect(keys.sort()).toEqual(['evm_version', 'skip', 'solc_version'])
+    expect(body).toContain(
+      "\nskip = ['src/VaultWrapper/**', 'script/deploy/vaultWrapper/**']\n"
+    )
   })
 })
 

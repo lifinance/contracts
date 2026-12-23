@@ -23,6 +23,14 @@ cache = true
 [profile.default.fuzz]
 runs = 256
 
+# Invariant campaign shared by the vault-wrapper suite (the repo's only invariant tests).
+# Set here rather than per-function so every invariant runs one identical campaign; the ci
+# profile inherits it, so CI enforces the same depth and fail-on-revert.
+[profile.default.invariant]
+runs = 64
+depth = 32
+fail_on_revert = true
+
 [profile.ci]
 # Inherits [profile.default]; only fuzz settings differ for faster CI.
 
@@ -42,9 +50,11 @@ seed = '0x1'
 # - evm_version `london` is the newest EVM 0.8.17 supports (cancun needs solc >= 0.8.24);
 #   forge clamps it anyway, but pinning it keeps the profile self-documenting.
 # - Everything else is inherited from [profile.default], so deploys and the floor check use
-#   the codegen production actually ships (no via_ir). No `skip` here: the deploy runners
-#   need script/** compiled under this profile, so the floor workflow passes its skips on
-#   the command line instead.
+#   the codegen production actually ships (no via_ir).
+# - `skip` holds only the Earn Vault Wrapper, which pins `^0.8.29` (OpenZeppelin v5) and so
+#   cannot compile here; the default build is its floor check. Never add the rest of script/**:
+#   the deploy runners compile it under this profile, so the test skip is passed on the
+#   command line instead.
 # - Do not declare a second non-zk profile pinning this same solc/evm pair. The sign-time
 #   rebuild resolves a deployment commit's profile by its compiler pair
 #   (`resolveCheckoutBuildEnv`), so a rename here is safe but a duplicate pair is ambiguous
@@ -52,6 +62,7 @@ seed = '0x1'
 [profile.solc_floor]
 solc_version = '0.8.17'
 evm_version = 'london'
+skip = ['src/VaultWrapper/**', 'script/deploy/vaultWrapper/**']
 
 [profile.zksync]
 solc_version = '0.8.29'

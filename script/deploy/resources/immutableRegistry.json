@@ -122,6 +122,15 @@
       }
     }
   },
+  "ERC4626Adapter": {
+    "SELF": {
+      "source": "derived",
+      "rule": "address(this) at construction, so it equals the deployment's own address.",
+      "evaluator": {
+        "kind": "selfAddress"
+      }
+    }
+  },
   "FraxFacet": {
     "FRAX_HOP": {
       "source": "config",
@@ -221,6 +230,13 @@
     "LIFI_INTENT_ESCROW_SETTLER_V2": {
       "source": "config",
       "configData": "_inputSettler",
+      "authorityBearing": true
+    }
+  },
+  "LiFiVaultWrapper": {
+    "FACTORY": {
+      "source": "unverifiable",
+      "reason": "The factory proxy address, predicted by DeployLiFiVaultWrapperFactory.s.sol at deploy time rather than read from config/. Layer 2 resolves expectations through configData only, so it has no expression in this registry. The deploy script asserts the binding (WiringMismatch \"impl.expectedFactory\").",
       "authorityBearing": true
     }
   },
