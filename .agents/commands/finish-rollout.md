@@ -72,7 +72,7 @@ Correlate queue rows to this rollout by **deployed address in the scheduled payl
    Exit codes: `0` ok, `1` real error (stop, report), `2` `MONGODB_URI` missing/unreachable
    (re-run once; still `2` → relay the script's error verbatim and stop, without guessing at
    `.env`).
-3. **Gate**: every target network has a correlated row for each rolled-out contract, and every
+3. **Gate**: every target network has a correlated row for each of its addresses from step 1, and every
    correlated row is `status: "executed"` with `onChainDone: true`. A diamond-called periphery
    also has **one** row: its registration and whitelist writes share one `scheduleBatch`.
 4. When the gate fails, branch on the per-row state:
