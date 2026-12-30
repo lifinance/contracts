@@ -224,6 +224,80 @@ contract EmergencyPauseFacetLOCALTest is TestBaseLocal {
             .getPeripheryContract("Executor");
     }
 
+    function test_CanUnpauseDiamondWhenDiamondCutFacetIsOnlyBlacklistedElement()
+        public
+    {
+        address diamondCutAddress = IDiamondLoupe(address(diamond))
+            .facetAddress(DiamondCutFacet.diamondCut.selector);
+
+        test_PauserWalletCanPauseDiamond();
+
+        vm.startPrank(USER_DIAMOND_OWNER);
+
+        vm.expectEmit(true, true, true, true, address(emergencyPauseFacet));
+        emit EmergencyUnpaused(USER_DIAMOND_OWNER);
+
+        blacklist = new address[](1);
+        blacklist[0] = diamondCutAddress;
+
+        emergencyPauseFacet.unpauseDiamond{ gas: 2_000_000 }(blacklist);
+
+        assertEq(DiamondLoupeFacet(address(diamond)).facets().length, 5);
+        assertEq(
+            DiamondLoupeFacet(address(diamond))
+                .facetAddress(DiamondCutFacet.diamondCut.selector),
+            diamondCutAddress
+        );
+    }
+
+    function test_CanUnpauseDiamondWhenDiamondCutFacetIsFirstInBlacklist()
+        public
+    {
+        _assertUnpauseWithDiamondCutAndOwnership(true);
+    }
+
+    function test_CanUnpauseDiamondWhenDiamondCutFacetIsLastInBlacklist()
+        public
+    {
+        _assertUnpauseWithDiamondCutAndOwnership(false);
+    }
+
+    function _assertUnpauseWithDiamondCutAndOwnership(bool _diamondCutFirst)
+        internal
+    {
+        address diamondCutAddress = IDiamondLoupe(address(diamond))
+            .facetAddress(DiamondCutFacet.diamondCut.selector);
+        address ownershipFacetAddress = IDiamondLoupe(address(diamond))
+            .facetAddress(OwnershipFacet.owner.selector);
+
+        test_PauserWalletCanPauseDiamond();
+
+        vm.startPrank(USER_DIAMOND_OWNER);
+
+        vm.expectEmit(true, true, true, true, address(emergencyPauseFacet));
+        emit EmergencyUnpaused(USER_DIAMOND_OWNER);
+
+        blacklist = new address[](2);
+        blacklist[0] =
+            _diamondCutFirst ? diamondCutAddress : ownershipFacetAddress;
+        blacklist[1] =
+            _diamondCutFirst ? ownershipFacetAddress : diamondCutAddress;
+
+        emergencyPauseFacet.unpauseDiamond{ gas: 2_000_000 }(blacklist);
+
+        assertEq(DiamondLoupeFacet(address(diamond)).facets().length, 4);
+        assertEq(
+            DiamondLoupeFacet(address(diamond))
+                .facetAddress(DiamondCutFacet.diamondCut.selector),
+            diamondCutAddress
+        );
+        assertEq(
+            DiamondLoupeFacet(address(diamond))
+                .facetAddress(OwnershipFacet.owner.selector),
+            address(0)
+        );
+    }
+
     function test_UnauthorizedWalletCannotUnpauseDiamond() public {
         // pause diamond first
         test_PauserWalletCanPauseDiamond();

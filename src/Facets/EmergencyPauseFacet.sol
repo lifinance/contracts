@@ -11,7 +11,7 @@ import { DiamondCutFacet } from "lifi/Facets/DiamondCutFacet.sol";
 /// @author LI.FI (https://li.fi)
 /// @notice Allows a LI.FI-owned and -controlled, non-multisig "PauserWallet" to remove a facet
 ///         or pause the diamond in case of emergency
-/// @custom:version 1.0.1
+/// @custom:version 1.0.2
 /// @dev Admin-Facet for emergency purposes only
 contract EmergencyPauseFacet {
     /// Events ///
@@ -155,7 +155,7 @@ contract EmergencyPauseFacet {
         //     (=> throws 'DiamondIsPaused() error when called)
         //  b) it consumes a lot of gas to check every facet address if it's part of the blacklist
         bytes4[] memory currentSelectors;
-        for (uint256 i; i < _blacklist.length; ) {
+        for (uint256 i; i < _blacklist.length; ++i) {
             currentSelectors = LibDiamondLoupe.facetFunctionSelectors(
                 _blacklist[i]
             );
@@ -176,11 +176,6 @@ contract EmergencyPauseFacet {
 
             // remove facet and its selectors from diamond
             LibDiamond.diamondCut(facetCut, address(0), "");
-
-            // gas-efficient way to increase loop counter
-            unchecked {
-                ++i;
-            }
         }
 
         // free storage
