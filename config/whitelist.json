@@ -5225,6 +5225,12 @@
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
+          },
+          {
+            "address": "0x2897d365816faf9fc56da6a72110615544290592",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
           }
         ],
         "bsc": [
@@ -5233,11 +5239,23 @@
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
+          },
+          {
+            "address": "0x2897d365816faf9fc56da6a72110615544290592",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
           }
         ],
         "unichain": [
           {
             "address": "0xc9112e6fdc7db62d0a0fb015f0057c77248380d8",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          },
+          {
+            "address": "0x2897d365816faf9fc56da6a72110615544290592",
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
@@ -5255,11 +5273,23 @@
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
+          },
+          {
+            "address": "0x2897d365816faf9fc56da6a72110615544290592",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
           }
         ],
         "xlayer": [
           {
             "address": "0x9177309cf7b963378943c680f4557b520683653b",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          },
+          {
+            "address": "0x2897d365816faf9fc56da6a72110615544290592",
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
@@ -5271,11 +5301,23 @@
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
+          },
+          {
+            "address": "0x2897d365816faf9fc56da6a72110615544290592",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
           }
         ],
         "hyperevm": [
           {
             "address": "0xe7aaf60c07c70de23d5bf899a0b82b787938fb80",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          },
+          {
+            "address": "0x2897d365816faf9fc56da6a72110615544290592",
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
@@ -5295,11 +5337,23 @@
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
+          },
+          {
+            "address": "0x2897d365816faf9fc56da6a72110615544290592",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
           }
         ],
         "megaeth": [
           {
             "address": "0x710fa366a96e81f4ae45554039efe4f23975a216",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          },
+          {
+            "address": "0x2897d365816faf9fc56da6a72110615544290592",
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
@@ -5311,11 +5365,23 @@
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
+          },
+          {
+            "address": "0x2897d365816faf9fc56da6a72110615544290592",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
           }
         ],
         "arc": [
           {
             "address": "0x3f4b8eced9d2159b60ee64988a66e8ea14e7c0d9",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          },
+          {
+            "address": "0x2897d365816faf9fc56da6a72110615544290592",
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
@@ -5333,11 +5399,23 @@
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
+          },
+          {
+            "address": "0x2897d365816faf9fc56da6a72110615544290592",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
           }
         ],
         "plasma": [
           {
             "address": "0x7f98c4510ce9434c3ab82be48a4a9899762ed5e4",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          },
+          {
+            "address": "0x2897d365816faf9fc56da6a72110615544290592",
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
@@ -5349,11 +5427,23 @@
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
+          },
+          {
+            "address": "0x2897d365816faf9fc56da6a72110615544290592",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
           }
         ],
         "avalanche": [
           {
             "address": "0x9177309cf7b963378943c680f4557b520683653b",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          },
+          {
+            "address": "0x2897d365816faf9fc56da6a72110615544290592",
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
@@ -5365,11 +5455,23 @@
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
+          },
+          {
+            "address": "0x2897d365816faf9fc56da6a72110615544290592",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
           }
         ],
         "elysium": [
           {
             "address": "0x7d88c8decbeb73d570cd163ca9a773d767f26317",
+            "functions": {
+              "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
+            }
+          },
+          {
+            "address": "0x2897d365816faf9fc56da6a72110615544290592",
             "functions": {
               "0x6495aad3": "swapExact(uint256,uint256,(address,address,address,address,uint24,int24,address,bytes)[],uint256,address,(address,address,address,uint16,uint16,uint16,address,uint16,uint256,bool,bool))"
             }
