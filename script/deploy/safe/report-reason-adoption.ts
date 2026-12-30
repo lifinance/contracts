@@ -11,9 +11,8 @@ import '../../utils/loadEnv'
 
 import { defineCommand } from 'citty'
 import { consola } from 'consola'
-import { MongoClient } from 'mongodb'
 
-import { assertStoreCredentialsAreEncrypted } from './mongo-store-transport'
+import { connectToSafeStore } from './mongo-store-transport'
 import { REASON_FLIP_WINDOW, summarizeReasonAdoption } from './proposal-intent'
 import { runMain } from './cli-flags'
 
@@ -33,22 +32,15 @@ const main = defineCommand({
     },
   },
   async run({ args }) {
-    if (!process.env.SC_MONGODB_URI)
-      throw new Error('SC_MONGODB_URI environment variable is required')
-    assertStoreCredentialsAreEncrypted(process.env.SC_MONGODB_URI)
-
     const requested = Number(args.window ?? REASON_FLIP_WINDOW)
     if (!Number.isInteger(requested) || requested < 1)
       throw new Error(
         `--window must be a positive integer, got '${String(args.window)}'`
       )
 
-    const client = new MongoClient(process.env.SC_MONGODB_URI, {
-      serverSelectionTimeoutMS: 10_000, // 10 seconds
-    })
+    const client = await connectToSafeStore()
 
     try {
-      await client.connect()
       const rows = await client
         .db(DEFAULT_DB)
         .collection<Record<string, unknown>>(DEFAULT_COLLECTION)

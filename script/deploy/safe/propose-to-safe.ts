@@ -78,7 +78,7 @@ import {
  */
 export async function runPropose(options: IProposeToSafeOptions) {
   // Fails here before any RPC, Ledger or Mongo work, so a missing ticket costs
-  // the operator a second rather than a Safe init and a tunnel. The
+  // the operator a second rather than a Safe init and a Mongo connection. The
   // authoritative refusal is still the one inside storeTransactionInMongoDB,
   // which every funnel reaches and this one cannot bypass; both call the same
   // pure resolver, so they cannot disagree.

@@ -6,7 +6,7 @@ usage: /multisig-rollout <ContractName> | /multisig-rollout --propose-only <Cont
 
 # Multisig Rollout
 
-Production deploys always enter here, never `deploy-contract` directly — registration needs Safe proposals shepherded to signing. Requires lifi-connect (MongoDB) and gh; without Slack MCP the user posts the Phase 8 thread.
+Production deploys always enter here, never `deploy-contract` directly — registration needs Safe proposals shepherded to signing. Requires internal network access (Safe MongoDB) and gh; without Slack MCP the user posts the Phase 8 thread.
 
 Three modes:
 
@@ -30,7 +30,7 @@ All modes converge on the same tail: capture proposals → (deploy mode only, or
 
 ## Phase 0 — Preflight
 
-Do not pre-gate on tunnel or signing: assume the human has the `lifi-connect` tunnel up (per `docs/Setup-agents.md`) — `list-pending-proposals.ts` exits `2` if it is down, and signing is handed off in Phase 6. The only up-front gate is the Phase 2 plan confirmation.
+Do not pre-gate on network access or signing: assume the human has internal network access (per `docs/Setup-agents.md`) — `list-pending-proposals.ts` exits `2` if the Safe MongoDB is unreachable, and signing is handed off in Phase 6. The only up-front gate is the Phase 2 plan confirmation.
 
 Run from the repo root. Check and report (don't fix silently) the lifecycle prerequisites:
 
@@ -57,7 +57,7 @@ Run from the repo root. Check and report (don't fix silently) the lifecycle prer
   leave it in `.env` — set it inline for the one run that needs it.
 - `gh auth status` OK; Slack MCP connected (needed in Phase 8 — warn early if missing, posting falls to the user).
 - Working tree clean enough to branch later (deploy mode creates a PR from deployment-log changes).
-- lifi-connect tunnel: verified implicitly later — `list-pending-proposals.ts` exits `2` with a clear message when the tunnel is down; relay that to the user when it happens.
+- Internal network access: verified implicitly later — `list-pending-proposals.ts` exits `2` with a clear message when the Safe MongoDB is unreachable; relay that to the user when it happens.
 
 In deploy mode, `deploy-contract` re-checks the deploy-side prerequisites (Foundry, deployer balances, the `.env`/`--production` agreement) before touching any network — don't duplicate that here.
 
@@ -167,7 +167,7 @@ proposal you already sign. No `cleanUpProdDiamond --auto` step is needed (design
   the primary rollout cut — reverts** (docs/DeferredDiamondCleanupQueue.md §6). Keep
   `DRAIN_PARKED_TASKS` off for time-critical rollouts if that risk is unacceptable.
 - **MongoDB privilege caveat**: the queue lives on the un-gated `MONGODB_URI`
-  cluster (DB `deferred-cleanup`), so the drain needs no tunnel — but it does need
+  cluster (DB `deferred-cleanup`), so the drain needs no internal network access — but it does need
   the role to have `readWrite` **including index creation** on that DB. If the
   role is `createIndex`-less (the grant drifted from `timelock-operations`), the
   drain still runs (the adapter degrades non-fatally), but until an admin creates
@@ -225,7 +225,7 @@ Expect one `pending` proposal per succeeded network with `signatureCount: 1` (th
 
 ## Phase 6 — Hand off signing (then wait for the user to come back)
 
-This is the one step the skill cannot run itself: `confirm-safe-tx.ts` is an interactive program that drives the user's Ledger over USB, so it must run in *their* terminal. Give them (lifi-connect tunnel required; Ledger is the default signer):
+This is the one step the skill cannot run itself: `confirm-safe-tx.ts` is an interactive program that drives the user's Ledger over USB, so it must run in *their* terminal. Give them (internal network access required; Ledger is the default signer):
 
 ```bash
 bunx tsx script/deploy/safe/confirm-safe-tx.ts
@@ -280,7 +280,7 @@ Summarize: networks rolled out (+ failures and their state), proposal nonces, PR
 
 ## Failure modes
 
-- `list-pending-proposals.ts` exits `2` → tunnel down or `SC_MONGODB_URI` missing — tell the user, retry after they fix it.
+- `list-pending-proposals.ts` exits `2` → no internal network access, or `SC_MONGODB_URI` missing — tell the user, retry after they fix it.
 - Deploy succeeded but no proposal row → propose step failed; check the deploy log for the network, re-run that single network via `deploy-contract`.
 - Propose-only SKIP duplicate-pending → identical Safe intent already pending (Mongo `intentHash`); do not treat as failure.
 - Stale/future nonce warnings during signing → `confirm-safe-tx.ts` explains them inline; relay its guidance (usually: delete + re-propose via `--propose-only`, or execute the blocking nonce first).

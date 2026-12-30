@@ -1,18 +1,19 @@
+import { MongoClient } from 'mongodb'
+
 /**
  * Refuses a Safe-proposal-store URI that would put its credentials on the wire
  * in the clear.
  *
  * The classifier is the credential, not the host. A URI that carries one
- * reaches a real store — `lifi-connect` forwards production Mongo to a
+ * reaches a real store — a port forward can put production Mongo on a
  * `localhost` port, so the host says nothing about which store is on the other
  * end, and a rule that read "loopback" as "a local store" would clear the
  * production one. A URI that carries none reaches a store that has nothing to
  * protect, and is let through untouched.
  *
  * Loopback appears below only as a property of the wire: a connection that
- * cannot leave the machine cannot be read off it, which is why
- * `docs/Setup.md` pairs the credentialed production URI with `tls=false` —
- * TLS terminates at the tunnel. It is never taken as evidence about the store.
+ * cannot leave the machine cannot be read off it, so it is let through with
+ * `tls=false`. It is never taken as evidence about the store.
  */
 
 /**
@@ -51,7 +52,7 @@ const isLoopbackHost = (host: string): boolean => {
     hostname === '::1' ||
     hostname === '0:0:0:0:0:0:0:1' ||
     // Trailing-dot and IPv4-mapped spellings resolve to the same interface, so a
-    // tunnel URI written either way must not be refused.
+    // loopback URI written either way must not be refused.
     hostname === 'localhost.' ||
     hostname === '::ffff:127.0.0.1' ||
     isIpv4Loopback(hostname) ||
@@ -129,7 +130,7 @@ export function assertStoreCredentialsAreEncrypted(
   const parsed = MONGO_URI.exec(uri.trim())
   if (!parsed)
     throw new Error(
-      `${variableName} is not a MongoDB connection string, so its transport cannot be checked. A literal @, ? or # in the username or password has to be percent-encoded.`
+      `${variableName} is not a MongoDB connection string, so its transport cannot be checked. A literal @, /, ? or # in the username or password has to be percent-encoded.`
     )
 
   // Groups 1 and 3 are unconditional in the pattern, so the fallbacks below are
@@ -151,7 +152,7 @@ export function assertStoreCredentialsAreEncrypted(
     throw new Error(
       `${variableName} carries credentials to ${exposed.join(
         ', '
-      )} over an unencrypted connection. This URI reaches a credentialed store, not a local one — add tls=true, or point it at the localhost port that \`lifi-connect prod smart-contracts\` forwards.`
+      )} over an unencrypted connection. This URI reaches a credentialed store, not a local one — add tls=true.`
     )
 
   const relaxed = relaxedTlsOptions(query)
@@ -161,6 +162,37 @@ export function assertStoreCredentialsAreEncrypted(
         ', '
       )} over a TLS connection that does not verify the peer (${relaxed.join(
         ', '
-      )}). An unverified peer can be impersonated, so the credentials are no better protected than in the clear — drop the option, or point it at the localhost port that \`lifi-connect prod smart-contracts\` forwards.`
+      )}). An unverified peer can be impersonated, so the credentials are no better protected than in the clear — drop the option.`
     )
+}
+
+/**
+ * Connects to the Safe proposal store without touching its schema, so read-only
+ * reports can share it with `getSafeMongoCollection`, which also ensures indexes.
+ *
+ * @param uri - The store's connection string; defaults to SC_MONGODB_URI.
+ * @returns A connected client; the caller owns it and must `close()` it.
+ * @throws Error if SC_MONGODB_URI is unset, carries credentials over an
+ *   unencrypted connection, is rejected by the driver, or cannot be reached
+ */
+export async function connectToSafeStore(
+  uri = process.env.SC_MONGODB_URI
+): Promise<MongoClient> {
+  if (!uri) throw new Error('SC_MONGODB_URI environment variable is required')
+  assertStoreCredentialsAreEncrypted(uri)
+
+  let client: MongoClient | undefined
+  try {
+    // The driver's default 30s would leave an operator without network access waiting.
+    client = new MongoClient(uri, {
+      serverSelectionTimeoutMS: 10_000, // 10 seconds
+    })
+    return await client.connect()
+  } catch (error) {
+    await client?.close().catch(() => undefined)
+    const detail = error instanceof Error ? error.message : String(error)
+    throw new Error(
+      `Could not reach the Safe MongoDB. Check your network access and SC_MONGODB_URI, see docs/Setup.md - Underlying error: ${detail}`
+    )
+  }
 }

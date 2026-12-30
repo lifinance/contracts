@@ -118,7 +118,7 @@ const main = defineCommand({
             // the index rejects must not abort the remaining rows — every row
             // left un-migrated is a row without dedup protection. Only a real
             // duplicate-key rejection is a collision; anything else (a transient
-            // tunnel error) just needs a re-run, and telling the operator to
+            // connection error) just needs a re-run, and telling the operator to
             // cancel the row would drop a healthy removal.
             const isDuplicate =
               error instanceof Error &&

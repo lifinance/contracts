@@ -8,29 +8,24 @@ import { ReentrancyGuard } from "../Helpers/ReentrancyGuard.sol";
 import { SwapperV2, LibSwap } from "../Helpers/SwapperV2.sol";
 import { Validatable } from "../Helpers/Validatable.sol";
 
-/// @title Polygon Bridge Facet
-/// @author Li.Finance (https://li.finance)
-/// @notice Provides functionality for bridging through Polygon Bridge
-/// @custom:version 1.0.0
+/// @title PolygonBridgeFacet
+/// @author LI.FI (https://li.fi)
+/// @notice Provides functionality for bridging through the Polygon PoS Bridge
+/// @dev This contract is not intended to custody user funds; any balance it holds is
+///      transient within a single transaction.
+/// @custom:version 2.0.0
 contract PolygonBridgeFacet is ILiFi, ReentrancyGuard, SwapperV2, Validatable {
     /// Storage ///
 
     /// @notice The contract address of the RootChainManager on the source chain.
-    // solhint-disable-next-line immutable-vars-naming
-    IRootChainManager private immutable rootChainManager;
-
-    /// @notice The contract address of the ERC20Predicate on the source chain.
-    // solhint-disable-next-line immutable-vars-naming
-    address private immutable erc20Predicate;
+    IRootChainManager public immutable ROOT_CHAIN_MANAGER;
 
     /// Constructor ///
 
     /// @notice Initialize the contract.
     /// @param _rootChainManager The contract address of the RootChainManager on the source chain.
-    /// @param _erc20Predicate The contract address of the ERC20Predicate on the source chain.
-    constructor(IRootChainManager _rootChainManager, address _erc20Predicate) {
-        rootChainManager = _rootChainManager;
-        erc20Predicate = _erc20Predicate;
+    constructor(IRootChainManager _rootChainManager) {
+        ROOT_CHAIN_MANAGER = _rootChainManager;
     }
 
     /// External Methods ///
@@ -84,28 +79,28 @@ contract PolygonBridgeFacet is ILiFi, ReentrancyGuard, SwapperV2, Validatable {
     /// @dev Contains the business logic for the bridge via Polygon Bridge
     /// @param _bridgeData Data containing core information for bridging
     function _startBridge(ILiFi.BridgeData memory _bridgeData) private {
-        address childToken;
-
         if (LibAsset.isNativeAsset(_bridgeData.sendingAssetId)) {
-            rootChainManager.depositEtherFor{ value: _bridgeData.minAmount }(
+            ROOT_CHAIN_MANAGER.depositEtherFor{ value: _bridgeData.minAmount }(
                 _bridgeData.receiver
             );
         } else {
-            childToken = rootChainManager.rootToChildToken(
-                _bridgeData.sendingAssetId
+            // Bridge governance can re-point a token's type or a type's predicate at
+            // any time, so the spender is resolved in the same transaction as the deposit.
+            // An unmapped token resolves to address(0), which LibAsset rejects.
+            address predicate = ROOT_CHAIN_MANAGER.typeToPredicate(
+                ROOT_CHAIN_MANAGER.tokenToType(_bridgeData.sendingAssetId)
             );
 
             LibAsset.maxApproveERC20(
                 IERC20(_bridgeData.sendingAssetId),
-                erc20Predicate,
+                predicate,
                 _bridgeData.minAmount
             );
 
-            bytes memory depositData = abi.encode(_bridgeData.minAmount);
-            rootChainManager.depositFor(
+            ROOT_CHAIN_MANAGER.depositFor(
                 _bridgeData.receiver,
                 _bridgeData.sendingAssetId,
-                depositData
+                abi.encode(_bridgeData.minAmount)
             );
         }
 

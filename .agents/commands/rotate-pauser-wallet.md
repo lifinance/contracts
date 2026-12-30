@@ -30,7 +30,7 @@ Phase 4 depends on `script/tasks/checkRotationStatusPerNetwork.ts`, which does n
 
 ### Phase 0 — Preflight
 
-Report, don't fix silently: `.env` present, `PRODUCTION` matches intent, `SEND_PROPOSALS_DIRECTLY_TO_DIAMOND` not `true`; `forge --version`, `gh auth status`, lifi-connect up (MongoDB, for `multisig-rollout`); new pauser confirmed with the user, old pauser read from the live facet. Check `grep -m1 "@custom:version" src/Facets/EmergencyPauseFacet.sol` and bump/confirm the version per repo convention before deploying.
+Report, don't fix silently: `.env` present, `PRODUCTION` matches intent, `SEND_PROPOSALS_DIRECTLY_TO_DIAMOND` not `true`; `forge --version`, `gh auth status`, internal network access assumed (Safe MongoDB, for `multisig-rollout`); new pauser confirmed with the user, old pauser read from the live facet. Check `grep -m1 "@custom:version" src/Facets/EmergencyPauseFacet.sol` and bump/confirm the version per repo convention before deploying.
 
 ### Phase 1 — Config PR
 
@@ -46,7 +46,7 @@ Before cutting, read the pauser back from the newly deployed facet — it must b
 
 - Staging / testnets: `/deploy-contract EmergencyPauseFacet <network...>` (deploy, verify, direct cut).
 - Production EVM: `/multisig-rollout EmergencyPauseFacet` (finds every chain with the facet, one timelock-wrapped cut proposal per chain, signing hand-off, Slack).
-- Tron: the Tron diamond hosts the facet too, and it deploys from the `contracts-tron` fork's `main`, which never sees the Phase 1 branch. Run it only after the Phase 1 PR has merged and synced to the fork, and `pauserWallet` in the fork's `config/global.json` reads the new address — otherwise it redeploys the old pauser. Include `tron` in the `/multisig-rollout EmergencyPauseFacet` networks; it hands Tron to `/deploy-contract-tron`, whose core-facet path deploys the facet and proposes the cut through the Tron Safe + Timelock. After Safe signing and timelock execution, read the facet address back from the diamond loupe.
+- Tron: the Tron diamond hosts the facet too, and it deploys from the `contracts-tron` fork's `main`, which never sees the Phase 1 branch. Run it only after the Phase 1 PR has merged and synced to the fork, and `pauserWallet` in the fork's `config/global.json` reads the new address — otherwise it redeploys the old pauser. Include `tron` in the `/multisig-rollout EmergencyPauseFacet` networks; it hands Tron to `/deploy-contract-tron`, whose core-facet path deploys the facet (with `--forceRedeploy`, since only the constructor value changed) and proposes the cut through the Tron Safe + Timelock. After Safe signing and timelock execution, read the facet address back from the diamond loupe.
 
 Keep the per-network new facet addresses for verification.
 

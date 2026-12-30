@@ -5,10 +5,15 @@ import {
   describe,
   expect,
   it,
+  spyOn,
   // eslint-disable-next-line import/no-unresolved
 } from 'bun:test'
+import { MongoClient } from 'mongodb'
 
-import { assertStoreCredentialsAreEncrypted } from './mongo-store-transport'
+import {
+  assertStoreCredentialsAreEncrypted,
+  connectToSafeStore,
+} from './mongo-store-transport'
 
 // Not a real credential anywhere: the guard reads only whether userinfo is
 // present, so the fixtures say so in words.
@@ -55,7 +60,7 @@ describe('assertStoreCredentialsAreEncrypted', () => {
     expect(message).not.toContain(USER)
   })
 
-  it('accepts the credentialed loopback tunnel documented in Setup.md', () => {
+  it('accepts a credentialed loopback URI without tls', () => {
     expect(() =>
       assertStoreCredentialsAreEncrypted(
         `mongodb://${USER}@localhost:27017/?directConnection=true&tls=false`
@@ -220,7 +225,7 @@ describe('assertStoreCredentialsAreEncrypted', () => {
   })
 
   // The wire still cannot leave the machine, so there is no peer to impersonate.
-  it('leaves a relaxed loopback tunnel alone', () => {
+  it('leaves a relaxed loopback URI alone', () => {
     expect(() =>
       assertStoreCredentialsAreEncrypted(
         `mongodb://${USER}@localhost:27017/?tls=true&tlsInsecure=true`
@@ -260,6 +265,56 @@ describe('assertStoreCredentialsAreEncrypted', () => {
         `mongodb://${USER}@mongo.example:27017/?tls=true#tls=false`
       )
     ).toThrow(/not a MongoDB connection string/)
+  })
+})
+
+describe('connectToSafeStore', () => {
+  const failureFor = async (uri: string): Promise<string> => {
+    try {
+      const client = await connectToSafeStore(uri)
+      await client.close()
+    } catch (error) {
+      return (error as Error).message
+    }
+    return 'connected'
+  }
+
+  it('names the variable when it is missing', async () => {
+    expect(await failureFor('')).toBe(
+      'SC_MONGODB_URI environment variable is required'
+    )
+  })
+
+  it('refuses exposed credentials before connecting', async () => {
+    expect(
+      await failureFor(`mongodb://${USER}@mongo.example:27017/`)
+    ).toContain('unencrypted connection')
+  })
+
+  // directConnection is what the retired tunnel URI required, so it is the
+  // option most likely to survive a hand-edited switch away from it.
+  it('points at the setup guide when the driver rejects the URI outright', async () => {
+    const message = await failureFor(
+      `mongodb+srv://${USER}@cluster.example/?directConnection=true`
+    )
+    expect(message).toMatch(/SC_MONGODB_URI.*docs\/Setup\.md.*directConnection/)
+    expect(message).not.toContain(USER)
+  })
+
+  it('points at the setup guide and closes the client when the store is unreachable', async () => {
+    const connect = spyOn(MongoClient.prototype, 'connect').mockRejectedValue(
+      new Error('connect ECONNREFUSED')
+    )
+    const close = spyOn(MongoClient.prototype, 'close').mockResolvedValue()
+    try {
+      expect(await failureFor('mongodb://127.0.0.1:27017/')).toMatch(
+        /SC_MONGODB_URI.*docs\/Setup\.md.*ECONNREFUSED/
+      )
+      expect(close).toHaveBeenCalledTimes(1)
+    } finally {
+      connect.mockRestore()
+      close.mockRestore()
+    }
   })
 })
 

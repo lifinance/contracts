@@ -1,6 +1,6 @@
 {
   "BridgeCommitmentLedger": {
-    "source": "lifinance/intent-factory contracts/src/BridgeCommitmentLedger.sol at 6d4a5d869f1a35ef826e2d44303ec863106efc32 (solc 0.8.35, cancun, via-IR, 100000000 runs, bytecode_hash none). constructor(address diamond, address validator): each deployment lists its constructorArgs, read from its deployTx. The diamond is that network's LI.FI Diamond and the validator is CATValidatorV1_1; the diamond is an immutable, so codehashes differ where it does. Deployed via CREATE2 0x4e59b44847b379578588920cA78FbF26c0B4956C (address recomputed from each deployTx), except tempo and basesepolia, created inside a batch sent to 0xdb9B1e94B5b69Df7e401DDbedE43491141047dB3. Codehashes checked on-chain 2026-11-19 (EXSC-1375)",
+    "source": "lifinance/intent-factory contracts/src/BridgeCommitmentLedger.sol at 6d4a5d869f1a35ef826e2d44303ec863106efc32 (solc 0.8.35, cancun, via-IR, 100000000 runs, bytecode_hash none). constructor(address diamond, address validator): each deployment lists its constructorArgs, read from its deployTx. The diamond is that network's LI.FI Diamond and the validator is CATValidatorV1_1; the diamond is an immutable, so codehashes differ where it does. Deployed via CREATE2 0x4e59b44847b379578588920cA78FbF26c0B4956C (address recomputed from each deployTx), except tempo and basesepolia, created inside a batch sent to 0xdb9B1e94B5b69Df7e401DDbedE43491141047dB3. Codehashes checked on-chain 2026-11-19 (EXSC-1375); injective, ink and monad checked 2026-12-17 (EXSC-1452)",
     "deployments": {
       "mainnet": {
         "address": "0x5A4966A80B95D867Ee5804FF84b8b75f260D9282",
@@ -152,6 +152,33 @@
         "deployTx": "0x7c21a6a847ed6dca93b4835caf482081f32f14828c27fd76d23b2557dae99d40",
         "constructorArgs": [
           "0xeCeC3970Ca674278DA8D9B1c484ACaF6B20181F5",
+          "0xA1d38c83e842ebA863238845Dc4fF14F5668041A"
+        ]
+      },
+      "injective": {
+        "address": "0x1c50Ea4A53a52FDAf841964c4CC0871Ae16f6470",
+        "codehash": "0xffb201923d5a962bfdfa63dea46e56662a268b3e7b2ac1dfee0cd3a719b043a0",
+        "deployTx": "0xa44d90eb193efad9248457cd9cd0a04ecd1d7cc2784bd49dbf46b0c12b1ed8bd",
+        "constructorArgs": [
+          "0xeCeC3970Ca674278DA8D9B1c484ACaF6B20181F5",
+          "0xA1d38c83e842ebA863238845Dc4fF14F5668041A"
+        ]
+      },
+      "ink": {
+        "address": "0x986D03C51646bf8D3F3C2F5d4CB6Ee696b78d90F",
+        "codehash": "0xf684ef1e2ec6a55fff7caaf265bb91981d48c330da906b0422437c9f53b08467",
+        "deployTx": "0x34711caf19b0b8365ff083e3a3faa948e37e59af1e36f80074c24104d0082f8a",
+        "constructorArgs": [
+          "0x864b314D4C5a0399368609581d3E8933a63b9232",
+          "0xA1d38c83e842ebA863238845Dc4fF14F5668041A"
+        ]
+      },
+      "monad": {
+        "address": "0xc451a01e55d424Cc1794cD3a3C7E72D6f8Ffd05e",
+        "codehash": "0x8453070519e8c5fbc1b6adeb447eb1d11b02a5bc14a2e65cf8ebbc287206db8a",
+        "deployTx": "0x67fdd200841f10e1419b9d211a7ad8b7c00681f90e562e62c07357300943d710",
+        "constructorArgs": [
+          "0x026F252016A7C47CDEf1F05a3Fc9E20C92a49C37",
           "0xA1d38c83e842ebA863238845Dc4fF14F5668041A"
         ]
       }

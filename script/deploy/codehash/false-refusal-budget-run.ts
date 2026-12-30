@@ -750,7 +750,7 @@ export const unreachedGates = (deps: ICorpusDeps): IGateBudget[] =>
   [
     {
       gate: 'G6-delegatecall-gate',
-      note: 'grades `operation` off a signed Safe struct. The historical proposal records are in MongoDB behind the SC tunnel, which this offline run does not open.',
+      note: 'grades `operation` off a signed Safe struct. The historical proposal records are in the gated `SC_MONGODB_URI` store, which this offline run does not open.',
     },
     {
       gate: 'G7-ticket-gate',

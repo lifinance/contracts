@@ -82,7 +82,7 @@ export async function repairOrphanedParkedTasks(
     const storeSize = await pendingTransactions.countDocuments({})
     if (storeSize === 0)
       throw new Error(
-        'proposal store is empty — refusing to repair (wrong SC_MONGODB_URI or a stale tunnel?)'
+        'proposal store is empty — refusing to repair (wrong SC_MONGODB_URI?)'
       )
     if (linked.length > 1 && orphans === linked.length)
       throw new Error(
@@ -141,9 +141,7 @@ const main = defineCommand({
     if (!apply) consola.info('Dry-run — pass --yes to apply')
 
     if (!process.env.SC_MONGODB_URI)
-      throw new Error(
-        'SC_MONGODB_URI is required to tell a deleted proposal from a live one — start the lifi-connect tunnel'
-      )
+      throw new Error('SC_MONGODB_URI is required')
 
     const { client: safeClient, pendingTransactions } =
       await getSafeMongoCollection()
