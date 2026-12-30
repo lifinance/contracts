@@ -68,6 +68,10 @@
       "0x1c1488c16d9d790e378B7354b35B0F12Dc9D4B49": {
         "Name": "AllBridgeFacet",
         "Version": "2.2.0"
+      },
+      "0x8272bAa43dD8BAA91eA2501BA0Fe7917DdD8b1D9": {
+        "Name": "CCTPFacet",
+        "Version": "1.0.0"
       }
     },
     "Periphery": {
