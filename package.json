@@ -30,7 +30,7 @@
     "lint-staged": "17.6.2",
     "markdownlint-cli2": "0.24.2",
     "node-gyp": "13.1.0",
-    "oxfmt": "0.80.0",
+    "oxfmt": "0.84.0",
     "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2008",
     "plop": "4.0.5",
