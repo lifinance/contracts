@@ -139,7 +139,7 @@
     "citty": "^0.2.2",
     "consola": "^3.2.3",
     "merkletreejs": "0.6.0",
-    "mongodb": "^7.9.1",
+    "mongodb": "^8.0.0",
     "smol-toml": "1.9.1",
     "tronweb": "^6.5.2",
     "viem": "^2.58.6"
