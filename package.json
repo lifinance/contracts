@@ -18,7 +18,7 @@
     "solidity"
   ],
   "devDependencies": {
-    "@mayanfinance/swap-sdk": "15.0.0",
+    "@mayanfinance/swap-sdk": "16.2.0",
     "@noble/curves": "1.9.2",
     "@typechain/ethers-v5": "^10.2.0",
     "@types/bun": "1.5.0",
