@@ -129,7 +129,7 @@
   },
   "dependencies": {
     "@ethersproject/abi": "^5.8.0",
-    "@ledgerhq/hw-app-eth": "^6.43.0",
+    "@ledgerhq/hw-app-eth": "^7.15.0",
     "@ledgerhq/hw-transport-node-hid": "^6.33.5",
     "@lifi/tron-devkit": "^1.0.1",
     "@safe-global/safe-deployments": "^1.37.67",
